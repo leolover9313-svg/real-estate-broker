@@ -713,3 +713,52 @@ export default function App() {
                     return (
                       <span
                         key={wid}
+                        className="text-xs bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-1 rounded-full"
+                      >
+                        {q ? `${q.lawName}：${q.question.slice(0, 14)}...` : wid}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'notes' && (
+          <div className="max-w-3xl mx-auto bg-white p-6 rounded-xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">個人考前筆記</h2>
+                <p className="text-xs text-slate-500">
+                  {user
+                    ? '已登入 Google 帳號，筆記可同步儲存至個人 Firebase 雲端'
+                    : '尚未登入 Google 帳號，登入後可將筆記永久存至雲端'}
+                </p>
+              </div>
+              {saveStatus && <span className="text-xs text-indigo-600 font-medium">{saveStatus}</span>}
+            </div>
+
+            <textarea
+              rows={10}
+              value={personalNote}
+              onChange={(e) => setPersonalNote(e.target.value)}
+              placeholder="在這裡寫下你的法條記憶口訣、稅率重點或易混淆觀念..."
+              className="w-full p-3.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+
+            <div className="flex justify-end">
+              <button
+                onClick={() => syncStudyData(wrongIds, personalNote)}
+                disabled={!user}
+                className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:bg-slate-300 transition"
+              >
+                {user ? '儲存筆記至雲端' : '請先登入 Google 帳號'}
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
