@@ -4,6 +4,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   onAuthStateChanged,
 } from 'firebase/auth';
@@ -46,10 +47,56 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 
+// 《土地法》精選核心法條（依全國法規資料庫基準整理，可搭配 AI 夫子拆解）
+const LAND_ACT = {
+  id: 'land-act',
+  category: '土地法與土地稅法概要',
+  name: '土地法（核心精選條文）',
+  mojUrl: 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001',
+  description:
+    '收錄土地法總則、地籍、土地使用、共有土地處分與土地登記核心條文，可直接點選請 AI 夫子逐條拆解。',
+  articles: [
+    {
+      num: '第 1 條',
+      chapter: '第一編 總則',
+      text: '本法所稱土地，謂水陸及天然富源。',
+    },
+    {
+      num: '第 34-1 條',
+      chapter: '第二編 土地登記／共有處分',
+      text: '共有土地或建築改良物，其處分、變更及設定地上權、農育權、不動產役權或典權，應以共有人過半數及其應有部分合計過半數之同意行之。但其應有部分合計逾三分之二者，其人數不予計算。\n前項共有人，對於他共有人應得之對價或補償，負連帶清償責任。於為同項處分、變更或設定負擔時，應事先以書面通知他共有人；其不能以書面通知者，應公告之。',
+    },
+    {
+      num: '第 37 條',
+      chapter: '第二編 土地登記',
+      text: '土地登記，謂土地及建築改良物之所有權與他項權利之登記。\n土地登記之內容、程序、規費、資料提供、應附文件及異議處理等事項之規則，由中央地政機關定之。',
+    },
+    {
+      num: '第 43 條',
+      chapter: '第二編 土地登記',
+      text: '依本法所為之登記，有絕對效力。',
+    },
+    {
+      num: '第 73 條',
+      chapter: '第二編 土地登記',
+      text: '土地權利變更登記，應由權利人及義務人會同聲請之。其無義務人者，由權利人聲請之。其係繼承登記者，得由任何繼承人為全體繼承人聲請之。但其聲請，不影響他繼承人拋棄繼承或限定繼承之權利。\n前項聲請，應於土地權利變更之日起一個月內為之。其係繼承登記者，得自繼承開始之日起六個月內為之。聲請逾期者，每逾一個月得處應納登記費額一倍之罰鍰。最高不得超過二十倍。',
+    },
+    {
+      num: '第 97 條',
+      chapter: '第三編 土地使用／房屋租用',
+      text: '城市地方房屋之租金，以不超過土地及其建築物申報總價額年息百分之十為限。',
+    },
+    {
+      num: '第 100 條',
+      chapter: '第三編 土地使用／房屋租用',
+      text: '出租人非因左列情形之一，不得收回房屋：\n一、出租人收回自住或重新建築時。\n二、承租人違反民法第四百四十三條第一項之規定轉租於他人時。\n三、承租人積欠租金額，除以擔保現金抵償外，達二個月以上時。\n四、承租人以房屋供違反法令之使用時。\n五、承租人違反租賃契約時。\n六、出租人損壞出租人之房屋，而不為相當之賠償時。',
+    },
+  ],
+};
+
 const UPCOMING_LAWS = [
   { id: 'land-tax-act', name: '土地稅法' },
   { id: 'equalization-act', name: '平均地權條例' },
-  { id: 'land-act', name: '土地法' },
   { id: 'civil-code', name: '民法（物權與債編）' },
   { id: 'house-tax-act', name: '房屋稅條例' },
   { id: 'deed-tax-act', name: '契稅條例' },
@@ -88,18 +135,18 @@ const PRACTICE_QUESTIONS = [
   },
   {
     id: 'q3',
-    lawName: '不動產經紀業管理條例',
+    lawName: '土地法',
     question:
-      '非經紀業而經營仲介或代銷業務者，主管機關應禁止其營業，並處公司負責人、商號負責人或行為人多少罰鍰？',
+      '依《土地法》第 73 條規定，繼承登記應自繼承開始之日起幾個月內聲請？逾期每逾一個月得處應納登記費額幾倍罰鍰，最高不得超過幾倍？',
     options: [
-      '新臺幣一萬元以上五萬元以下',
-      '新臺幣三萬元以上十五萬元以下',
-      '新臺幣十萬元以上三十萬元以下',
-      '新臺幣五十萬元以上一百萬元以下',
+      '三個月；一倍；十倍',
+      '六個月；一倍；二十倍',
+      '六個月；二倍；十倍',
+      '一個月；一倍；二十倍',
     ],
-    answerIndex: 2,
+    answerIndex: 1,
     explanation:
-      '依第 32 條第 1 項規定，非經紀業而經營仲介或代銷業務者，主管機關應禁止其營業，並處新臺幣十萬元以上三十萬元以下罰鍰。',
+      '依土地法第 73 條第 2 項規定，繼承登記得自繼承開始之日起六個月內為之；逾期每逾一個月得處應納登記費額一倍之罰鍰，最高不得超過二十倍。',
   },
 ];
 
@@ -130,7 +177,8 @@ export default function App() {
   // 視圖：'hall' | 'library' | 'practice' | 'abacus' | 'notes'
   const [scene, setScene] = useState('hall');
 
-  // 藏經書櫃狀態
+  // 藏經書櫃法典切換與篩選狀態
+  const [selectedLawId, setSelectedLawId] = useState('broker-act');
   const [selectedChapter, setSelectedChapter] = useState('全部');
   const [searchTerm, setSearchTerm] = useState('');
   const [activeArticleNum, setActiveArticleNum] = useState('第 19 條');
@@ -149,41 +197,39 @@ export default function App() {
   // 算盤帳房六大模組狀態
   const [abacusTab, setAbacusTab] = useState('landTax');
 
-  // 1. 地價稅
+  // 1. 地價稅（一般累進、自用住宅 0.2%、特別稅率 1%）
+  const [landTaxMode, setLandTaxMode] = useState('progressive');
   const [taxableLandValue, setTaxableLandValue] = useState('10000000');
   const [startingUnitValue, setStartingUnitValue] = useState('1000000');
 
-  // 2. 土地增值稅
+  // 2. 土地增值稅（一般級距、一生一次 10%、一生一屋 10%、長期持有減徵）
   const [currentLandValue, setCurrentLandValue] = useState('15000000');
   const [prevLandValue, setPrevLandValue] = useState('10000000');
-  const [landValueTaxRate, setLandValueTaxRate] = useState('0.2');
+  const [landValueTaxMode, setLandValueTaxMode] = useState('onceLife10');
+  const [longHoldReduction, setLongHoldReduction] = useState('0'); // 0 / 0.2 / 0.3 / 0.4
 
   // 3. 契稅
   const [deedBaseValue, setDeedBaseValue] = useState('5000000');
   const [deedRate, setDeedRate] = useState('0.06');
 
-  // 4. 房地合一稅（含一般持有級距、5年以下非自願20%、自住滿6年400萬免稅/超過10%）
+  // 4. 房地合一稅
   const [salePrice, setSalePrice] = useState('18000000');
   const [buyCost, setBuyCost] = useState('12000000');
   const [transferExpense, setTransferExpense] = useState('800000');
   const [incomeTaxMode, setIncomeTaxMode] = useState('0.35');
 
-  // 5. 房屋稅 2.0（含全國單一自住、住家一般/囤房稅 2%~4.8% 級距、非住家營業）
+  // 5. 房屋稅 2.0
   const [houseCurrentValue, setHouseCurrentValue] = useState('2000000');
   const [houseTaxRate, setHouseTaxRate] = useState('0.032');
 
-  // 6. 不動產估價公式（成本法、收益法、比較法、土地開發分析法）
+  // 6. 不動產估價公式
   const [costNew, setCostNew] = useState('8000000');
   const [elapsedYears, setElapsedYears] = useState('10');
   const [totalLifeYears, setTotalLifeYears] = useState('50');
-
   const [netIncome, setNetIncome] = useState('600000');
   const [capRate, setCapRate] = useState('0.025');
-
   const [compPrice, setCompPrice] = useState('12000000');
   const [adjFactor, setAdjFactor] = useState('1.05');
-
-  // 土地開發分析法：V = S ÷ (1 + R) ÷ (1 + i) - (C + M)
   const [devTotalSales, setDevTotalSales] = useState('100000000');
   const [devDirectCost, setDevDirectCost] = useState('45000000');
   const [devIndirectCost, setDevIndirectCost] = useState('8000000');
@@ -249,6 +295,15 @@ export default function App() {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
+      if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/network-request-failed') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirErr) {
+          alert(`Google 登入未完成：${redirErr.message}`);
+          return;
+        }
+      }
       alert(`Google 登入未完成：${err.message}`);
     }
   };
@@ -257,31 +312,33 @@ export default function App() {
     await signOut(auth);
   };
 
+  const currentLaw = selectedLawId === 'land-act' ? LAND_ACT : BROKER_ACT;
+
   const chapters = useMemo(() => {
-    const set = new Set(BROKER_ACT.articles.map((a) => a.chapter));
+    const set = new Set(currentLaw.articles.map((a) => a.chapter));
     return ['全部', ...Array.from(set)];
-  }, []);
+  }, [currentLaw]);
 
   const filteredArticles = useMemo(() => {
-    return BROKER_ACT.articles.filter((art) => {
+    return currentLaw.articles.filter((art) => {
       const matchChapter = selectedChapter === '全部' || art.chapter === selectedChapter;
       const q = searchTerm.trim();
       const matchSearch =
         !q || art.num.includes(q) || art.text.includes(q) || art.chapter.includes(q);
       return matchChapter && matchSearch;
     });
-  }, [selectedChapter, searchTerm]);
+  }, [currentLaw, selectedChapter, searchTerm]);
 
   const activeArticle = useMemo(() => {
     return (
-      BROKER_ACT.articles.find((a) => a.num === activeArticleNum) ||
+      currentLaw.articles.find((a) => a.num === activeArticleNum) ||
       filteredArticles[0] ||
-      BROKER_ACT.articles[0]
+      currentLaw.articles[0]
     );
-  }, [activeArticleNum, filteredArticles]);
+  }, [currentLaw, activeArticleNum, filteredArticles]);
 
   const handleAskMaster = async (article) => {
-    const cacheKey = `${BROKER_ACT.id}_${article.num}`;
+    const cacheKey = `${currentLaw.id}_${article.num}`;
     setAiError('');
     if (aiCache[cacheKey]) return;
 
@@ -296,7 +353,7 @@ export default function App() {
       }
 
       const generated = await askMasterGemini({
-        lawName: BROKER_ACT.name,
+        lawName: currentLaw.name,
         articleNum: article.num,
         articleText: article.text,
       });
@@ -304,7 +361,7 @@ export default function App() {
 
       if (user) {
         await setDoc(cacheDocRef, {
-          lawName: BROKER_ACT.name,
+          lawName: currentLaw.name,
           articleNum: article.num,
           plain: generated.plain,
           caseStudy: generated.caseStudy,
@@ -331,29 +388,66 @@ export default function App() {
   };
 
   const abacusCalc = useMemo(() => {
-    // 地價稅
+    // 1. 地價稅
     const totalVal = Math.max(0, Number(taxableLandValue) || 0);
     const startVal = Math.max(1, Number(startingUnitValue) || 1);
     const multiple = totalVal / startVal;
     const bracket =
       LAND_TAX_BRACKETS.find((b) => multiple <= b.maxMul) ||
       LAND_TAX_BRACKETS[LAND_TAX_BRACKETS.length - 1];
-    const landTaxAmount = Math.max(
-      0,
-      Math.round(totalVal * bracket.rate - startVal * bracket.diffFactor)
-    );
 
-    // 土地增值稅
+    let landTaxAmount = 0;
+    let landTaxNote = '';
+    if (landTaxMode === 'selfUse2') {
+      landTaxAmount = Math.round(totalVal * 0.002);
+      landTaxNote =
+        '自用住宅用地稅率 2‰（0.2%）：須都市土地未逾 3 公畝／非都市未逾 7 公畝，且有土地所有權人或其配偶、直系親屬設籍並無出租或供營業使用。';
+    } else if (landTaxMode === 'special10') {
+      landTaxAmount = Math.round(totalVal * 0.01);
+      landTaxNote =
+        '工業用地、礦業用地、私立公園、動物園、體育場所用地、寺廟教堂用地、政府興辦公共設施等特別稅率 10‰（1%），按核定使用條件課徵。';
+    } else {
+      landTaxAmount = Math.max(
+        0,
+        Math.round(totalVal * bracket.rate - startVal * bracket.diffFactor)
+      );
+      landTaxNote = `一般用地累進課徵（第 ${bracket.level} 級，稅率 ${(bracket.rate * 100).toFixed(
+        1
+      )}%）；依法免稅之公有土地、公共設施保留地符合免稅要件者另依規定免徵。`;
+    }
+
+    // 2. 土地增值稅（含一生一次、一生一屋、長期持有減徵）
     const currVal = Math.max(0, Number(currentLandValue) || 0);
     const prevVal = Math.max(0, Number(prevLandValue) || 0);
     const gainAmount = Math.max(0, currVal - prevVal);
-    const lvTaxAmount = Math.round(gainAmount * (Number(landValueTaxRate) || 0));
+    const holdRedRate = Number(longHoldReduction) || 0;
 
-    // 契稅
+    let baseRate = 0.2;
+    let lvNote = '一般用地第 1 級稅率 20% 試算';
+    if (landValueTaxMode === 'onceLife10') {
+      baseRate = 0.1;
+      lvNote =
+        '自用住宅用地「一生一次」優惠稅率 10%（都市未逾 3 公畝／非都市未逾 7 公畝，出售前 1 年內無供營業或出租）。';
+    } else if (landValueTaxMode === 'oneHouse10') {
+      baseRate = 0.1;
+      lvNote =
+        '自用住宅用地「一生一屋」優惠稅率 10%（需曾享一生一次、持有滿 6 年、本人配偶及未成年子女於該地辦竣戶籍登記連續滿 6 年、出售前 5 年內無供營業或出租且無該自用住宅以外房屋）。';
+    } else if (landValueTaxMode === 'general30') {
+      baseRate = 0.3;
+      lvNote = '一般用地第 2 級稅率 30% 試算';
+    } else if (landValueTaxMode === 'general40') {
+      baseRate = 0.4;
+      lvNote = '一般用地第 3 級稅率 40% 試算';
+    }
+
+    const afterHoldFactor = Math.max(0, 1 - holdRedRate);
+    const lvTaxAmount = Math.round(gainAmount * baseRate * afterHoldFactor);
+
+    // 3. 契稅
     const deedVal = Math.max(0, Number(deedBaseValue) || 0);
     const deedAmount = Math.round(deedVal * (Number(deedRate) || 0));
 
-    // 房地合一稅
+    // 4. 房地合一稅
     const sPrice = Math.max(0, Number(salePrice) || 0);
     const bCost = Math.max(0, Number(buyCost) || 0);
     const tExp = Math.max(0, Number(transferExpense) || 0);
@@ -371,28 +465,25 @@ export default function App() {
       taxNote = `按 ${(rate * 100).toFixed(0)}% 稅率課徵`;
     }
 
-    // 房屋稅 2.0
+    // 5. 房屋稅 2.0
     const hVal = Math.max(0, Number(houseCurrentValue) || 0);
     const hTaxAmount = Math.round(hVal * (Number(houseTaxRate) || 0));
 
-    // 成本法
+    // 6. 估價公式
     const cNew = Math.max(0, Number(costNew) || 0);
     const eYears = Math.max(0, Number(elapsedYears) || 0);
     const tYears = Math.max(1, Number(totalLifeYears) || 1);
     const depreciationRatio = Math.min(1, eYears / tYears);
     const depreciatedValue = Math.round(cNew * (1 - depreciationRatio));
 
-    // 收益法
     const nInc = Math.max(0, Number(netIncome) || 0);
     const cRate = Math.max(0.0001, Number(capRate) || 0.0001);
     const incomeValue = Math.round(nInc / cRate);
 
-    // 比較法
     const cPrice = Math.max(0, Number(compPrice) || 0);
     const aFactor = Math.max(0, Number(adjFactor) || 0);
     const comparedValue = Math.round(cPrice * aFactor);
 
-    // 土地開發分析法：V = S ÷ (1 + R) ÷ (1 + i) - (C + M)
     const sVal = Math.max(0, Number(devTotalSales) || 0);
     const cDirect = Math.max(0, Number(devDirectCost) || 0);
     const mIndirect = Math.max(0, Number(devIndirectCost) || 0);
@@ -406,8 +497,11 @@ export default function App() {
       multiple: multiple.toFixed(2),
       bracket,
       landTaxAmount,
+      landTaxNote,
       gainAmount,
       lvTaxAmount,
+      lvNote,
+      holdRedPct: (holdRedRate * 100).toFixed(0),
       deedAmount,
       taxableGain,
       houseIncomeTax,
@@ -422,9 +516,11 @@ export default function App() {
   }, [
     taxableLandValue,
     startingUnitValue,
+    landTaxMode,
     currentLandValue,
     prevLandValue,
-    landValueTaxRate,
+    landValueTaxMode,
+    longHoldReduction,
     deedBaseValue,
     deedRate,
     salePrice,
@@ -447,7 +543,7 @@ export default function App() {
     devProfitRate,
   ]);
 
-  const currentCacheKey = activeArticle ? `${BROKER_ACT.id}_${activeArticle.num}` : '';
+  const currentCacheKey = activeArticle ? `${currentLaw.id}_${activeArticle.num}` : '';
   const currentAiResult = currentCacheKey ? aiCache[currentCacheKey] : null;
   const isCurrentLoading = aiLoadingKey === currentCacheKey;
 
@@ -539,7 +635,7 @@ export default function App() {
                   <div className="inline-flex items-center gap-2 rounded-full border border-amber-900/20 bg-white/80 px-3 py-1 text-xs font-bold text-amber-900">
                     <span>🏮 卡通私塾開課啦</span>
                     <span>•</span>
-                    <span>首波完整法典：《不動產經紀業管理條例》40 條</span>
+                    <span>已收錄：《不動產經紀業管理條例》＋《土地法》精選法條</span>
                   </div>
                   <h1 className="text-2xl md:text-3xl font-black text-amber-950 leading-snug">
                     歡迎來到青雲私塾，先翻典籍原文、再請夫子白話拆解
@@ -662,8 +758,8 @@ export default function App() {
                 {
                   key: 'library',
                   badge: '典籍閣',
-                  title: '藏經書櫃（逐條原文 ＋ AI 夫子）',
-                  desc: '《不動產經紀業管理條例》全文 40 條收錄，點選任一條文即可請 Gemini AI 夫子生成白話說明與情境案例。',
+                  title: '藏經書櫃（經紀業法 ＋ 土地法 ＋ AI 夫子）',
+                  desc: '支援切換《不動產經紀業管理條例》與《土地法》核心法條，逐條對照全國法規資料庫原文並請夫子拆解。',
                   cta: '翻閱法典',
                 },
                 {
@@ -677,7 +773,7 @@ export default function App() {
                   key: 'abacus',
                   badge: '算盤房',
                   title: '算盤帳房（六大稅費與估價公式）',
-                  desc: '涵蓋地價稅、土地增值稅、契稅、房地合一稅、房屋稅 2.0 與不動產估價公式。',
+                  desc: '涵蓋地價稅、土地增值稅（一生一次／一生一屋／長期持有）、契稅、房地合一稅、房屋稅 2.0 與估價公式。',
                   cta: '撥打算盤',
                 },
                 {
@@ -709,12 +805,40 @@ export default function App() {
           <div className="grid gap-6 lg:grid-cols-12">
             <aside className="lg:col-span-4 space-y-4">
               <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-4 shadow-sm space-y-3">
+                {/* 法典切換按鈕 */}
+                <div className="flex gap-2">
+                  {[
+                    { id: 'broker-act', label: '經紀業管理條例' },
+                    { id: 'land-act', label: '土地法' },
+                  ].map((lawTab) => (
+                    <button
+                      key={lawTab.id}
+                      onClick={() => {
+                        setSelectedLawId(lawTab.id);
+                        setSelectedChapter('全部');
+                        setSearchTerm('');
+                        setActiveArticleNum(
+                          lawTab.id === 'land-act' ? '第 34-1 條' : '第 19 條'
+                        );
+                        setAiError('');
+                      }}
+                      className={`flex-1 rounded-xl py-2 text-xs font-extrabold transition ${
+                        selectedLawId === lawTab.id
+                          ? 'bg-amber-800 text-white shadow-sm'
+                          : 'bg-amber-50 text-amber-950 border border-amber-900/15 hover:bg-amber-100'
+                      }`}
+                    >
+                      {lawTab.label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="flex items-center justify-between">
                   <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
-                    {BROKER_ACT.category}
+                    {currentLaw.category}
                   </span>
                   <a
-                    href={BROKER_ACT.mojUrl}
+                    href={currentLaw.mojUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:underline"
@@ -723,15 +847,15 @@ export default function App() {
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
-                <h2 className="text-lg font-black text-stone-900">{BROKER_ACT.name}</h2>
-                <p className="text-xs text-stone-600 leading-relaxed">{BROKER_ACT.description}</p>
+                <h2 className="text-lg font-black text-stone-900">{currentLaw.name}</h2>
+                <p className="text-xs text-stone-600 leading-relaxed">{currentLaw.description}</p>
                 <div className="relative">
                   <Search className="absolute left-3 top-2.5 h-4 w-4 text-stone-400" />
                   <input
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="搜尋條號或關鍵字（如：廣告、差價、申報登錄）..."
+                    placeholder="搜尋條號或關鍵字（如：共有、登記、廣告、差價）..."
                     className="w-full rounded-xl border border-stone-300 bg-stone-50 py-2 pl-9 pr-3 text-xs focus:border-amber-700 focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -800,7 +924,7 @@ export default function App() {
                     <div>
                       <span className="text-xs font-bold text-amber-800">{activeArticle.chapter}</span>
                       <h3 className="text-xl font-black text-stone-900">
-                        {BROKER_ACT.name} {activeArticle.num}
+                        {currentLaw.name} {activeArticle.num}
                       </h3>
                     </div>
                     <span className="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-bold text-emerald-800">
@@ -971,8 +1095,8 @@ export default function App() {
 
             {abacusTab === 'landTax' && (
               <div className="max-w-2xl rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-4">
-                <h3 className="text-base font-black text-stone-900">地價稅累進試算</h3>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <h3 className="text-base font-black text-stone-900">地價稅試算（含自用與特別稅率）</h3>
+                <div className="grid gap-4 sm:grid-cols-3">
                   <div>
                     <label className="block text-xs font-bold text-stone-700 mb-1">
                       課稅地價總額（元）
@@ -995,17 +1119,36 @@ export default function App() {
                       className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                     />
                   </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      課徵稅率別
+                    </label>
+                    <select
+                      value={landTaxMode}
+                      onChange={(e) => setLandTaxMode(e.target.value)}
+                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                    >
+                      <option value="progressive">一般用地累進稅率</option>
+                      <option value="selfUse2">自用住宅用地（2‰／0.2%）</option>
+                      <option value="special10">工業／特定事業用地（10‰／1%）</option>
+                    </select>
+                  </div>
                 </div>
                 <div className="rounded-2xl bg-[#fbf6ea] border border-amber-900/20 p-4 space-y-1.5 text-sm">
-                  <div>
-                    超過累進起點地價倍數：<strong>{abacusCalc.multiple} 倍</strong>
-                  </div>
-                  <div>
-                    適用級距：
-                    <strong>
-                      第 {abacusCalc.bracket.level} 級（稅率 {(abacusCalc.bracket.rate * 100).toFixed(1)}%）
-                    </strong>
-                  </div>
+                  {landTaxMode === 'progressive' && (
+                    <>
+                      <div>
+                        超過累進起點地價倍數：<strong>{abacusCalc.multiple} 倍</strong>
+                      </div>
+                      <div>
+                        適用級距：
+                        <strong>
+                          第 {abacusCalc.bracket.level} 級（稅率 {(abacusCalc.bracket.rate * 100).toFixed(1)}%）
+                        </strong>
+                      </div>
+                    </>
+                  )}
+                  <div className="text-xs text-stone-600 leading-relaxed">{abacusCalc.landTaxNote}</div>
                   <div className="text-base font-black text-amber-950 pt-1">
                     試算應納地價稅：約 NT$ {abacusCalc.landTaxAmount.toLocaleString()} 元
                   </div>
@@ -1015,8 +1158,10 @@ export default function App() {
 
             {abacusTab === 'landValueTax' && (
               <div className="max-w-2xl rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-4">
-                <h3 className="text-base font-black text-stone-900">土地增值稅試算</h3>
-                <div className="grid gap-4 sm:grid-cols-3">
+                <h3 className="text-base font-black text-stone-900">
+                  土地增值稅試算（一生一次／一生一屋／長期持有減徵）
+                </h3>
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs font-bold text-stone-700 mb-1">
                       申報移轉現值（元）
@@ -1041,17 +1186,33 @@ export default function App() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-stone-700 mb-1">
-                      適用稅率級距
+                      適用稅率別
                     </label>
                     <select
-                      value={landValueTaxRate}
-                      onChange={(e) => setLandValueTaxRate(e.target.value)}
+                      value={landValueTaxMode}
+                      onChange={(e) => setLandValueTaxMode(e.target.value)}
                       className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
                     >
-                      <option value="0.1">自用住宅用地（10%）</option>
-                      <option value="0.2">一般用地第 1 級（20%）</option>
-                      <option value="0.3">一般用地第 2 級（30%）</option>
-                      <option value="0.4">一般用地第 3 級（40%）</option>
+                      <option value="onceLife10">自用住宅：一生一次（10%）</option>
+                      <option value="oneHouse10">自用住宅：一生一屋（10%）</option>
+                      <option value="general20">一般用地第 1 級（20%）</option>
+                      <option value="general30">一般用地第 2 級（30%）</option>
+                      <option value="general40">一般用地第 3 級（40%）</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      長期持有減徵比例（考點提示）
+                    </label>
+                    <select
+                      value={longHoldReduction}
+                      onChange={(e) => setLongHoldReduction(e.target.value)}
+                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                    >
+                      <option value="0">未達長期持有減徵級距（0%）</option>
+                      <option value="0.2">持有逾 20 年減徵參考（20%）</option>
+                      <option value="0.3">持有逾 30 年減徵參考（30%）</option>
+                      <option value="0.4">持有逾 40 年減徵參考（40%）</option>
                     </select>
                   </div>
                 </div>
@@ -1059,6 +1220,10 @@ export default function App() {
                   <div>
                     土地漲價總數額：<strong>NT$ {abacusCalc.gainAmount.toLocaleString()} 元</strong>
                   </div>
+                  <div>
+                    長期持有減徵幅度：<strong>{abacusCalc.holdRedPct}%</strong>
+                  </div>
+                  <div className="text-xs text-stone-600 leading-relaxed">{abacusCalc.lvNote}</div>
                   <div className="text-base font-black text-amber-950 pt-1">
                     試算土地增值稅：約 NT$ {abacusCalc.lvTaxAmount.toLocaleString()} 元
                   </div>
