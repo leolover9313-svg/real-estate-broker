@@ -148,31 +148,47 @@ export default function App() {
 
   // 算盤帳房六大模組狀態
   const [abacusTab, setAbacusTab] = useState('landTax');
+
+  // 1. 地價稅
   const [taxableLandValue, setTaxableLandValue] = useState('10000000');
   const [startingUnitValue, setStartingUnitValue] = useState('1000000');
 
+  // 2. 土地增值稅
   const [currentLandValue, setCurrentLandValue] = useState('15000000');
   const [prevLandValue, setPrevLandValue] = useState('10000000');
   const [landValueTaxRate, setLandValueTaxRate] = useState('0.2');
 
+  // 3. 契稅
   const [deedBaseValue, setDeedBaseValue] = useState('5000000');
   const [deedRate, setDeedRate] = useState('0.06');
 
+  // 4. 房地合一稅（含一般持有級距、5年以下非自願20%、自住滿6年400萬免稅/超過10%）
   const [salePrice, setSalePrice] = useState('18000000');
-  const [buyCost, setBuyCost] = useState('13000000');
+  const [buyCost, setBuyCost] = useState('12000000');
   const [transferExpense, setTransferExpense] = useState('800000');
-  const [incomeTaxRate, setIncomeTaxRate] = useState('0.35');
+  const [incomeTaxMode, setIncomeTaxMode] = useState('0.35');
 
+  // 5. 房屋稅 2.0（含全國單一自住、住家一般/囤房稅 2%~4.8% 級距、非住家營業）
   const [houseCurrentValue, setHouseCurrentValue] = useState('2000000');
-  const [houseTaxRate, setHouseTaxRate] = useState('0.012');
+  const [houseTaxRate, setHouseTaxRate] = useState('0.032');
 
+  // 6. 不動產估價公式（成本法、收益法、比較法、土地開發分析法）
   const [costNew, setCostNew] = useState('8000000');
   const [elapsedYears, setElapsedYears] = useState('10');
   const [totalLifeYears, setTotalLifeYears] = useState('50');
+
   const [netIncome, setNetIncome] = useState('600000');
   const [capRate, setCapRate] = useState('0.025');
+
   const [compPrice, setCompPrice] = useState('12000000');
   const [adjFactor, setAdjFactor] = useState('1.05');
+
+  // 土地開發分析法：V = S ÷ (1 + R) ÷ (1 + i) - (C + M)
+  const [devTotalSales, setDevTotalSales] = useState('100000000');
+  const [devDirectCost, setDevDirectCost] = useState('45000000');
+  const [devIndirectCost, setDevIndirectCost] = useState('8000000');
+  const [devInterestRate, setDevInterestRate] = useState('0.04');
+  const [devProfitRate, setDevProfitRate] = useState('0.15');
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
@@ -315,6 +331,7 @@ export default function App() {
   };
 
   const abacusCalc = useMemo(() => {
+    // 地價稅
     const totalVal = Math.max(0, Number(taxableLandValue) || 0);
     const startVal = Math.max(1, Number(startingUnitValue) || 1);
     const multiple = totalVal / startVal;
@@ -326,36 +343,64 @@ export default function App() {
       Math.round(totalVal * bracket.rate - startVal * bracket.diffFactor)
     );
 
+    // 土地增值稅
     const currVal = Math.max(0, Number(currentLandValue) || 0);
     const prevVal = Math.max(0, Number(prevLandValue) || 0);
     const gainAmount = Math.max(0, currVal - prevVal);
     const lvTaxAmount = Math.round(gainAmount * (Number(landValueTaxRate) || 0));
 
+    // 契稅
     const deedVal = Math.max(0, Number(deedBaseValue) || 0);
     const deedAmount = Math.round(deedVal * (Number(deedRate) || 0));
 
+    // 房地合一稅
     const sPrice = Math.max(0, Number(salePrice) || 0);
     const bCost = Math.max(0, Number(buyCost) || 0);
     const tExp = Math.max(0, Number(transferExpense) || 0);
     const taxableGain = Math.max(0, sPrice - bCost - tExp);
-    const houseIncomeTax = Math.round(taxableGain * (Number(incomeTaxRate) || 0));
 
+    let houseIncomeTax = 0;
+    let taxNote = '';
+    if (incomeTaxMode === 'self6y') {
+      const over4m = Math.max(0, taxableGain - 4000000);
+      houseIncomeTax = Math.round(over4m * 0.1);
+      taxNote = `自住滿 6 年 400 萬免稅，超過部分（NT$ ${over4m.toLocaleString()}）按 10% 課徵`;
+    } else {
+      const rate = Number(incomeTaxMode) || 0;
+      houseIncomeTax = Math.round(taxableGain * rate);
+      taxNote = `按 ${(rate * 100).toFixed(0)}% 稅率課徵`;
+    }
+
+    // 房屋稅 2.0
     const hVal = Math.max(0, Number(houseCurrentValue) || 0);
     const hTaxAmount = Math.round(hVal * (Number(houseTaxRate) || 0));
 
+    // 成本法
     const cNew = Math.max(0, Number(costNew) || 0);
     const eYears = Math.max(0, Number(elapsedYears) || 0);
     const tYears = Math.max(1, Number(totalLifeYears) || 1);
     const depreciationRatio = Math.min(1, eYears / tYears);
     const depreciatedValue = Math.round(cNew * (1 - depreciationRatio));
 
+    // 收益法
     const nInc = Math.max(0, Number(netIncome) || 0);
     const cRate = Math.max(0.0001, Number(capRate) || 0.0001);
     const incomeValue = Math.round(nInc / cRate);
 
+    // 比較法
     const cPrice = Math.max(0, Number(compPrice) || 0);
     const aFactor = Math.max(0, Number(adjFactor) || 0);
     const comparedValue = Math.round(cPrice * aFactor);
+
+    // 土地開發分析法：V = S ÷ (1 + R) ÷ (1 + i) - (C + M)
+    const sVal = Math.max(0, Number(devTotalSales) || 0);
+    const cDirect = Math.max(0, Number(devDirectCost) || 0);
+    const mIndirect = Math.max(0, Number(devIndirectCost) || 0);
+    const iRate = Math.max(0, Number(devInterestRate) || 0);
+    const rProfit = Math.max(0, Number(devProfitRate) || 0);
+    const landDevValue = Math.round(
+      sVal / (1 + rProfit) / (1 + iRate) - (cDirect + mIndirect)
+    );
 
     return {
       multiple: multiple.toFixed(2),
@@ -366,11 +411,13 @@ export default function App() {
       deedAmount,
       taxableGain,
       houseIncomeTax,
+      taxNote,
       hTaxAmount,
       depreciationRatio: (depreciationRatio * 100).toFixed(1),
       depreciatedValue,
       incomeValue,
       comparedValue,
+      landDevValue,
     };
   }, [
     taxableLandValue,
@@ -383,7 +430,7 @@ export default function App() {
     salePrice,
     buyCost,
     transferExpense,
-    incomeTaxRate,
+    incomeTaxMode,
     houseCurrentValue,
     houseTaxRate,
     costNew,
@@ -393,6 +440,11 @@ export default function App() {
     capRate,
     compPrice,
     adjFactor,
+    devTotalSales,
+    devDirectCost,
+    devIndirectCost,
+    devInterestRate,
+    devProfitRate,
   ]);
 
   const currentCacheKey = activeArticle ? `${BROKER_ACT.id}_${activeArticle.num}` : '';
@@ -1090,17 +1142,19 @@ export default function App() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-stone-700 mb-1">
-                      持有期間適用稅率
+                      持有期間與特殊稅率情境
                     </label>
                     <select
-                      value={incomeTaxRate}
-                      onChange={(e) => setIncomeTaxRate(e.target.value)}
+                      value={incomeTaxMode}
+                      onChange={(e) => setIncomeTaxMode(e.target.value)}
                       className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
                     >
                       <option value="0.45">持有 2 年以內（45%）</option>
                       <option value="0.35">超過 2 年未逾 5 年（35%）</option>
                       <option value="0.2">超過 5 年未逾 10 年（20%）</option>
                       <option value="0.15">超過 10 年（15%）</option>
+                      <option value="0.20">特殊：5 年以下非自願因素（20%）</option>
+                      <option value="self6y">特殊：自住滿 6 年 400 萬免稅（超過 10%）</option>
                     </select>
                   </div>
                 </div>
@@ -1108,6 +1162,7 @@ export default function App() {
                   <div>
                     試算課稅所得：<strong>NT$ {abacusCalc.taxableGain.toLocaleString()} 元</strong>
                   </div>
+                  <div className="text-xs text-stone-600">{abacusCalc.taxNote}</div>
                   <div className="text-base font-black text-amber-950 pt-1">
                     試算應納房地合一稅：NT$ {abacusCalc.houseIncomeTax.toLocaleString()} 元
                   </div>
@@ -1132,16 +1187,23 @@ export default function App() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-stone-700 mb-1">
-                      使用情形稅率參考
+                      房屋稅 2.0 稅率級距
                     </label>
                     <select
                       value={houseTaxRate}
                       onChange={(e) => setHouseTaxRate(e.target.value)}
                       className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
                     >
-                      <option value="0.012">住家用自住／單一自住參考（1.2%）</option>
-                      <option value="0.02">住家用非自住級距參考（2.0%）</option>
-                      <option value="0.03">非住家用營業／私人醫院診所（3.0%）</option>
+                      <option value="0.01">住家用：全國單一自住參考（1.0%）</option>
+                      <option value="0.012">住家用：一般自住／公益出租／社宅（1.2%）</option>
+                      <option value="0.015">住家用：出租申報達租金標準起跳（1.5%）</option>
+                      <option value="0.02">囤房稅 2.0：非自住住家用下限（2.0%）</option>
+                      <option value="0.024">囤房稅 2.0：非自住／出租上限參考（2.4%）</option>
+                      <option value="0.032">囤房稅 2.0：多戶非自住差別稅率參考（3.2%）</option>
+                      <option value="0.038">囤房稅 2.0：多戶非自住差別稅率參考（3.8%）</option>
+                      <option value="0.042">囤房稅 2.0：多戶非自住差別稅率參考（4.2%）</option>
+                      <option value="0.048">囤房稅 2.0：非自住住家用法定上限（4.8%）</option>
+                      <option value="0.03">非住家用：營業／私人醫院診所（3.0%）</option>
                     </select>
                   </div>
                 </div>
@@ -1152,7 +1214,7 @@ export default function App() {
             )}
 
             {abacusTab === 'valuation' && (
-              <div className="grid gap-5 md:grid-cols-3">
+              <div className="grid gap-5 md:grid-cols-2">
                 <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3">
                   <h3 className="text-sm font-black text-amber-950">成本法（直線折舊現值）</h3>
                   <p className="text-[11px] text-stone-500">
@@ -1239,6 +1301,61 @@ export default function App() {
                   <div className="rounded-xl bg-[#fbf6ea] p-3 text-xs">
                     <div className="font-black text-amber-950">
                       試算價格：NT$ {abacusCalc.comparedValue.toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3">
+                  <h3 className="text-sm font-black text-amber-950">
+                    土地開發分析法（估價技術規則 §70）
+                  </h3>
+                  <p className="text-[11px] text-stone-500">
+                    公式：V ＝ S ÷ (1 ＋ R) ÷ (1 ＋ i) － (C ＋ M)
+                  </p>
+                  <input
+                    type="number"
+                    value={devTotalSales}
+                    onChange={(e) => setDevTotalSales(e.target.value)}
+                    placeholder="預期總銷售金額 S（元）"
+                    className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      value={devDirectCost}
+                      onChange={(e) => setDevDirectCost(e.target.value)}
+                      placeholder="直接成本 C"
+                      className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                    />
+                    <input
+                      type="number"
+                      value={devIndirectCost}
+                      onChange={(e) => setDevIndirectCost(e.target.value)}
+                      placeholder="間接成本 M"
+                      className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      step="0.005"
+                      value={devInterestRate}
+                      onChange={(e) => setDevInterestRate(e.target.value)}
+                      placeholder="資本利息利率 i（如 0.04）"
+                      className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                    />
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={devProfitRate}
+                      onChange={(e) => setDevProfitRate(e.target.value)}
+                      placeholder="利潤率 R（如 0.15）"
+                      className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="rounded-xl bg-[#fbf6ea] p-3 text-xs">
+                    <div className="font-black text-amber-950">
+                      土地開發分析價格 V：NT$ {abacusCalc.landDevValue.toLocaleString()}
                     </div>
                   </div>
                 </div>
