@@ -129,19 +129,15 @@ export default function App() {
   const [taxableLandValue, setTaxableLandValue] = useState('10000000');
   const [startingUnitValue, setStartingUnitValue] = useState('1000000');
 
-  // 監聽 Google 登入狀態
+  // 防呆機制：若在非正式短網址的 vercel.app 預覽網域開啟，自動導向正式短網址
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      setAuthLoading(false);
-      if (currentUser) {
-        await loadUserCloudData(currentUser.uid);
-      } else {
-        setNoteText('');
-        setWrongIds([]);
-        setSyncStatus('未登入（登入後可同步至雲端）');
-      }
-    });
+    const prodHost = 'real-estate-broker-swart.vercel.app';
+    const { hostname, pathname, search, hash } = window.location;
+    const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+    if (!isLocal && hostname !== prodHost && hostname.endsWith('.vercel.app')) {
+      window.location.replace(`https://${prodHost}${pathname}${search}${hash}`);
+    }
+  }, []);
     return () => unsub();
   }, []);
 
