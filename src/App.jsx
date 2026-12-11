@@ -29,19 +29,33 @@ import { askMasterGemini } from '../services/geminiService.js';
 
 // 你的真實 Firebase 設定（請填入 Firebase 專案設定 -> 您的應用程式 的數值）
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '你的_API_KEY',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '你的_AUTH_DOMAIN',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '你的_PROJECT_ID',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '你的_STORAGE_BUCKET',
-  messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '你的_SENDER_ID',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '你的_APP_ID',
+  apiKey: 'AIzaSy你的真實金鑰',
+  authDomain: 'real-estate-broker-b8021.firebaseapp.com',
+  projectId: 'real-estate-broker-b8021',
+  storageBucket: 'real-estate-broker-b8021.firebasestorage.app',
+  messagingSenderId: '你的數字SENDER_ID',
+  appId: '1:你的數字:web:你的APP_ID',
 };
+```[cite: 11, 12]
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const googleProvider = new GoogleAuthProvider();
+### 修復與驗證步驟
+
+<Steps>
+  <Step subtitle="取得真實設定值" title="在 Firebase 專案設定複製 Web 應用程式設定">
+    打開 Firebase 專案，點左上齒輪 **設定 → 專案設定**，往下捲到「**您的應用程式**」，點選你的 Web 應用程式（`</>` 圖示），複製 `firebaseConfig` 裡的六個欄位值[cite: 4, 12]。
+    *Verification:* 看到完整的 `apiKey`、`authDomain`、`projectId`、`storageBucket`、`messagingSenderId`、`appId` 值，不再是「你的_...」字樣[cite: 12]。
+  </Step>
+  <Step subtitle="更新程式碼並重新建置" title="把真實設定值貼進 src/App.jsx 並推送到 main">
+    打開 `src/App.jsx`，將原本的 `const firebaseConfig = { ... }` 整段替換成你複製的真實值，按 **Commit changes** 推送，並等 Vercel 最新一筆部署顯示 `Ready`[cite: 5, 12]。
+    *Verification:* Vercel **Deployments** 最新一筆狀態為綠色 `Ready`[cite: 5]。
+  </Step>
+  <Step subtitle="確認登入流程" title="重新整理網頁並測試 Google 登入">
+    回到 `[https://real-estate-broker-swart.vercel.app](https://real-estate-broker-swart.vercel.app)` 按重新整理，再點一次「Google 登入存雲端」[cite: 10]。
+    *Verification:* 不再跳出 `auth/network-request-failed` 視窗，順利完成 Google 帳號登入並顯示你的名稱或 Email[cite: 10]。
+  </Step>
+</Steps>
+
+如果你貼上真實數值後仍有錯誤，請把 `F12` → **Console** 的紅色錯誤訊息貼上來，我再幫你看。
 
 // 內建《土地法》精選核心法條（可與 data/laws 檔案並存）
 const BUILTIN_LAND_ACT = {
