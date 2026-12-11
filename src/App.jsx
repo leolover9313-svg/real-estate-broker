@@ -16,30 +16,26 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import {
-  BookOpen,
   Scale,
-  Sparkles,
-  CheckCircle2,
   LogIn,
   LogOut,
   ExternalLink,
   Search,
-  Award,
   Flame,
-  FileText,
-  AlertTriangle,
 } from 'lucide-react';
 import { BROKER_ACT } from '../data/laws/brokerAct.js';
+import { allLaws } from '../data/laws/index.js';
 import { askMasterGemini } from '../services/geminiService.js';
 
-// 你的真實 Firebase 設定（請填入原本專案的數值）
+// 你的真實 Firebase 設定（請填入 Firebase 專案設定 -> 您的應用程式 的數值）
 const firebaseConfig = {
-  apiKey: '你的_API_KEY',
-  authDomain: '你的_AUTH_DOMAIN',
-  projectId: '你的_PROJECT_ID',
-  storageBucket: '你的_STORAGE_BUCKET',
-  messagingSenderId: '你的_SENDER_ID',
-  appId: '你的_APP_ID',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '你的_API_KEY',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '你的_AUTH_DOMAIN',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '你的_PROJECT_ID',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '你的_STORAGE_BUCKET',
+  messagingSenderId:
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '你的_SENDER_ID',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '你的_APP_ID',
 };
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -47,9 +43,9 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 
-// 《土地法》精選核心法條（依全國法規資料庫基準整理，可搭配 AI 夫子拆解）
-const LAND_ACT = {
-  id: 'land-act',
+// 內建《土地法》精選核心法條（可與 data/laws 檔案並存）
+const BUILTIN_LAND_ACT = {
+  id: 'land-act-core',
   category: '土地法與土地稅法概要',
   name: '土地法（核心精選條文）',
   mojUrl: 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001',
@@ -94,13 +90,56 @@ const LAND_ACT = {
   ],
 };
 
-const UPCOMING_LAWS = [
-  { id: 'land-tax-act', name: '土地稅法' },
-  { id: 'equalization-act', name: '平均地權條例' },
-  { id: 'civil-code', name: '民法（物權與債編）' },
-  { id: 'house-tax-act', name: '房屋稅條例' },
-  { id: 'deed-tax-act', name: '契稅條例' },
-];
+// 將 data/laws/index.js 匯出的法典標準化，避免重複 id
+const normalizedLawLibrary = useMemoFactory();
+
+function useMemoFactory() {
+  const list = [];
+  const seenIds = new Set();
+
+  const pushLaw = (lawObj, fallbackCategory, fallbackUrl, fallbackDesc) => {
+    if (!lawObj || !Array.isArray(lawObj.articles) || lawObj.articles.length === 0) return;
+    const id = lawObj.id || lawObj.name;
+    if (seenIds.has(id)) return;
+    seenIds.add(id);
+    list.push({
+      id,
+      category: lawObj.category || fallbackCategory,
+      name: lawObj.name || id,
+      mojUrl: lawObj.mojUrl || fallbackUrl,
+      description:
+        lawObj.description ||
+        fallbackDesc ||
+        `收錄 ${lawObj.name || id}（共 ${lawObj.articles.length} 條），依全國法規資料庫基準整理。`,
+      articles: lawObj.articles,
+    });
+  };
+
+  if (Array.isArray(allLaws)) {
+    allLaws.forEach((item) => {
+      const isCivil =
+        String(item?.id || '').includes('civil') || String(item?.name || '').includes('民法');
+      pushLaw(
+        item,
+        isCivil ? '民法概要' : '土地法與土地稅法概要',
+        isCivil
+          ? 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001'
+          : 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001'
+      );
+    });
+  }
+
+  if (BROKER_ACT) {
+    pushLaw(
+      BROKER_ACT,
+      '不動產經紀相關法規概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053'
+    );
+  }
+
+  pushLaw(BUILTIN_LAND_ACT);
+  return list;
+}
 
 const PRACTICE_QUESTIONS = [
   {
@@ -155,13 +194,12 @@ const LAND_TAX_BRACKETS = [
   { level: 1, maxMul: 5, rate: 0.01, diffFactor: 0 },
   { level: 2, maxMul: 10, rate: 0.015, diffFactor: 0.005 },
   { level: 3, maxMul: 15, rate: 0.025, diffFactor: 0.015 },
-  { level: 4, maxMul: 20, rate: 0.035, diffFactor: 0.030 },
-  { level: 5, maxMul: 25, rate: 0.045, diffFactor: 0.050 },
+  { level: 4, maxMul: 20, rate: 0.035, diffFactor: 0.03 },
+  { level: 5, maxMul: 25, rate: 0.045, diffFactor: 0.05 },
   { level: 6, maxMul: 999, rate: 0.055, diffFactor: 0.075 },
 ];
 
 export default function App() {
-  // 自動導向正式網址防呆機制
   useEffect(() => {
     const prodHost = 'real-estate-broker-swart.vercel.app';
     const { hostname, pathname, search, hash } = window.location;
@@ -173,56 +211,46 @@ export default function App() {
 
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-
-  // 視圖：'hall' | 'library' | 'practice' | 'abacus' | 'notes'
   const [scene, setScene] = useState('hall');
 
-  // 藏經書櫃法典切換與篩選狀態
-  const [selectedLawId, setSelectedLawId] = useState('broker-act');
+  const defaultLaw = normalizedLawLibrary[0] || BUILTIN_LAND_ACT;
+  const [selectedLawId, setSelectedLawId] = useState(defaultLaw.id);
   const [selectedChapter, setSelectedChapter] = useState('全部');
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeArticleNum, setActiveArticleNum] = useState('第 19 條');
+  const [activeArticleNum, setActiveArticleNum] = useState(
+    defaultLaw.articles[0]?.num || ''
+  );
 
-  // Gemini AI 夫子快取與狀態
   const [aiCache, setAiCache] = useState({});
   const [aiLoadingKey, setAiLoadingKey] = useState('');
   const [aiError, setAiError] = useState('');
 
-  // 演武練功場與隨身書笈狀態
   const [selectedAnswers, setSelectedAnswers] = useState({});
   const [wrongIds, setWrongIds] = useState([]);
   const [noteText, setNoteText] = useState('');
   const [syncStatus, setSyncStatus] = useState('尚未同步');
 
-  // 算盤帳房六大模組狀態
   const [abacusTab, setAbacusTab] = useState('landTax');
-
-  // 1. 地價稅（一般累進、自用住宅 0.2%、特別稅率 1%）
   const [landTaxMode, setLandTaxMode] = useState('progressive');
   const [taxableLandValue, setTaxableLandValue] = useState('10000000');
   const [startingUnitValue, setStartingUnitValue] = useState('1000000');
 
-  // 2. 土地增值稅（一般級距、一生一次 10%、一生一屋 10%、長期持有減徵）
   const [currentLandValue, setCurrentLandValue] = useState('15000000');
   const [prevLandValue, setPrevLandValue] = useState('10000000');
   const [landValueTaxMode, setLandValueTaxMode] = useState('onceLife10');
-  const [longHoldReduction, setLongHoldReduction] = useState('0'); // 0 / 0.2 / 0.3 / 0.4
+  const [longHoldReduction, setLongHoldReduction] = useState('0');
 
-  // 3. 契稅
   const [deedBaseValue, setDeedBaseValue] = useState('5000000');
   const [deedRate, setDeedRate] = useState('0.06');
 
-  // 4. 房地合一稅
   const [salePrice, setSalePrice] = useState('18000000');
   const [buyCost, setBuyCost] = useState('12000000');
   const [transferExpense, setTransferExpense] = useState('800000');
   const [incomeTaxMode, setIncomeTaxMode] = useState('0.35');
 
-  // 5. 房屋稅 2.0
   const [houseCurrentValue, setHouseCurrentValue] = useState('2000000');
   const [houseTaxRate, setHouseTaxRate] = useState('0.032');
 
-  // 6. 不動產估價公式
   const [costNew, setCostNew] = useState('8000000');
   const [elapsedYears, setElapsedYears] = useState('10');
   const [totalLifeYears, setTotalLifeYears] = useState('50');
@@ -312,10 +340,11 @@ export default function App() {
     await signOut(auth);
   };
 
-  const currentLaw = selectedLawId === 'land-act' ? LAND_ACT : BROKER_ACT;
+  const currentLaw =
+    normalizedLawLibrary.find((l) => l.id === selectedLawId) || defaultLaw;
 
   const chapters = useMemo(() => {
-    const set = new Set(currentLaw.articles.map((a) => a.chapter));
+    const set = new Set(currentLaw.articles.map((a) => a.chapter).filter(Boolean));
     return ['全部', ...Array.from(set)];
   }, [currentLaw]);
 
@@ -324,7 +353,10 @@ export default function App() {
       const matchChapter = selectedChapter === '全部' || art.chapter === selectedChapter;
       const q = searchTerm.trim();
       const matchSearch =
-        !q || art.num.includes(q) || art.text.includes(q) || art.chapter.includes(q);
+        !q ||
+        (art.num && art.num.includes(q)) ||
+        (art.text && art.text.includes(q)) ||
+        (art.chapter && art.chapter.includes(q));
       return matchChapter && matchSearch;
     });
   }, [currentLaw, selectedChapter, searchTerm]);
@@ -338,6 +370,7 @@ export default function App() {
   }, [currentLaw, activeArticleNum, filteredArticles]);
 
   const handleAskMaster = async (article) => {
+    if (!article) return;
     const cacheKey = `${currentLaw.id}_${article.num}`;
     setAiError('');
     if (aiCache[cacheKey]) return;
@@ -388,7 +421,6 @@ export default function App() {
   };
 
   const abacusCalc = useMemo(() => {
-    // 1. 地價稅
     const totalVal = Math.max(0, Number(taxableLandValue) || 0);
     const startVal = Math.max(1, Number(startingUnitValue) || 1);
     const multiple = totalVal / startVal;
@@ -411,12 +443,11 @@ export default function App() {
         0,
         Math.round(totalVal * bracket.rate - startVal * bracket.diffFactor)
       );
-      landTaxNote = `一般用地累進課徵（第 ${bracket.level} 級，稅率 ${(bracket.rate * 100).toFixed(
-        1
-      )}%）；依法免稅之公有土地、公共設施保留地符合免稅要件者另依規定免徵。`;
+      landTaxNote = `一般用地累進課徵（第 ${bracket.level} 級，稅率 ${(
+        bracket.rate * 100
+      ).toFixed(1)}%）；依法免稅之公有土地、公共設施保留地符合免稅要件者另依規定免徵。`;
     }
 
-    // 2. 土地增值稅（含一生一次、一生一屋、長期持有減徵）
     const currVal = Math.max(0, Number(currentLandValue) || 0);
     const prevVal = Math.max(0, Number(prevLandValue) || 0);
     const gainAmount = Math.max(0, currVal - prevVal);
@@ -443,11 +474,9 @@ export default function App() {
     const afterHoldFactor = Math.max(0, 1 - holdRedRate);
     const lvTaxAmount = Math.round(gainAmount * baseRate * afterHoldFactor);
 
-    // 3. 契稅
     const deedVal = Math.max(0, Number(deedBaseValue) || 0);
     const deedAmount = Math.round(deedVal * (Number(deedRate) || 0));
 
-    // 4. 房地合一稅
     const sPrice = Math.max(0, Number(salePrice) || 0);
     const bCost = Math.max(0, Number(buyCost) || 0);
     const tExp = Math.max(0, Number(transferExpense) || 0);
@@ -465,11 +494,9 @@ export default function App() {
       taxNote = `按 ${(rate * 100).toFixed(0)}% 稅率課徵`;
     }
 
-    // 5. 房屋稅 2.0
     const hVal = Math.max(0, Number(houseCurrentValue) || 0);
     const hTaxAmount = Math.round(hVal * (Number(houseTaxRate) || 0));
 
-    // 6. 估價公式
     const cNew = Math.max(0, Number(costNew) || 0);
     const eYears = Math.max(0, Number(elapsedYears) || 0);
     const tYears = Math.max(1, Number(totalLifeYears) || 1);
@@ -571,7 +598,7 @@ export default function App() {
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="hidden md:flex items-center gap-1 rounded-xl bg-amber-900/5 p-1">
+            <div className="flex items-center gap-1 rounded-xl bg-amber-900/5 p-1">
               {[
                 { key: 'hall', label: '私塾大廳' },
                 { key: 'library', label: '藏經書櫃' },
@@ -582,7 +609,7 @@ export default function App() {
                 <button
                   key={tab.key}
                   onClick={() => setScene(tab.key)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                     scene === tab.key
                       ? 'bg-amber-800 text-amber-50 shadow-sm'
                       : 'text-amber-950/80 hover:bg-amber-900/10'
@@ -630,136 +657,42 @@ export default function App() {
         {scene === 'hall' && (
           <div className="space-y-6">
             <section className="relative overflow-hidden rounded-3xl border-2 border-amber-900/25 bg-gradient-to-br from-[#fff7e6] via-[#f9ead0] to-[#eed7b0] p-6 md:p-8 shadow-sm">
-              <div className="grid gap-6 md:grid-cols-12 items-center">
-                <div className="md:col-span-8 space-y-3">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-amber-900/20 bg-white/80 px-3 py-1 text-xs font-bold text-amber-900">
-                    <span>🏮 卡通私塾開課啦</span>
-                    <span>•</span>
-                    <span>已收錄：《不動產經紀業管理條例》＋《土地法》精選法條</span>
-                  </div>
-                  <h1 className="text-2xl md:text-3xl font-black text-amber-950 leading-snug">
-                    歡迎來到青雲私塾，先翻典籍原文、再請夫子白話拆解
-                  </h1>
-                  <p className="text-sm text-stone-700 leading-relaxed">
-                    每一條法文皆嚴格對照全國法規資料庫原文；遇到拗口法條，點一下「請夫子白話解說與案例」，Gemini AI 夫子立刻為你拆解考點與實務情境，並自動快取存進雲端。
-                  </p>
-                  <div className="pt-2 flex flex-wrap gap-3">
-                    <button
-                      onClick={() => setScene('library')}
-                      className="rounded-2xl bg-amber-900 px-5 py-2.5 text-sm font-bold text-amber-50 shadow hover:bg-amber-950 transition"
-                    >
-                      📚 前往藏經書櫃讀原文
-                    </button>
-                    <button
-                      onClick={() => setScene('practice')}
-                      className="rounded-2xl border-2 border-amber-900/30 bg-white px-5 py-2.5 text-sm font-bold text-amber-950 hover:bg-amber-50 transition"
-                    >
-                      ⚔️ 進入演武練功場刷題
-                    </button>
-                  </div>
+              <div className="space-y-3">
+                <div className="inline-flex items-center gap-2 rounded-full border border-amber-900/20 bg-white/80 px-3 py-1 text-xs font-bold text-amber-900">
+                  <span>🏮 卡通私塾開課啦</span>
+                  <span>•</span>
+                  <span>已收錄：{normalizedLawLibrary.length} 部法典／編章</span>
                 </div>
-
-                <div className="md:col-span-4 flex justify-center">
-                  <svg viewBox="0 0 240 180" className="w-full max-w-[260px] drop-shadow">
-                    <path
-                      d="M15 62 L120 18 L225 62 Z"
-                      fill="#2c4c5b"
-                      stroke="#1e293b"
-                      strokeWidth="3"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M10 64 Q120 52 230 64"
-                      fill="none"
-                      stroke="#d97706"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                    />
-                    <rect
-                      x="35"
-                      y="64"
-                      width="170"
-                      height="86"
-                      rx="8"
-                      fill="#fffbeb"
-                      stroke="#78350f"
-                      strokeWidth="3"
-                    />
-                    <circle
-                      cx="120"
-                      cy="96"
-                      r="16"
-                      fill="#fde68a"
-                      stroke="#78350f"
-                      strokeWidth="2.5"
-                    />
-                    <rect
-                      x="107"
-                      y="75"
-                      width="26"
-                      height="9"
-                      rx="3"
-                      fill="#1e3a8a"
-                      stroke="#78350f"
-                      strokeWidth="2"
-                    />
-                    <circle cx="115" cy="96" r="2" fill="#1c1917" />
-                    <circle cx="125" cy="96" r="2" fill="#1c1917" />
-                    <path
-                      d="M115 103 Q120 107 125 103"
-                      fill="none"
-                      stroke="#1c1917"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M100 138 Q120 112 140 138 Z"
-                      fill="#0f766e"
-                      stroke="#78350f"
-                      strokeWidth="2.5"
-                    />
-                    <rect
-                      x="65"
-                      y="136"
-                      width="110"
-                      height="14"
-                      rx="4"
-                      fill="#b45309"
-                      stroke="#78350f"
-                      strokeWidth="2.5"
-                    />
-                    <rect
-                      x="98"
-                      y="128"
-                      width="44"
-                      height="9"
-                      rx="2"
-                      fill="#ffffff"
-                      stroke="#78350f"
-                      strokeWidth="2"
-                    />
-                    <rect
-                      x="20"
-                      y="150"
-                      width="200"
-                      height="12"
-                      rx="6"
-                      fill="#d6d3d1"
-                      stroke="#57534e"
-                      strokeWidth="2"
-                    />
-                  </svg>
+                <h1 className="text-2xl md:text-3xl font-black text-amber-950 leading-snug">
+                  歡迎來到青雲私塾，先翻典籍原文、再請夫子白話拆解
+                </h1>
+                <p className="text-sm text-stone-700 leading-relaxed">
+                  每一條法文皆嚴格對照全國法規資料庫原文；遇到拗口法條，點一下「請夫子白話解說與案例」，Gemini AI 夫子立刻為你拆解考點與實務情境。
+                </p>
+                <div className="pt-2 flex flex-wrap gap-3">
+                  <button
+                    onClick={() => setScene('library')}
+                    className="rounded-2xl bg-amber-900 px-5 py-2.5 text-sm font-bold text-amber-50 shadow hover:bg-amber-950 transition"
+                  >
+                    📚 前往藏經書櫃讀原文
+                  </button>
+                  <button
+                    onClick={() => setScene('practice')}
+                    className="rounded-2xl border-2 border-amber-900/30 bg-white px-5 py-2.5 text-sm font-bold text-amber-950 hover:bg-amber-50 transition"
+                  >
+                    ⚔️ 進入演武練功場刷題
+                  </button>
                 </div>
               </div>
             </section>
 
-            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 {
                   key: 'library',
                   badge: '典籍閣',
-                  title: '藏經書櫃（經紀業法 ＋ 土地法 ＋ AI 夫子）',
-                  desc: '支援切換《不動產經紀業管理條例》與《土地法》核心法條，逐條對照全國法規資料庫原文並請夫子拆解。',
+                  title: '藏經書櫃（民法＋土地法＋經紀業法）',
+                  desc: '可切換民法各編、土地法與經紀業管理條例，逐條查閱並請 AI 夫子拆解。',
                   cta: '翻閱法典',
                 },
                 {
@@ -773,7 +706,7 @@ export default function App() {
                   key: 'abacus',
                   badge: '算盤房',
                   title: '算盤帳房（六大稅費與估價公式）',
-                  desc: '涵蓋地價稅、土地增值稅（一生一次／一生一屋／長期持有）、契稅、房地合一稅、房屋稅 2.0 與估價公式。',
+                  desc: '涵蓋地價稅、土地增值稅、契稅、房地合一稅、房屋稅 2.0 與估價公式。',
                   cta: '撥打算盤',
                 },
                 {
@@ -803,35 +736,31 @@ export default function App() {
 
         {scene === 'library' && (
           <div className="grid gap-6 lg:grid-cols-12">
-            <aside className="lg:col-span-4 space-y-4">
+            <aside className="lg:col-span-5 space-y-4">
               <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-4 shadow-sm space-y-3">
-                {/* 法典切換按鈕 */}
-                <div className="flex gap-2">
-                  {[
-                    { id: 'broker-act', label: '經紀業管理條例' },
-                    { id: 'land-act', label: '土地法' },
-                  ].map((lawTab) => (
-                    <button
-                      key={lawTab.id}
-                      onClick={() => {
-                        setSelectedLawId(lawTab.id);
-                        setSelectedChapter('全部');
-                        setSearchTerm('');
-                        setActiveArticleNum(
-                          lawTab.id === 'land-act' ? '第 34-1 條' : '第 19 條'
-                        );
-                        setAiError('');
-                      }}
-                      className={`flex-1 rounded-xl py-2 text-xs font-extrabold transition ${
-                        selectedLawId === lawTab.id
-                          ? 'bg-amber-800 text-white shadow-sm'
-                          : 'bg-amber-50 text-amber-950 border border-amber-900/15 hover:bg-amber-100'
-                      }`}
-                    >
-                      {lawTab.label}
-                    </button>
+                <label className="block text-xs font-extrabold text-amber-950">
+                  選擇法典／編章
+                </label>
+                <select
+                  value={currentLaw.id}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    const nextLaw =
+                      normalizedLawLibrary.find((l) => l.id === nextId) || defaultLaw;
+                    setSelectedLawId(nextLaw.id);
+                    setSelectedChapter('全部');
+                    setSearchTerm('');
+                    setActiveArticleNum(nextLaw.articles[0]?.num || '');
+                    setAiError('');
+                  }}
+                  className="w-full rounded-xl border border-amber-900/25 bg-amber-50/60 px-3 py-2 text-xs font-bold text-amber-950 focus:border-amber-700 focus:bg-white focus:outline-none"
+                >
+                  {normalizedLawLibrary.map((law) => (
+                    <option key={law.id} value={law.id}>
+                      {law.name}（{law.articles.length} 條）
+                    </option>
                   ))}
-                </div>
+                </select>
 
                 <div className="flex items-center justify-between">
                   <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
@@ -849,17 +778,19 @@ export default function App() {
                 </div>
                 <h2 className="text-lg font-black text-stone-900">{currentLaw.name}</h2>
                 <p className="text-xs text-stone-600 leading-relaxed">{currentLaw.description}</p>
+
                 <div className="relative">
                   <Search className="absolute left-3 top-2.5 h-4 w-4 text-stone-400" />
                   <input
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="搜尋條號或關鍵字（如：共有、登記、廣告、差價）..."
+                    placeholder="搜尋條號或關鍵字..."
                     className="w-full rounded-xl border border-stone-300 bg-stone-50 py-2 pl-9 pr-3 text-xs focus:border-amber-700 focus:bg-white focus:outline-none"
                   />
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+
+                <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
                   {chapters.map((ch) => (
                     <button
                       key={ch}
@@ -877,181 +808,140 @@ export default function App() {
               </div>
 
               <div className="max-h-[460px] overflow-y-auto rounded-2xl border-2 border-amber-900/15 bg-white p-2 shadow-sm space-y-1">
-                {filteredArticles.map((art) => {
+                {filteredArticles.map((art, idx) => {
                   const isSelected = activeArticle?.num === art.num;
                   return (
                     <button
-                      key={art.num}
+                      key={`${art.num}-${idx}`}
                       onClick={() => {
                         setActiveArticleNum(art.num);
                         setAiError('');
                       }}
-                      className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
+                      className={`w-full rounded-xl px-3 py-2 text-left text-xs transition ${
                         isSelected
-                          ? 'bg-amber-100/90 border border-amber-800/30 text-amber-950 font-bold'
-                          : 'hover:bg-stone-50 text-stone-700'
+                          ? 'bg-amber-800 text-white font-bold'
+                          : 'hover:bg-amber-50 text-stone-800'
                       }`}
                     >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-extrabold">{art.num}</span>
-                        <span className="text-[11px] text-stone-500">{art.chapter}</span>
+                      <div className="font-bold">{art.num}</div>
+                      <div
+                        className={`line-clamp-1 text-[11px] ${
+                          isSelected ? 'text-amber-100' : 'text-stone-500'
+                        }`}
+                      >
+                        {art.text}
                       </div>
-                      <p className="mt-1 line-clamp-1 text-xs text-stone-600">{art.text}</p>
                     </button>
                   );
                 })}
-              </div>
-
-              <div className="rounded-2xl border border-dashed border-amber-900/30 bg-amber-50/60 p-4 space-y-2">
-                <div className="text-xs font-extrabold text-amber-950">
-                  📖 後續逐步建檔之核心法規（依全國法規資料庫）
-                </div>
-                <div className="space-y-1.5">
-                  {UPCOMING_LAWS.map((law) => (
-                    <div key={law.id} className="rounded-lg bg-white/80 px-2.5 py-1.5 text-xs">
-                      <span className="font-bold text-stone-800">{law.name}</span>
-                      <span className="ml-1.5 text-[11px] text-stone-500">（建檔中）</span>
-                    </div>
-                  ))}
-                </div>
+                {filteredArticles.length === 0 && (
+                  <div className="p-6 text-center text-xs text-stone-500">
+                    找不到符合條件的法條，請換個關鍵字或切回「全部」。
+                  </div>
+                )}
               </div>
             </aside>
 
-            <section className="lg:col-span-8 space-y-5">
-              {activeArticle && (
-                <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-5">
+            <section className="lg:col-span-7 space-y-4">
+              {activeArticle ? (
+                <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
                     <div>
-                      <span className="text-xs font-bold text-amber-800">{activeArticle.chapter}</span>
-                      <h3 className="text-xl font-black text-stone-900">
-                        {currentLaw.name} {activeArticle.num}
-                      </h3>
+                      <span className="text-xs font-bold text-amber-800">
+                        {activeArticle.chapter}
+                      </span>
+                      <h3 className="text-xl font-black text-stone-950">{activeArticle.num}</h3>
                     </div>
-                    <span className="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-bold text-emerald-800">
-                      全國法規資料庫原文
-                    </span>
-                  </div>
-
-                  <div className="rounded-xl bg-[#fcfaf5] border border-amber-900/15 p-4">
-                    <div className="mb-1.5 text-xs font-bold text-amber-900">【法條原文】</div>
-                    <p className="whitespace-pre-line text-sm leading-relaxed text-stone-800">
-                      {activeArticle.text}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <p className="text-xs text-stone-500">
-                      想看白話拆解與考題案例？點下方按鈕請 AI 夫子講解（已生成會自動快取）。
-                    </p>
                     <button
                       onClick={() => handleAskMaster(activeArticle)}
                       disabled={isCurrentLoading}
-                      className="inline-flex items-center gap-2 rounded-xl bg-amber-800 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60"
+                      className="rounded-xl bg-amber-800 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-50"
                     >
-                      <Sparkles className="h-4 w-4" />
                       {isCurrentLoading
-                        ? '夫子正在研讀法條中...'
+                        ? '夫子解說中...'
                         : currentAiResult
-                        ? '已生成夫子解說（點此查看）'
+                        ? '已顯示夫子解說'
                         : '請夫子白話解說與案例'}
                     </button>
                   </div>
 
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-stone-800">
+                    {activeArticle.text}
+                  </p>
+
                   {aiError && (
-                    <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-700">
-                      <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                      <div>{aiError}</div>
+                    <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                      {aiError}
                     </div>
                   )}
 
                   {currentAiResult && (
-                    <div className="grid gap-4 md:grid-cols-2 pt-2">
-                      <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-2">
-                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
-                          <BookOpen className="h-4 w-4 text-amber-800" />
-                          夫子白話拆解
-                        </div>
-                        <p className="whitespace-pre-line text-xs leading-relaxed text-stone-800">
+                    <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+                      <div>
+                        <div className="text-xs font-extrabold text-amber-900">白話拆解</div>
+                        <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-stone-800">
                           {currentAiResult.plain}
                         </p>
                       </div>
-
-                      <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-4 space-y-2">
-                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-teal-950">
-                          <Award className="h-4 w-4 text-teal-800" />
-                          考題與實務情境案例
+                      {currentAiResult.caseStudy && (
+                        <div>
+                          <div className="text-xs font-extrabold text-amber-900">實務案例</div>
+                          <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-stone-800">
+                            {currentAiResult.caseStudy}
+                          </p>
                         </div>
-                        <p className="whitespace-pre-line text-xs leading-relaxed text-stone-800">
-                          {currentAiResult.caseStudy}
-                        </p>
-                      </div>
+                      )}
                     </div>
                   )}
                 </div>
-              )}
+              ) : null}
             </section>
           </div>
         )}
 
         {scene === 'practice' && (
           <div className="space-y-4">
-            <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm">
-              <h2 className="text-lg font-black text-stone-900">⚔️ 演武練功場（實戰題庫）</h2>
-              <p className="text-xs text-stone-600 mt-1">
-                作答後立即顯示解析；若答錯，題目 ID 會同步存入你的個人雲端錯題本。
-              </p>
-            </div>
-
-            {PRACTICE_QUESTIONS.map((q, idx) => {
+            {PRACTICE_QUESTIONS.map((q, qIdx) => {
               const chosen = selectedAnswers[q.id];
-              const hasAnswered = chosen !== undefined;
-              const isCorrect = chosen === q.answerIndex;
-
               return (
                 <div
                   key={q.id}
                   className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3"
                 >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-amber-900">
-                      第 {idx + 1} 題 • {q.lawName}
-                    </span>
-                    {wrongIds.includes(q.id) && (
-                      <span className="rounded-full bg-red-100 px-2.5 py-0.5 font-bold text-red-700">
-                        錯題本收錄中
-                      </span>
-                    )}
+                  <div className="text-xs font-bold text-amber-800">
+                    第 {qIdx + 1} 題 • {q.lawName}
                   </div>
-                  <p className="text-sm font-bold text-stone-900 leading-relaxed">{q.question}</p>
+                  <h3 className="text-sm font-extrabold text-stone-900 leading-relaxed">
+                    {q.question}
+                  </h3>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {q.options.map((opt, oIdx) => {
+                    {q.options.map((opt, idx) => {
+                      const isPicked = chosen === idx;
+                      const isRight = q.answerIndex === idx;
                       let style =
-                        'border-stone-200 bg-stone-50 text-stone-800 hover:bg-stone-100';
-                      if (hasAnswered) {
-                        if (oIdx === q.answerIndex) {
+                        'border-stone-200 bg-stone-50 text-stone-800 hover:bg-amber-50';
+                      if (chosen !== undefined) {
+                        if (isRight) {
                           style = 'border-emerald-500 bg-emerald-50 text-emerald-900 font-bold';
-                        } else if (oIdx === chosen) {
-                          style = 'border-red-400 bg-red-50 text-red-800';
+                        } else if (isPicked) {
+                          style = 'border-rose-400 bg-rose-50 text-rose-900';
                         }
                       }
                       return (
                         <button
-                          key={oIdx}
-                          onClick={() => handleSelectOption(q, oIdx)}
-                          className={`rounded-xl border p-3 text-left text-xs transition ${style}`}
+                          key={idx}
+                          onClick={() => handleSelectOption(q, idx)}
+                          className={`rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${style}`}
                         >
-                          {String.fromCharCode(65 + oIdx)}. {opt}
+                          {opt}
                         </button>
                       );
                     })}
                   </div>
-                  {hasAnswered && (
-                    <div className="rounded-xl bg-amber-50/80 border border-amber-900/15 p-3 text-xs text-stone-800">
-                      <div className="flex items-center gap-1.5 font-bold mb-1">
-                        <CheckCircle2 className="h-4 w-4 text-amber-800" />
-                        {isCorrect ? '答對了！' : '再接再厲，看夫子解析：'}
-                      </div>
-                      <p className="leading-relaxed">{q.explanation}</p>
+                  {chosen !== undefined && (
+                    <div className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-stone-700">
+                      <span className="font-bold text-amber-950">解析：</span>
+                      {q.explanation}
                     </div>
                   )}
                 </div>
@@ -1061,336 +951,297 @@ export default function App() {
         )}
 
         {scene === 'abacus' && (
-          <div className="space-y-5">
-            <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3">
-              <h2 className="text-lg font-black text-stone-900">
-                🧮 算盤帳房：稅費試算 × 不動產估價公式
-              </h2>
-              <p className="text-xs text-stone-600">
-                涵蓋地價稅、土地增值稅、契稅、房地合一稅、房屋稅 2.0 與不動產估價概要核心公式，方便考前快速驗算。
-              </p>
-              <div className="flex flex-wrap gap-2 pt-1">
-                {[
-                  { id: 'landTax', label: '地價稅' },
-                  { id: 'landValueTax', label: '土地增值稅' },
-                  { id: 'deedTax', label: '契稅' },
-                  { id: 'houseIncomeTax', label: '房地合一稅' },
-                  { id: 'houseTax2', label: '房屋稅 2.0' },
-                  { id: 'valuation', label: '不動產估價公式' },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => setAbacusTab(item.id)}
-                    className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                      abacusTab === item.id
-                        ? 'bg-amber-800 text-white shadow-sm'
-                        : 'bg-amber-50 text-amber-950 border border-amber-900/15 hover:bg-amber-100'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
+          <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-5">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: 'landTax', label: '地價稅' },
+                { id: 'landValueTax', label: '土地增值稅' },
+                { id: 'deedTax', label: '契稅' },
+                { id: 'incomeTax', label: '房地合一稅' },
+                { id: 'houseTax', label: '房屋稅 2.0' },
+                { id: 'appraisal', label: '估價公式' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setAbacusTab(t.id)}
+                  className={`rounded-xl px-3.5 py-2 text-xs font-bold ${
+                    abacusTab === t.id
+                      ? 'bg-amber-800 text-white'
+                      : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
 
             {abacusTab === 'landTax' && (
-              <div className="max-w-2xl rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-4">
-                <h3 className="text-base font-black text-stone-900">地價稅試算（含自用與特別稅率）</h3>
-                <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                    <label className="block text-xs font-bold text-stone-700">課稅模式</label>
+                    <select
+                      value={landTaxMode}
+                      onChange={(e) => setLandTaxMode(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
+                    >
+                      <option value="progressive">一般用地累進課徵</option>
+                      <option value="selfUse2">自用住宅用地（2‰）</option>
+                      <option value="special10">特別稅率用地（10‰）</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700">
                       課稅地價總額（元）
                     </label>
                     <input
                       type="number"
                       value={taxableLandValue}
                       onChange={(e) => setTaxableLandValue(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                    <label className="block text-xs font-bold text-stone-700">
                       累進起點地價（元）
                     </label>
                     <input
                       type="number"
                       value={startingUnitValue}
                       onChange={(e) => setStartingUnitValue(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      課徵稅率別
-                    </label>
-                    <select
-                      value={landTaxMode}
-                      onChange={(e) => setLandTaxMode(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
-                    >
-                      <option value="progressive">一般用地累進稅率</option>
-                      <option value="selfUse2">自用住宅用地（2‰／0.2%）</option>
-                      <option value="special10">工業／特定事業用地（10‰／1%）</option>
-                    </select>
-                  </div>
                 </div>
-                <div className="rounded-2xl bg-[#fbf6ea] border border-amber-900/20 p-4 space-y-1.5 text-sm">
-                  {landTaxMode === 'progressive' && (
-                    <>
-                      <div>
-                        超過累進起點地價倍數：<strong>{abacusCalc.multiple} 倍</strong>
-                      </div>
-                      <div>
-                        適用級距：
-                        <strong>
-                          第 {abacusCalc.bracket.level} 級（稅率 {(abacusCalc.bracket.rate * 100).toFixed(1)}%）
-                        </strong>
-                      </div>
-                    </>
-                  )}
-                  <div className="text-xs text-stone-600 leading-relaxed">{abacusCalc.landTaxNote}</div>
-                  <div className="text-base font-black text-amber-950 pt-1">
-                    試算應納地價稅：約 NT$ {abacusCalc.landTaxAmount.toLocaleString()} 元
+                <div className="rounded-2xl bg-amber-50 p-4 space-y-2">
+                  <div className="text-xs font-bold text-amber-900">試算應納地價稅</div>
+                  <div className="text-2xl font-black text-amber-950">
+                    NT$ {abacusCalc.landTaxAmount.toLocaleString()}
                   </div>
+                  <div className="text-xs text-stone-600">
+                    起點地價倍數：{abacusCalc.multiple} 倍
+                  </div>
+                  <p className="text-xs leading-relaxed text-stone-700">
+                    {abacusCalc.landTaxNote}
+                  </p>
                 </div>
               </div>
             )}
 
             {abacusTab === 'landValueTax' && (
-              <div className="max-w-2xl rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-4">
-                <h3 className="text-base font-black text-stone-900">
-                  土地增值稅試算（一生一次／一生一屋／長期持有減徵）
-                </h3>
-                <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      申報移轉現值（元）
-                    </label>
-                    <input
-                      type="number"
-                      value={currentLandValue}
-                      onChange={(e) => setCurrentLandValue(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      前次移轉現值／原規定地價（元）
-                    </label>
-                    <input
-                      type="number"
-                      value={prevLandValue}
-                      onChange={(e) => setPrevLandValue(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      適用稅率別
-                    </label>
+                    <label className="block text-xs font-bold text-stone-700">適用稅率別</label>
                     <select
                       value={landValueTaxMode}
                       onChange={(e) => setLandValueTaxMode(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     >
-                      <option value="onceLife10">自用住宅：一生一次（10%）</option>
-                      <option value="oneHouse10">自用住宅：一生一屋（10%）</option>
+                      <option value="onceLife10">自用住宅一生一次（10%）</option>
+                      <option value="oneHouse10">自用住宅一生一屋（10%）</option>
                       <option value="general20">一般用地第 1 級（20%）</option>
                       <option value="general30">一般用地第 2 級（30%）</option>
                       <option value="general40">一般用地第 3 級（40%）</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      長期持有減徵比例（考點提示）
+                    <label className="block text-xs font-bold text-stone-700">
+                      申報移轉現值（元）
+                    </label>
+                    <input
+                      type="number"
+                      value={currentLandValue}
+                      onChange={(e) => setCurrentLandValue(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700">
+                      前次移轉現值或原規定地價（元）
+                    </label>
+                    <input
+                      type="number"
+                      value={prevLandValue}
+                      onChange={(e) => setPrevLandValue(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700">
+                      長期持有減徵比例
                     </label>
                     <select
                       value={longHoldReduction}
                       onChange={(e) => setLongHoldReduction(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     >
-                      <option value="0">未達長期持有減徵級距（0%）</option>
-                      <option value="0.2">持有逾 20 年減徵參考（20%）</option>
-                      <option value="0.3">持有逾 30 年減徵參考（30%）</option>
-                      <option value="0.4">持有逾 40 年減徵參考（40%）</option>
+                      <option value="0">無減徵（0%）</option>
+                      <option value="0.2">持有逾 20 年減徵 20%</option>
+                      <option value="0.3">持有逾 30 年減徵 30%</option>
+                      <option value="0.4">持有逾 40 年減徵 40%</option>
                     </select>
                   </div>
                 </div>
-                <div className="rounded-2xl bg-[#fbf6ea] border border-amber-900/20 p-4 space-y-1.5 text-sm">
-                  <div>
-                    土地漲價總數額：<strong>NT$ {abacusCalc.gainAmount.toLocaleString()} 元</strong>
+                <div className="rounded-2xl bg-amber-50 p-4 space-y-2">
+                  <div className="text-xs font-bold text-amber-900">試算土地增值稅</div>
+                  <div className="text-2xl font-black text-amber-950">
+                    NT$ {abacusCalc.lvTaxAmount.toLocaleString()}
                   </div>
-                  <div>
-                    長期持有減徵幅度：<strong>{abacusCalc.holdRedPct}%</strong>
+                  <div className="text-xs text-stone-600">
+                    土地漲價總數額：NT$ {abacusCalc.gainAmount.toLocaleString()}（減徵{' '}
+                    {abacusCalc.holdRedPct}%）
                   </div>
-                  <div className="text-xs text-stone-600 leading-relaxed">{abacusCalc.lvNote}</div>
-                  <div className="text-base font-black text-amber-950 pt-1">
-                    試算土地增值稅：約 NT$ {abacusCalc.lvTaxAmount.toLocaleString()} 元
-                  </div>
+                  <p className="text-xs leading-relaxed text-stone-700">{abacusCalc.lvNote}</p>
                 </div>
               </div>
             )}
 
             {abacusTab === 'deedTax' && (
-              <div className="max-w-2xl rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-4">
-                <h3 className="text-base font-black text-stone-900">契稅試算（契價 × 契稅稅率）</h3>
-                <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">契價（元）</label>
+                    <label className="block text-xs font-bold text-stone-700">
+                      契稅核定契價（元）
+                    </label>
                     <input
                       type="number"
                       value={deedBaseValue}
                       onChange={(e) => setDeedBaseValue(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      移轉種類與稅率
-                    </label>
+                    <label className="block text-xs font-bold text-stone-700">契稅稅率</label>
                     <select
                       value={deedRate}
                       onChange={(e) => setDeedRate(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     >
-                      <option value="0.06">買賣／贈與（6%）</option>
-                      <option value="0.04">典權（4%）</option>
-                      <option value="0.02">交換／分割／占有（2%）</option>
+                      <option value="0.06">買賣／贈與／占有（6%）</option>
+                      <option value="0.04">設定典權（4%）</option>
+                      <option value="0.02">交換／分割（2%）</option>
                     </select>
                   </div>
                 </div>
-                <div className="rounded-2xl bg-[#fbf6ea] border border-amber-900/20 p-4 text-base font-black text-amber-950">
-                  試算應納契稅：NT$ {abacusCalc.deedAmount.toLocaleString()} 元
+                <div className="rounded-2xl bg-amber-50 p-4 space-y-2">
+                  <div className="text-xs font-bold text-amber-900">試算應納契稅</div>
+                  <div className="text-2xl font-black text-amber-950">
+                    NT$ {abacusCalc.deedAmount.toLocaleString()}
+                  </div>
                 </div>
               </div>
             )}
 
-            {abacusTab === 'houseIncomeTax' && (
-              <div className="max-w-2xl rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-4">
-                <h3 className="text-base font-black text-stone-900">房地合一稅試算</h3>
-                <p className="text-xs text-stone-500">
-                  公式概念：課稅所得 ＝ 成交價額 － 取得成本 － 必要移轉費用
-                </p>
-                <div className="grid gap-4 sm:grid-cols-2">
+            {abacusTab === 'incomeTax' && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      成交價額（元）
-                    </label>
+                    <label className="block text-xs font-bold text-stone-700">成交價額（元）</label>
                     <input
                       type="number"
                       value={salePrice}
                       onChange={(e) => setSalePrice(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      取得成本（元）
-                    </label>
+                    <label className="block text-xs font-bold text-stone-700">取得成本（元）</label>
                     <input
                       type="number"
                       value={buyCost}
                       onChange={(e) => setBuyCost(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      必要移轉費用（元）
+                    <label className="block text-xs font-bold text-stone-700">
+                      移轉費用（元）
                     </label>
                     <input
                       type="number"
                       value={transferExpense}
                       onChange={(e) => setTransferExpense(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      持有期間與特殊稅率情境
-                    </label>
+                    <label className="block text-xs font-bold text-stone-700">持有期間／稅率</label>
                     <select
                       value={incomeTaxMode}
                       onChange={(e) => setIncomeTaxMode(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     >
                       <option value="0.45">持有 2 年以內（45%）</option>
-                      <option value="0.35">超過 2 年未逾 5 年（35%）</option>
-                      <option value="0.2">超過 5 年未逾 10 年（20%）</option>
-                      <option value="0.15">超過 10 年（15%）</option>
-                      <option value="0.20">特殊：5 年以下非自願因素（20%）</option>
-                      <option value="self6y">特殊：自住滿 6 年 400 萬免稅（超過 10%）</option>
+                      <option value="0.35">持有逾 2 年未逾 5 年（35%）</option>
+                      <option value="0.2">持有逾 5 年未逾 10 年（20%）</option>
+                      <option value="0.15">持有逾 10 年（15%）</option>
+                      <option value="self6y">自住滿 6 年（400 萬免稅，超額 10%）</option>
                     </select>
                   </div>
                 </div>
-                <div className="rounded-2xl bg-[#fbf6ea] border border-amber-900/20 p-4 space-y-1.5 text-sm">
-                  <div>
-                    試算課稅所得：<strong>NT$ {abacusCalc.taxableGain.toLocaleString()} 元</strong>
+                <div className="rounded-2xl bg-amber-50 p-4 space-y-2">
+                  <div className="text-xs font-bold text-amber-900">試算房地合一稅</div>
+                  <div className="text-2xl font-black text-amber-950">
+                    NT$ {abacusCalc.houseIncomeTax.toLocaleString()}
                   </div>
-                  <div className="text-xs text-stone-600">{abacusCalc.taxNote}</div>
-                  <div className="text-base font-black text-amber-950 pt-1">
-                    試算應納房地合一稅：NT$ {abacusCalc.houseIncomeTax.toLocaleString()} 元
+                  <div className="text-xs text-stone-600">
+                    課稅所得：NT$ {abacusCalc.taxableGain.toLocaleString()}
                   </div>
+                  <p className="text-xs leading-relaxed text-stone-700">{abacusCalc.taxNote}</p>
                 </div>
               </div>
             )}
 
-            {abacusTab === 'houseTax2' && (
-              <div className="max-w-2xl rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-4">
-                <h3 className="text-base font-black text-stone-900">房屋稅 2.0 試算</h3>
-                <div className="grid gap-4 sm:grid-cols-2">
+            {abacusTab === 'houseTax' && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                    <label className="block text-xs font-bold text-stone-700">
                       房屋現值（元）
                     </label>
                     <input
                       type="number"
                       value={houseCurrentValue}
                       onChange={(e) => setHouseCurrentValue(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      房屋稅 2.0 稅率級距
-                    </label>
+                    <label className="block text-xs font-bold text-stone-700">適用稅率</label>
                     <select
                       value={houseTaxRate}
                       onChange={(e) => setHouseTaxRate(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                      className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     >
-                      <option value="0.01">住家用：全國單一自住參考（1.0%）</option>
-                      <option value="0.012">住家用：一般自住／公益出租／社宅（1.2%）</option>
-                      <option value="0.015">住家用：出租申報達租金標準起跳（1.5%）</option>
-                      <option value="0.02">囤房稅 2.0：非自住住家用下限（2.0%）</option>
-                      <option value="0.024">囤房稅 2.0：非自住／出租上限參考（2.4%）</option>
-                      <option value="0.032">囤房稅 2.0：多戶非自住差別稅率參考（3.2%）</option>
-                      <option value="0.038">囤房稅 2.0：多戶非自住差別稅率參考（3.8%）</option>
-                      <option value="0.042">囤房稅 2.0：多戶非自住差別稅率參考（4.2%）</option>
-                      <option value="0.048">囤房稅 2.0：非自住住家用法定上限（4.8%）</option>
-                      <option value="0.03">非住家用：營業／私人醫院診所（3.0%）</option>
+                      <option value="0.012">自住／公益出租／出租申報達租金標準（1.2%）</option>
+                      <option value="0.01">單一自住房屋（1.0%）</option>
+                      <option value="0.032">非自住一般房屋試算（3.2%）</option>
+                      <option value="0.048">非自住高稅率試算（4.8%）</option>
                     </select>
                   </div>
                 </div>
-                <div className="rounded-2xl bg-[#fbf6ea] border border-amber-900/20 p-4 text-base font-black text-amber-950">
-                  試算應納房屋稅：NT$ {abacusCalc.hTaxAmount.toLocaleString()} 元
+                <div className="rounded-2xl bg-amber-50 p-4 space-y-2">
+                  <div className="text-xs font-bold text-amber-900">試算應納房屋稅</div>
+                  <div className="text-2xl font-black text-amber-950">
+                    NT$ {abacusCalc.hTaxAmount.toLocaleString()}
+                  </div>
                 </div>
               </div>
             )}
 
-            {abacusTab === 'valuation' && (
-              <div className="grid gap-5 md:grid-cols-2">
-                <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-amber-950">成本法（直線折舊現值）</h3>
-                  <p className="text-[11px] text-stone-500">
-                    公式：建物現值 ＝ 重建成本 × (1 － 經過年數 ÷ 耐用年數)
-                  </p>
+            {abacusTab === 'appraisal' && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-2 rounded-2xl border border-stone-200 p-4">
+                  <div className="text-xs font-extrabold text-amber-900">
+                    成本法（建物折舊試算）
+                  </div>
                   <input
                     type="number"
                     value={costNew}
                     onChange={(e) => setCostNew(e.target.value)}
-                    placeholder="重建成本"
-                    className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                    placeholder="全新重建成本"
+                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
@@ -1398,130 +1249,111 @@ export default function App() {
                       value={elapsedYears}
                       onChange={(e) => setElapsedYears(e.target.value)}
                       placeholder="經過年數"
-                      className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                      className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                     />
                     <input
                       type="number"
                       value={totalLifeYears}
                       onChange={(e) => setTotalLifeYears(e.target.value)}
-                      placeholder="耐用年數"
-                      className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                      placeholder="經濟耐用年數"
+                      className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                     />
                   </div>
-                  <div className="rounded-xl bg-[#fbf6ea] p-3 text-xs space-y-1">
-                    <div>
-                      累計折舊率：<strong>{abacusCalc.depreciationRatio}%</strong>
-                    </div>
-                    <div className="font-black text-amber-950">
-                      建物現值：NT$ {abacusCalc.depreciatedValue.toLocaleString()}
-                    </div>
+                  <div className="text-xs font-bold text-stone-800">
+                    折舊率：{abacusCalc.depreciationRatio}% → 試算價值：NT${' '}
+                    {abacusCalc.depreciatedValue.toLocaleString()}
                   </div>
                 </div>
 
-                <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-amber-950">收益法（收益資本化）</h3>
-                  <p className="text-[11px] text-stone-500">公式：收益價格 ＝ 淨收益 ÷ 收益資本化率</p>
+                <div className="space-y-2 rounded-2xl border border-stone-200 p-4">
+                  <div className="text-xs font-extrabold text-amber-900">收益法（直接資本化）</div>
                   <input
                     type="number"
                     value={netIncome}
                     onChange={(e) => setNetIncome(e.target.value)}
-                    placeholder="淨收益（元）"
-                    className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                    placeholder="年淨收益"
+                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                   />
                   <input
                     type="number"
                     step="0.001"
                     value={capRate}
                     onChange={(e) => setCapRate(e.target.value)}
-                    placeholder="資本化率（如 0.025）"
-                    className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                    placeholder="收益資本化率（如 0.025）"
+                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                   />
-                  <div className="rounded-xl bg-[#fbf6ea] p-3 text-xs">
-                    <div className="font-black text-amber-950">
-                      收益價格：NT$ {abacusCalc.incomeValue.toLocaleString()}
-                    </div>
+                  <div className="text-xs font-bold text-stone-800">
+                    試算收益價格：NT$ {abacusCalc.incomeValue.toLocaleString()}
                   </div>
                 </div>
 
-                <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-amber-950">比較法（綜合調整試算）</h3>
-                  <p className="text-[11px] text-stone-500">
-                    公式：試算價格 ＝ 比較標的價格 × 綜合調整率
-                  </p>
+                <div className="space-y-2 rounded-2xl border border-stone-200 p-4">
+                  <div className="text-xs font-extrabold text-amber-900">比較法</div>
                   <input
                     type="number"
                     value={compPrice}
                     onChange={(e) => setCompPrice(e.target.value)}
-                    placeholder="比較標的價格（元）"
-                    className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                    placeholder="比較標的價格"
+                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                   />
                   <input
                     type="number"
                     step="0.01"
                     value={adjFactor}
                     onChange={(e) => setAdjFactor(e.target.value)}
-                    placeholder="綜合調整率（如 1.05）"
-                    className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                    placeholder="總調整率（如 1.05）"
+                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                   />
-                  <div className="rounded-xl bg-[#fbf6ea] p-3 text-xs">
-                    <div className="font-black text-amber-950">
-                      試算價格：NT$ {abacusCalc.comparedValue.toLocaleString()}
-                    </div>
+                  <div className="text-xs font-bold text-stone-800">
+                    試算比準價格：NT$ {abacusCalc.comparedValue.toLocaleString()}
                   </div>
                 </div>
 
-                <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3">
-                  <h3 className="text-sm font-black text-amber-950">
-                    土地開發分析法（估價技術規則 §70）
-                  </h3>
-                  <p className="text-[11px] text-stone-500">
-                    公式：V ＝ S ÷ (1 ＋ R) ÷ (1 ＋ i) － (C ＋ M)
-                  </p>
+                <div className="space-y-2 rounded-2xl border border-stone-200 p-4">
+                  <div className="text-xs font-extrabold text-amber-900">土地開發分析法</div>
                   <input
                     type="number"
                     value={devTotalSales}
                     onChange={(e) => setDevTotalSales(e.target.value)}
-                    placeholder="預期總銷售金額 S（元）"
-                    className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                    placeholder="開發後預估總銷售金額"
+                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       type="number"
                       value={devDirectCost}
                       onChange={(e) => setDevDirectCost(e.target.value)}
-                      placeholder="直接成本 C"
-                      className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                      placeholder="直接成本"
+                      className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                     />
                     <input
                       type="number"
                       value={devIndirectCost}
                       onChange={(e) => setDevIndirectCost(e.target.value)}
-                      placeholder="間接成本 M"
-                      className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                      placeholder="間接成本"
+                      className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       type="number"
-                      step="0.005"
+                      step="0.01"
                       value={devInterestRate}
                       onChange={(e) => setDevInterestRate(e.target.value)}
-                      placeholder="資本利息利率 i（如 0.04）"
-                      className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                      placeholder="資本利息率（如 0.04）"
+                      className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                     />
                     <input
                       type="number"
                       step="0.01"
                       value={devProfitRate}
                       onChange={(e) => setDevProfitRate(e.target.value)}
-                      placeholder="利潤率 R（如 0.15）"
-                      className="w-full rounded-xl border border-stone-300 px-3 py-1.5 text-xs"
+                      placeholder="利潤率（如 0.15）"
+                      className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
                     />
                   </div>
-                  <div className="rounded-xl bg-[#fbf6ea] p-3 text-xs">
-                    <div className="font-black text-amber-950">
-                      土地開發分析價格 V：NT$ {abacusCalc.landDevValue.toLocaleString()}
-                    </div>
+                  <div className="text-xs font-bold text-stone-800">
+                    試算土地開發分析價格：NT$ {abacusCalc.landDevValue.toLocaleString()}
                   </div>
                 </div>
               </div>
@@ -1530,31 +1362,24 @@ export default function App() {
         )}
 
         {scene === 'notes' && (
-          <div className="max-w-3xl rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <FileText className="h-5 w-5 text-amber-800" />
-                <h2 className="text-lg font-black text-stone-900">隨身書笈（個人考前筆記）</h2>
-              </div>
-              <span className="text-xs font-semibold text-stone-500">{syncStatus}</span>
+          <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-black text-stone-900">隨身書笈（個人考前筆記）</h2>
+              <span className="text-xs text-stone-500">{syncStatus}</span>
             </div>
-
             <textarea
               rows={8}
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
-              placeholder="在這裡寫下你的法條口訣、易錯陷阱或考前重點..."
-              className="w-full rounded-xl border border-stone-300 bg-stone-50 p-3.5 text-sm leading-relaxed focus:border-amber-700 focus:bg-white focus:outline-none"
+              placeholder="寫下容易混淆的法條、期限或考前重點..."
+              className="w-full rounded-xl border border-stone-300 p-3 text-xs leading-relaxed focus:border-amber-700 focus:outline-none"
             />
-
-            <div className="flex justify-end">
-              <button
-                onClick={() => saveUserCloudData(noteText, wrongIds)}
-                className="rounded-xl bg-amber-800 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-amber-900"
-              >
-                儲存筆記至雲端
-              </button>
-            </div>
+            <button
+              onClick={() => saveUserCloudData(noteText, wrongIds)}
+              className="rounded-xl bg-amber-800 px-4 py-2 text-xs font-bold text-white hover:bg-amber-900"
+            >
+              儲存筆記至雲端
+            </button>
           </div>
         )}
       </main>
