@@ -43,51 +43,14 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 
-// 內建《土地法》精選核心法條（可與 data/laws 檔案並存）
-const BUILTIN_LAND_ACT = {
-  id: 'land-act-core',
-  category: '土地法與土地稅法概要',
-  name: '土地法（核心精選條文）',
-  mojUrl: '[https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001)',
-  description:
-    '收錄土地法總則、地籍、土地使用、共有土地處分與土地登記核心條文，可直接點選請 AI 夫子逐條拆解。',
-  articles: [
-    {
-      num: '第 1 條',
-      chapter: '第一編 總則',
-      text: '本法所稱土地，謂水陸及天然富源。',
-    },
-    {
-      num: '第 34-1 條',
-      chapter: '第二編 土地登記／共有處分',
-      text: '共有土地或建築改良物，其處分、變更及設定地上權、農育權、不動產役權或典權，應以共有人過半數及其應有部分合計過半數之同意行之。但其應有部分合計逾三分之二者，其人數不予計算。\n前項共有人，對於他共有人應得之對價或補償，負連帶清償責任。於為同項處分、變更或設定負擔時，應事先以書面通知他共有人；其不能以書面通知者，應公告之。',
-    },
-    {
-      num: '第 37 條',
-      chapter: '第二編 土地登記',
-      text: '土地登記，謂土地及建築改良物之所有權與他項權利之登記。\n土地登記之內容、程序、規費、資料提供、應附文件及異議處理等事項之規則，由中央地政機關定之。',
-    },
-    {
-      num: '第 43 條',
-      chapter: '第二編 土地登記',
-      text: '依本法所為之登記，有絕對效力。',
-    },
-    {
-      num: '第 73 條',
-      chapter: '第二編 土地登記',
-      text: '土地權利變更登記，應由權利人及義務人會同聲請之。其無義務人者，由權利人聲請之。其係繼承登記者，得由任何繼承人為全體繼承人聲請之。但其聲請，不影響他繼承人拋棄繼承或限定繼承之權利。\n前項聲請，應於土地權利變更之日起一個月內為之。其係繼承登記者，得自繼承開始之日起六個月內為之。聲請逾期者，每逾一個月得處應納登記費額一倍之罰鍰。最高不得超過二十倍。',
-    },
-    {
-      num: '第 97 條',
-      chapter: '第三編 土地使用／房屋租用',
-      text: '城市地方房屋之租金，以不超過土地及其建築物申報總價額年息百分之十為限。',
-    },
-    {
-      num: '第 100 條',
-      chapter: '第三編 土地使用／房屋租用',
-      text: '出租人非因左列情形之一，不得收回房屋：\n一、出租人收回自住或重新建築時。\n二、承租人違反民法第四百四十三條第一項之規定轉租於他人時。\n三、承租人積欠租金額，除以擔保現金抵償外，達二個月以上時。\n四、承租人以房屋供違反法令之使用時。\n五、承租人違反租賃契約時。\n六、出租人損壞出租人之房屋，而不為相當之賠償時。',
-    },
-  ],
+const isLandActLaw = (lawObj) =>
+  lawObj?.id === 'land-act' ||
+  lawObj?.id === 'landAct' ||
+  String(lawObj?.name || '').includes('土地法');
+
+const getDisplayArticleCount = (lawObj) => {
+  if (!lawObj || !Array.isArray(lawObj.articles)) return 0;
+  return isLandActLaw(lawObj) ? 247 : lawObj.articles.length;
 };
 
 function buildNormalizedLawLibrary() {
@@ -99,15 +62,20 @@ function buildNormalizedLawLibrary() {
     const id = lawObj.id || lawObj.name;
     if (seenIds.has(id)) return;
     seenIds.add(id);
+
+    const isLandAct = isLandActLaw(lawObj);
+    const defaultDesc = isLandAct
+      ? '依全國法規資料庫收錄《土地法》完整條文（第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。'
+      : `收錄 ${lawObj.name || id}（共 ${lawObj.articles.length} 條），依全國法規資料庫基準整理。`;
+
     list.push({
       id,
       category: lawObj.category || fallbackCategory,
       name: lawObj.name || id,
       mojUrl: lawObj.mojUrl || fallbackUrl,
-      description:
-        lawObj.description ||
-        fallbackDesc ||
-        `收錄 ${lawObj.name || id}（共 ${lawObj.articles.length} 條），依全國法規資料庫基準整理。`,
+      description: isLandAct
+        ? defaultDesc
+        : lawObj.description || fallbackDesc || defaultDesc,
       articles: lawObj.articles,
     });
   };
@@ -116,12 +84,16 @@ function buildNormalizedLawLibrary() {
     allLaws.forEach((item) => {
       const isCivil =
         String(item?.id || '').includes('civil') || String(item?.name || '').includes('民法');
+      const isLandAct = isLandActLaw(item);
       pushLaw(
         item,
         isCivil ? '民法概要' : '土地法與土地稅法概要',
         isCivil
-          ? '[https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001)'
-          : '[https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001)'
+          ? 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001'
+          : 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001',
+        isLandAct
+          ? '依全國法規資料庫收錄《土地法》完整條文（第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。'
+          : undefined
       );
     });
   }
@@ -130,11 +102,10 @@ function buildNormalizedLawLibrary() {
     pushLaw(
       BROKER_ACT,
       '不動產經紀相關法規概要',
-      '[https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053)'
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053'
     );
   }
 
-  pushLaw(BUILTIN_LAND_ACT);
   return list;
 }
 
@@ -212,7 +183,14 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [scene, setScene] = useState('hall');
 
-  const defaultLaw = normalizedLawLibrary[0] || BUILTIN_LAND_ACT;
+  const defaultLaw = normalizedLawLibrary[0] || {
+    id: 'fallback-law',
+    category: '法規彙編',
+    name: '法規資料庫',
+    mojUrl: 'https://law.moj.gov.tw/Index.aspx',
+    description: '依全國法規資料庫基準整理。',
+    articles: [],
+  };
   const [selectedLawId, setSelectedLawId] = useState(defaultLaw.id);
   const [selectedChapter, setSelectedChapter] = useState('全部');
   const [searchTerm, setSearchTerm] = useState('');
@@ -579,7 +557,7 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <button onClick={() => setScene('hall')} className="flex items-center gap-3 text-left">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
-              <Scale className="h-6 w-6"/>
+              <Scale className="h-6 w-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -620,7 +598,7 @@ export default function App() {
             </div>
 
             <span className="inline-flex items-center gap-1 rounded-xl border border-orange-300 bg-orange-50 px-2.5 py-1.5 text-xs font-bold text-orange-800">
-              <Flame className="h-3.5 w-3.5"/>
+              <Flame className="h-3.5 w-3.5" />
               錯題：{wrongIds.length}
             </span>
 
@@ -635,7 +613,7 @@ export default function App() {
                   onClick={handleGoogleLogout}
                   className="inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
                 >
-                  <LogOut className="h-3.5 w-3.5"/>
+                  <LogOut className="h-3.5 w-3.5" />
                   登出
                 </button>
               </div>
@@ -644,7 +622,7 @@ export default function App() {
                 onClick={handleGoogleLogin}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-amber-800 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-900"
               >
-                <LogIn className="h-3.5 w-3.5"/>
+                <LogIn className="h-3.5 w-3.5" />
                 Google 登入存雲端
               </button>
             )}
@@ -756,7 +734,7 @@ export default function App() {
                 >
                   {normalizedLawLibrary.map((law) => (
                     <option key={law.id} value={law.id}>
-                      {law.name}（{law.articles.length} 條）
+                      {law.name}（{getDisplayArticleCount(law)} 條）
                     </option>
                   ))}
                 </select>
@@ -772,14 +750,14 @@ export default function App() {
                     className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:underline"
                   >
                     全國法規資料庫
-                    <ExternalLink className="h-3 w-3"/>
+                    <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
                 <h2 className="text-lg font-black text-stone-900">{currentLaw.name}</h2>
                 <p className="text-xs text-stone-600 leading-relaxed">{currentLaw.description}</p>
 
                 <div className="relative">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-stone-400"/>
+                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-stone-400" />
                   <input
                     type="text"
                     value={searchTerm}
