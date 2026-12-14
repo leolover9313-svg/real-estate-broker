@@ -29,12 +29,13 @@ import { askMasterGemini } from '../services/geminiService.js';
 
 // 你的真實 Firebase 設定（請填入 Firebase 專案設定 -> 您的應用程式 的數值）
 const firebaseConfig = {
-  apiKey: 'AIzaSy你的真實金鑰',
-  authDomain: 'real-estate-broker-b8021.firebaseapp.com',
-  projectId: 'real-estate-broker-b8021',
-  storageBucket: 'real-estate-broker-b8021.firebasestorage.app',
-  messagingSenderId: '你的數字SENDER_ID',
-  appId: '1:你的數字:web:你的APP_ID',
+  apiKey: "AIzaSyCMVznz5Xe9Te2q53lUYpOV1109KlH8pOg",
+  authDomain: "real-estate-broker-b8021.firebaseapp.com",
+  projectId: "real-estate-broker-b8021",
+  storageBucket: "real-estate-broker-b8021.firebasestorage.app",
+  messagingSenderId: "550602173239",
+  appId: "1:550602173239:web:667d55966a46f7f26988b2",
+  measurementId: "G-XQXJ32LZ2W"
 };
 ```[cite: 11, 12]
 
