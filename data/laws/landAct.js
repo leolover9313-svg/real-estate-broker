@@ -4,7 +4,7 @@ export const LAND_ACT = {
   name: '土地法',
   mojUrl: 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001',
   description:
-    '依全國法規資料庫收錄《土地法》完整條文（目前已收錄第 1 條至第 105 條），支援章節篩選、全文搜尋與 AI 夫子拆解。',
+    '依全國法規資料庫收錄《土地法》完整條文（目前已收錄第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。',
   articles: [
     {
       num: '第 1 條',
