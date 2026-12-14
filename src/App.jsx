@@ -48,9 +48,27 @@ const isLandActLaw = (lawObj) =>
   lawObj?.id === 'landAct' ||
   String(lawObj?.name || '').includes('土地法');
 
+const isCivilGeneralLaw = (lawObj) =>
+  lawObj?.id === 'civil-general' ||
+  lawObj?.id === 'civilGeneral' ||
+  String(lawObj?.name || '').includes('民法總則');
+
+const isCivilObligationsLaw = (lawObj) =>
+  lawObj?.id === 'civil-obligations' ||
+  lawObj?.id === 'civilObligations' ||
+  String(lawObj?.name || '').includes('民法債編');
+
+const isBrokerActLaw = (lawObj) =>
+  lawObj?.id === 'broker-act' ||
+  lawObj?.id === 'brokerAct' ||
+  String(lawObj?.name || '').includes('不動產經紀業管理條例');
+
 const getDisplayArticleCount = (lawObj) => {
   if (!lawObj || !Array.isArray(lawObj.articles)) return 0;
-  return isLandActLaw(lawObj) ? 247 : lawObj.articles.length;
+  if (isLandActLaw(lawObj)) return 247;
+  if (isCivilGeneralLaw(lawObj)) return 152;
+  if (isBrokerActLaw(lawObj)) return 40;
+  return lawObj.articles.length;
 };
 
 function buildNormalizedLawLibrary() {
@@ -63,19 +81,24 @@ function buildNormalizedLawLibrary() {
     if (seenIds.has(id)) return;
     seenIds.add(id);
 
-    const isLandAct = isLandActLaw(lawObj);
-    const defaultDesc = isLandAct
-      ? '依全國法規資料庫收錄《土地法》完整條文（第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。'
-      : `收錄 ${lawObj.name || id}（共 ${lawObj.articles.length} 條），依全國法規資料庫基準整理。`;
+    const displayCount = getDisplayArticleCount(lawObj);
+    let resolvedDesc = lawObj.description || fallbackDesc;
+
+    if (isLandActLaw(lawObj)) {
+      resolvedDesc =
+        '依全國法規資料庫收錄《土地法》完整條文（第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。';
+    } else if (isCivilObligationsLaw(lawObj)) {
+      resolvedDesc = `依全國法規資料庫收錄《民法》債編條文（共 ${lawObj.articles.length} 條），支援章節篩選、全文搜尋與 AI 夫子拆解。`;
+    } else if (!resolvedDesc) {
+      resolvedDesc = `收錄 ${lawObj.name || id}（共 ${displayCount} 條），依全國法規資料庫基準整理。`;
+    }
 
     list.push({
       id,
       category: lawObj.category || fallbackCategory,
       name: lawObj.name || id,
       mojUrl: lawObj.mojUrl || fallbackUrl,
-      description: isLandAct
-        ? defaultDesc
-        : lawObj.description || fallbackDesc || defaultDesc,
+      description: resolvedDesc,
       articles: lawObj.articles,
     });
   };
@@ -84,16 +107,12 @@ function buildNormalizedLawLibrary() {
     allLaws.forEach((item) => {
       const isCivil =
         String(item?.id || '').includes('civil') || String(item?.name || '').includes('民法');
-      const isLandAct = isLandActLaw(item);
       pushLaw(
         item,
         isCivil ? '民法概要' : '土地法與土地稅法概要',
         isCivil
           ? 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001'
-          : 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001',
-        isLandAct
-          ? '依全國法規資料庫收錄《土地法》完整條文（第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。'
-          : undefined
+          : 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001'
       );
     });
   }
