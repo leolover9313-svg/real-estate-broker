@@ -27,43 +27,28 @@ import { BROKER_ACT } from '../data/laws/brokerAct.js';
 import { allLaws } from '../data/laws/index.js';
 import { askMasterGemini } from '../services/geminiService.js';
 
-// 你的真實 Firebase 設定（請填入 Firebase 專案設定 -> 您的應用程式 的數值）
+// 真實 Firebase 設定
 const firebaseConfig = {
-  apiKey: "AIzaSyCMVznz5Xe9Te2q53lUYpOV1109KlH8pOg",
-  authDomain: "real-estate-broker-b8021.firebaseapp.com",
-  projectId: "real-estate-broker-b8021",
-  storageBucket: "real-estate-broker-b8021.firebasestorage.app",
-  messagingSenderId: "550602173239",
-  appId: "1:550602173239:web:667d55966a46f7f26988b2",
-  measurementId: "G-XQXJ32LZ2W"
+  apiKey: 'AIzaSyCMVznz5Xe9Te2q53lUYpOV1109KlH8pOg',
+  authDomain: 'real-estate-broker-b8021.firebaseapp.com',
+  projectId: 'real-estate-broker-b8021',
+  storageBucket: 'real-estate-broker-b8021.firebasestorage.app',
+  messagingSenderId: '550602173239',
+  appId: '1:550602173239:web:667d55966a46f7f26988b2',
+  measurementId: 'G-XQXJ32LZ2W',
 };
-```[cite: 11, 12]
 
-### 修復與驗證步驟
-
-<Steps>
-  <Step subtitle="取得真實設定值" title="在 Firebase 專案設定複製 Web 應用程式設定">
-    打開 Firebase 專案，點左上齒輪 **設定 → 專案設定**，往下捲到「**您的應用程式**」，點選你的 Web 應用程式（`</>` 圖示），複製 `firebaseConfig` 裡的六個欄位值[cite: 4, 12]。
-    *Verification:* 看到完整的 `apiKey`、`authDomain`、`projectId`、`storageBucket`、`messagingSenderId`、`appId` 值，不再是「你的_...」字樣[cite: 12]。
-  </Step>
-  <Step subtitle="更新程式碼並重新建置" title="把真實設定值貼進 src/App.jsx 並推送到 main">
-    打開 `src/App.jsx`，將原本的 `const firebaseConfig = { ... }` 整段替換成你複製的真實值，按 **Commit changes** 推送，並等 Vercel 最新一筆部署顯示 `Ready`[cite: 5, 12]。
-    *Verification:* Vercel **Deployments** 最新一筆狀態為綠色 `Ready`[cite: 5]。
-  </Step>
-  <Step subtitle="確認登入流程" title="重新整理網頁並測試 Google 登入">
-    回到 `[https://real-estate-broker-swart.vercel.app](https://real-estate-broker-swart.vercel.app)` 按重新整理，再點一次「Google 登入存雲端」[cite: 10]。
-    *Verification:* 不再跳出 `auth/network-request-failed` 視窗，順利完成 Google 帳號登入並顯示你的名稱或 Email[cite: 10]。
-  </Step>
-</Steps>
-
-如果你貼上真實數值後仍有錯誤，請把 `F12` → **Console** 的紅色錯誤訊息貼上來，我再幫你看。
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const googleProvider = new GoogleAuthProvider();
 
 // 內建《土地法》精選核心法條（可與 data/laws 檔案並存）
 const BUILTIN_LAND_ACT = {
   id: 'land-act-core',
   category: '土地法與土地稅法概要',
   name: '土地法（核心精選條文）',
-  mojUrl: 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001',
+  mojUrl: '[https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001)',
   description:
     '收錄土地法總則、地籍、土地使用、共有土地處分與土地登記核心條文，可直接點選請 AI 夫子逐條拆解。',
   articles: [
@@ -105,10 +90,7 @@ const BUILTIN_LAND_ACT = {
   ],
 };
 
-// 將 data/laws/index.js 匯出的法典標準化，避免重複 id
-const normalizedLawLibrary = useMemoFactory();
-
-function useMemoFactory() {
+function buildNormalizedLawLibrary() {
   const list = [];
   const seenIds = new Set();
 
@@ -138,8 +120,8 @@ function useMemoFactory() {
         item,
         isCivil ? '民法概要' : '土地法與土地稅法概要',
         isCivil
-          ? 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001'
-          : 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001'
+          ? '[https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001)'
+          : '[https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001)'
       );
     });
   }
@@ -148,13 +130,15 @@ function useMemoFactory() {
     pushLaw(
       BROKER_ACT,
       '不動產經紀相關法規概要',
-      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053'
+      '[https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053)'
     );
   }
 
   pushLaw(BUILTIN_LAND_ACT);
   return list;
 }
+
+const normalizedLawLibrary = buildNormalizedLawLibrary();
 
 const PRACTICE_QUESTIONS = [
   {
@@ -595,7 +579,7 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <button onClick={() => setScene('hall')} className="flex items-center gap-3 text-left">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
-              <Scale className="h-6 w-6" />
+              <Scale className="h-6 w-6"/>
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -636,7 +620,7 @@ export default function App() {
             </div>
 
             <span className="inline-flex items-center gap-1 rounded-xl border border-orange-300 bg-orange-50 px-2.5 py-1.5 text-xs font-bold text-orange-800">
-              <Flame className="h-3.5 w-3.5" />
+              <Flame className="h-3.5 w-3.5"/>
               錯題：{wrongIds.length}
             </span>
 
@@ -651,7 +635,7 @@ export default function App() {
                   onClick={handleGoogleLogout}
                   className="inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
+                  <LogOut className="h-3.5 w-3.5"/>
                   登出
                 </button>
               </div>
@@ -660,7 +644,7 @@ export default function App() {
                 onClick={handleGoogleLogin}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-amber-800 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-900"
               >
-                <LogIn className="h-3.5 w-3.5" />
+                <LogIn className="h-3.5 w-3.5"/>
                 Google 登入存雲端
               </button>
             )}
@@ -788,14 +772,14 @@ export default function App() {
                     className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:underline"
                   >
                     全國法規資料庫
-                    <ExternalLink className="h-3 w-3" />
+                    <ExternalLink className="h-3 w-3"/>
                   </a>
                 </div>
                 <h2 className="text-lg font-black text-stone-900">{currentLaw.name}</h2>
                 <p className="text-xs text-stone-600 leading-relaxed">{currentLaw.description}</p>
 
                 <div className="relative">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-stone-400" />
+                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-stone-400"/>
                   <input
                     type="text"
                     value={searchTerm}
