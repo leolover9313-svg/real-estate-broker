@@ -1,13 +1,54 @@
-import { LAND_ACT } from './landAct.js';
-import { LAND_TAX_ACT } from './landTaxAct.js';
-import { HOUSE_TAX_ACT } from './houseTaxAct.js';
-import { DEED_TAX_ACT } from './deedTaxAct.js';
-import { CIVIL_GENERAL } from './civilGeneral.js';
-import { CIVIL_OBLIGATIONS } from './civilObligations.js';
-import { CIVIL_PROPERTY } from './civilProperty.js';
-import { CIVIL_FAMILY } from './civilFamily.js';
-import { CIVIL_SUCCESSION } from './civilSuccession.js';
-import { BROKER_ACT } from './brokerAct.js';
+import * as landMod from './landAct.js';
+import * as landTaxMod from './landTaxAct.js';
+import * as houseTaxMod from './houseTaxAct.js';
+import * as deedTaxMod from './deedTaxAct.js';
+import * as generalMod from './civilGeneral.js';
+import * as obligationsMod from './civilObligations.js';
+import * as propertyMod from './civilProperty.js';
+import * as familyMod from './civilFamily.js';
+import * as successionMod from './civilSuccession.js';
+import * as brokerMod from './brokerAct.js';
+
+const pickLaw = (mod) => {
+  if (!mod) return null;
+  const candidate =
+    mod.LAND_ACT ||
+    mod.LAND_TAX_ACT ||
+    mod.HOUSE_TAX_ACT ||
+    mod.DEED_TAX_ACT ||
+    mod.CIVIL_GENERAL ||
+    mod.CIVIL_OBLIGATIONS ||
+    mod.CIVIL_PROPERTY ||
+    mod.CIVIL_FAMILY ||
+    mod.CIVIL_SUCCESSION ||
+    mod.BROKER_ACT ||
+    mod.landAct ||
+    mod.landTaxAct ||
+    mod.houseTaxAct ||
+    mod.deedTaxAct ||
+    mod.civilGeneral ||
+    mod.civilObligations ||
+    mod.civilProperty ||
+    mod.civilFamily ||
+    mod.civilSuccession ||
+    mod.brokerAct ||
+    mod.default ||
+    Object.values(mod).find(
+      (v) => v && typeof v === 'object' && Array.isArray(v.articles)
+    );
+  return candidate || null;
+};
+
+export const LAND_ACT = pickLaw(landMod);
+export const LAND_TAX_ACT = pickLaw(landTaxMod);
+export const HOUSE_TAX_ACT = pickLaw(houseTaxMod);
+export const DEED_TAX_ACT = pickLaw(deedTaxMod);
+export const CIVIL_GENERAL = pickLaw(generalMod);
+export const CIVIL_OBLIGATIONS = pickLaw(obligationsMod);
+export const CIVIL_PROPERTY = pickLaw(propertyMod);
+export const CIVIL_FAMILY = pickLaw(familyMod);
+export const CIVIL_SUCCESSION = pickLaw(successionMod);
+export const BROKER_ACT = pickLaw(brokerMod);
 
 export const allLaws = [
   LAND_ACT,
@@ -21,16 +62,3 @@ export const allLaws = [
   CIVIL_SUCCESSION,
   BROKER_ACT,
 ].filter(Boolean);
-
-export {
-  LAND_ACT,
-  LAND_TAX_ACT,
-  HOUSE_TAX_ACT,
-  DEED_TAX_ACT,
-  CIVIL_GENERAL,
-  CIVIL_OBLIGATIONS,
-  CIVIL_PROPERTY,
-  CIVIL_FAMILY,
-  CIVIL_SUCCESSION,
-  BROKER_ACT,
-};
