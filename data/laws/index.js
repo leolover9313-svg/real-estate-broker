@@ -8,6 +8,7 @@ import * as urbanPlanMod from './urbanPlanAct.js';
 import * as nonUrbanControlMod from './nonUrbanControlRules.js';
 import * as houseTaxMod from './houseTaxAct.js';
 import * as deedTaxMod from './deedTaxAct.js';
+import * as appraisalMod from './appraisalRules.js';
 import * as generalMod from './civilGeneral.js';
 import * as obligationsMod from './civilObligations.js';
 import * as propertyMod from './civilProperty.js';
@@ -31,6 +32,7 @@ const pickLaw = (mod) => {
     mod.NON_URBAN_CONTROL_RULES ||
     mod.HOUSE_TAX_ACT ||
     mod.DEED_TAX_ACT ||
+    mod.APPRAISAL_RULES ||
     mod.CIVIL_GENERAL ||
     mod.CIVIL_OBLIGATIONS ||
     mod.CIVIL_PROPERTY ||
@@ -50,6 +52,7 @@ const pickLaw = (mod) => {
     mod.nonUrbanControlRules ||
     mod.houseTaxAct ||
     mod.deedTaxAct ||
+    mod.appraisalRules ||
     mod.civilGeneral ||
     mod.civilObligations ||
     mod.civilProperty ||
@@ -76,6 +79,7 @@ export const URBAN_PLAN_ACT = pickLaw(urbanPlanMod);
 export const NON_URBAN_CONTROL_RULES = pickLaw(nonUrbanControlMod);
 export const HOUSE_TAX_ACT = pickLaw(houseTaxMod);
 export const DEED_TAX_ACT = pickLaw(deedTaxMod);
+export const APPRAISAL_RULES = pickLaw(appraisalMod);
 export const CIVIL_GENERAL = pickLaw(generalMod);
 export const CIVIL_OBLIGATIONS = pickLaw(obligationsMod);
 export const CIVIL_PROPERTY = pickLaw(propertyMod);
@@ -97,6 +101,7 @@ export const allLaws = [
   NON_URBAN_CONTROL_RULES,
   HOUSE_TAX_ACT,
   DEED_TAX_ACT,
+  APPRAISAL_RULES,
   CIVIL_GENERAL,
   CIVIL_OBLIGATIONS,
   CIVIL_PROPERTY,
