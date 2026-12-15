@@ -27,10 +27,10 @@ import {
   CheckCircle2,
   RefreshCw,
 } from 'lucide-react';
-import { BROKER_ACT } from '../../data/laws/brokerAct.js';
-import { HOUSE_TAX_ACT } from '../../data/laws/houseTaxAct.js';
-import { DEED_TAX_ACT } from '../../data/laws/deedTaxAct.js';
-import { allLaws } from '../../data/laws/index.js';
+import { BROKER_ACT } from '../data/laws/brokerAct.js';
+import { HOUSE_TAX_ACT } from '../data/laws/houseTaxAct.js';
+import { DEED_TAX_ACT } from '../data/laws/deedTaxAct.js';
+import { allLaws } from '../data/laws/index.js';
 import { askMasterGemini } from '../services/geminiService.js';
 
 const firebaseConfig = {
