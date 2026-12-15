@@ -1,5 +1,6 @@
 import * as landMod from './landAct.js';
 import * as landTaxMod from './landTaxAct.js';
+import * as incomeTaxReMod from './incomeTaxRealEstateAct.js';
 import * as equalizationMod from './equalizationAct.js';
 import * as expropriationMod from './expropriationAct.js';
 import * as regionalPlanMod from './regionalPlanAct.js';
@@ -19,6 +20,7 @@ const pickLaw = (mod) => {
   const candidate =
     mod.LAND_ACT ||
     mod.LAND_TAX_ACT ||
+    mod.INCOME_TAX_REAL_ESTATE_ACT ||
     mod.EQUALIZATION_ACT ||
     mod.EXPROPRIATION_ACT ||
     mod.REGIONAL_PLAN_ACT ||
@@ -34,6 +36,7 @@ const pickLaw = (mod) => {
     mod.BROKER_ACT ||
     mod.landAct ||
     mod.landTaxAct ||
+    mod.incomeTaxRealEstateAct ||
     mod.equalizationAct ||
     mod.expropriationAct ||
     mod.regionalPlanAct ||
@@ -56,6 +59,7 @@ const pickLaw = (mod) => {
 
 export const LAND_ACT = pickLaw(landMod);
 export const LAND_TAX_ACT = pickLaw(landTaxMod);
+export const INCOME_TAX_REAL_ESTATE_ACT = pickLaw(incomeTaxReMod);
 export const EQUALIZATION_ACT = pickLaw(equalizationMod);
 export const EXPROPRIATION_ACT = pickLaw(expropriationMod);
 export const REGIONAL_PLAN_ACT = pickLaw(regionalPlanMod);
@@ -73,6 +77,7 @@ export const BROKER_ACT = pickLaw(brokerMod);
 export const allLaws = [
   LAND_ACT,
   LAND_TAX_ACT,
+  INCOME_TAX_REAL_ESTATE_ACT,
   EQUALIZATION_ACT,
   EXPROPRIATION_ACT,
   REGIONAL_PLAN_ACT,
