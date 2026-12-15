@@ -35,6 +35,9 @@ import { HOUSE_TAX_ACT } from '../data/laws/houseTaxAct.js';
 import { DEED_TAX_ACT } from '../data/laws/deedTaxAct.js';
 import { EQUALIZATION_ACT } from '../data/laws/equalizationAct.js';
 import { EXPROPRIATION_ACT } from '../data/laws/expropriationAct.js';
+import { REGIONAL_PLAN_ACT } from '../data/laws/regionalPlanAct.js';
+import { URBAN_PLAN_ACT } from '../data/laws/urbanPlanAct.js';
+import { NON_URBAN_CONTROL_RULES } from '../data/laws/nonUrbanControlRules.js';
 import { allLaws } from '../data/laws/index.js';
 import { askMasterGemini } from '../services/geminiService.js';
 
@@ -80,6 +83,21 @@ const isExpropriationActLaw = (lawObj) =>
   lawObj?.id === 'expropriationAct' ||
   String(lawObj?.name || '').includes('土地徵收條例');
 
+const isRegionalPlanActLaw = (lawObj) =>
+  lawObj?.id === 'regional-plan-act' ||
+  lawObj?.id === 'regionalPlanAct' ||
+  String(lawObj?.name || '').includes('區域計畫法');
+
+const isUrbanPlanActLaw = (lawObj) =>
+  lawObj?.id === 'urban-plan-act' ||
+  lawObj?.id === 'urbanPlanAct' ||
+  String(lawObj?.name || '').includes('都市計畫法');
+
+const isNonUrbanControlLaw = (lawObj) =>
+  lawObj?.id === 'non-urban-control-rules' ||
+  lawObj?.id === 'nonUrbanControlRules' ||
+  String(lawObj?.name || '').includes('非都市土地使用管制規則');
+
 const isHouseTaxActLaw = (lawObj) =>
   lawObj?.id === 'house-tax-act' ||
   lawObj?.id === 'houseTaxAct' ||
@@ -119,6 +137,9 @@ const getDisplayArticleCount = (lawObj) => {
   if (isLandTaxActLaw(lawObj)) return 59;
   if (isEqualizationActLaw(lawObj)) return 87;
   if (isExpropriationActLaw(lawObj)) return 63;
+  if (isRegionalPlanActLaw(lawObj)) return 24;
+  if (isUrbanPlanActLaw(lawObj)) return 87;
+  if (isNonUrbanControlLaw(lawObj)) return 59;
   if (isHouseTaxActLaw(lawObj)) return 25;
   if (isDeedTaxActLaw(lawObj)) return 33;
   if (isCivilGeneralLaw(lawObj)) return 152;
@@ -149,6 +170,12 @@ function buildNormalizedLawLibrary() {
       resolvedDesc = `依全國法規資料庫收錄《平均地權條例》（第 1 條至第 87 條），涵蓋規定地價、照價徵稅、漲價歸公、實價登錄、區段徵收與市地重劃。`;
     } else if (isExpropriationActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《土地徵收條例》（第 1 條至第 63 條），涵蓋徵收公益性、徵收程序、補償標準、區段徵收與撤銷廢止。`;
+    } else if (isRegionalPlanActLaw(lawObj)) {
+      resolvedDesc = `依全國法規資料庫收錄《區域計畫法》（第 1 條至第 24 條），涵蓋區域計畫擬定核定、通盤檢討、非都市土地使用分區管制與開發許可。`;
+    } else if (isUrbanPlanActLaw(lawObj)) {
+      resolvedDesc = `依全國法規資料庫收錄《都市計畫法》（第 1 條至第 87 條），涵蓋主要計畫與細部計畫、通盤檢討、土地使用分區管制與公共設施保留地。`;
+    } else if (isNonUrbanControlLaw(lawObj)) {
+      resolvedDesc = `依全國法規資料庫收錄《非都市土地使用管制規則》（第 1 條至第 59 條），涵蓋使用分區與使用地編定、容許使用、建蔽率容積率與變更編定。`;
     } else if (isHouseTaxActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《房屋稅條例》（第 1 條至第 25 條），涵蓋房屋稅 2.0 差別稅率、納稅義務基準日與減免規定。`;
     } else if (isDeedTaxActLaw(lawObj)) {
@@ -176,12 +203,18 @@ function buildNormalizedLawLibrary() {
       const isLandTax = isLandTaxActLaw(item);
       const isEqualization = isEqualizationActLaw(item);
       const isExpropriation = isExpropriationActLaw(item);
+      const isRegional = isRegionalPlanActLaw(item);
+      const isUrban = isUrbanPlanActLaw(item);
+      const isNonUrban = isNonUrbanControlLaw(item);
 
       let url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001';
       if (isCivil) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001';
       else if (isLandTax) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060003';
       else if (isEqualization) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060034';
       else if (isExpropriation) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060057';
+      else if (isRegional) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070001';
+      else if (isUrban) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070009';
+      else if (isNonUrban) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060005';
 
       pushLaw(
         item,
@@ -204,6 +237,30 @@ function buildNormalizedLawLibrary() {
       EXPROPRIATION_ACT,
       '土地法及相關稅法概要',
       'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060057'
+    );
+  }
+
+  if (REGIONAL_PLAN_ACT) {
+    pushLaw(
+      REGIONAL_PLAN_ACT,
+      '土地法及相關稅法概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070001'
+    );
+  }
+
+  if (URBAN_PLAN_ACT) {
+    pushLaw(
+      URBAN_PLAN_ACT,
+      '土地法及相關稅法概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070009'
+    );
+  }
+
+  if (NON_URBAN_CONTROL_RULES) {
+    pushLaw(
+      NON_URBAN_CONTROL_RULES,
+      '土地法及相關稅法概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060005'
     );
   }
 
@@ -388,22 +445,48 @@ const PRACTICE_QUESTIONS = [
       '依《土地稅法》第 39 條第 2 項但書規定，公共設施保留地經變更為非公共設施保留地後再移轉時，以第一次免徵土地增值稅前之原規定地價或最近一次課徵土地增值稅時核定之申報移轉現值為原地價。',
   },
   {
-    id: 'lt-110-6',
-    year: '110年',
+    id: 'rp-113-1',
+    year: '113年',
     subject: '土地法及相關稅法概要',
-    lawName: '土地法',
-    articleKey: '第 73 條',
+    lawName: '區域計畫法',
+    articleKey: '第 13 條',
     question:
-      '依《土地法》第 73 條規定，繼承登記應自繼承開始之日起幾個月內聲請？逾期每逾一個月得處應納登記費額幾倍罰鍰，最高不得超過幾倍？',
-    options: [
-      '三個月；一倍；十倍',
-      '六個月；一倍；二十倍',
-      '六個月；二倍；十倍',
-      '一個月；一倍；二十倍',
-    ],
+      '依《區域計畫法》第 13 條規定，區域計畫公告實施後，擬定計畫之機關應視實際發展情況，每幾年通盤檢討一次？',
+    options: ['每三年一次', '每五年一次', '每十年一次', '每二十五年一次'],
     answerIndex: 1,
     explanation:
-      '依《土地法》第 73 條第 2 項規定，繼承登記得自繼承開始之日起六個月內為之；逾期每逾一個月得處應納登記費額一倍罰鍰，最高二十倍。',
+      '依《區域計畫法》第 13 條第 1 項規定，區域計畫公告實施後，每五年通盤檢討一次，並作必要之變更。',
+  },
+  {
+    id: 'up-113-1',
+    year: '113年',
+    subject: '土地法及相關稅法概要',
+    lawName: '都市計畫法',
+    articleKey: '第 26 條',
+    question:
+      '依《都市計畫法》第 26 條規定，都市計畫經發布實施後，擬定計畫之機關每幾年內至少應通盤檢討一次？',
+    options: ['每二年內', '每三年內或五年內', '每十年內', '每十五年內'],
+    answerIndex: 1,
+    explanation:
+      '依《都市計畫法》第 26 條第 1 項規定，都市計畫經發布實施後，擬定計畫之機關每三年內或五年內至少應通盤檢討一次。',
+  },
+  {
+    id: 'nu-113-1',
+    year: '113年',
+    subject: '土地法及相關稅法概要',
+    lawName: '非都市土地使用管制規則',
+    articleKey: '第 9 條',
+    question:
+      '依《非都市土地使用管制規則》第 9 條規定，甲種建築用地與乙種建築用地之建蔽率及容積率上限分別為何？',
+    options: [
+      '建蔽率 60%、容積率 240%',
+      '建蔽率 70%、容積率 300%',
+      '建蔽率 40%、容積率 120%',
+      '建蔽率 60%、容積率 180%',
+    ],
+    answerIndex: 0,
+    explanation:
+      '依《非都市土地使用管制規則》第 9 條第 1 項第 1、2 款規定，甲種與乙種建築用地建蔽率皆為 60%、容積率皆為 240%。',
   },
   {
     id: 'ht-113-1',
@@ -424,19 +507,6 @@ const PRACTICE_QUESTIONS = [
       '依《房屋稅條例》第 6-1 條第 1 項規定，房屋稅以每年二月之末日為納稅義務基準日，每年五月一日起至五月三十一日止一次徵收。',
   },
   {
-    id: 'ht-114-2',
-    year: '114年',
-    subject: '土地法及相關稅法概要',
-    lawName: '房屋稅條例',
-    articleKey: '第 5 條',
-    question:
-      '依《房屋稅條例》第 5 條規定，本人、配偶及未成年子女於全國僅持有一戶房屋，供自住且房屋現值在一定金額以下者，其房屋稅稅率為何？',
-    options: ['百分之一', '百分之一點二', '百分之一點五', '百分之二'],
-    answerIndex: 0,
-    explanation:
-      '依《房屋稅條例》第 5 條第 1 項第 1 款第 1 目但書，全國單一自住且現值在一定金額以下者，稅率為 1%（一般自住為 1.2%）。',
-  },
-  {
     id: 'dt-113-1',
     year: '113年',
     subject: '土地法及相關稅法概要',
@@ -453,19 +523,6 @@ const PRACTICE_QUESTIONS = [
     answerIndex: 0,
     explanation:
       '依《契稅條例》第 3 條規定，買賣、贈與、占有為 6%，典權為 4%，交換、分割為 2%。',
-  },
-  {
-    id: 'dt-114-2',
-    year: '114年',
-    subject: '土地法及相關稅法概要',
-    lawName: '契稅條例',
-    articleKey: '第 16 條',
-    question:
-      '依《契稅條例》第 16 條規定，納稅義務人應於不動產買賣契約成立之日起幾日內，向當地主管稽徵機關申報契稅？',
-    options: ['十五日內', '三十日內', '四十日內', '六十日內'],
-    answerIndex: 1,
-    explanation:
-      '依《契稅條例》第 16 條第 1 項規定，應於契約成立之日起三十日內申報契稅。',
   },
   {
     id: 'eq-113-1',
@@ -540,7 +597,6 @@ function normalizeArtNum(numStr) {
   return String(numStr || '').replace(/\s+/g, '').trim();
 }
 
-// 優先抽同法規+同條號真題；若無則輪換同法規或同考科真題，絕不硬湊假題
 function pickRealPastExamQuiz({ lawName, articleNum, seed = 0 }) {
   const targetNorm = normalizeArtNum(articleNum);
 
@@ -1055,7 +1111,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#fbf6ea] text-stone-800">
-      {/* 側拉抽屜式導覽選單 */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
           <div
