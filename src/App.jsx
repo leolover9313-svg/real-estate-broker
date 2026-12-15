@@ -44,7 +44,7 @@ import { NON_URBAN_CONTROL_RULES } from '../data/laws/nonUrbanControlRules.js';
 import { INCOME_TAX_REAL_ESTATE_ACT } from '../data/laws/incomeTaxRealEstateAct.js';
 import { APPRAISAL_RULES } from '../data/laws/appraisalRules.js';
 import { allLaws } from '../data/laws/index.js';
-import { PRACTICE_QUESTIONS } from '../data/questions/examQuestions.js';
+import { PRACTICE_QUESTIONS } from '../data/questions/index.js';
 import { askMasterGemini } from '../services/geminiService.js';
 
 const firebaseConfig = {
@@ -68,6 +68,14 @@ const CORE_SUBJECTS = [
   '不動產經紀相關法規概要',
   '不動產估價概要',
 ];
+
+const isCorrectOption = (question, idx) => {
+  if (!question) return false;
+  if (Array.isArray(question.acceptedAnswers) && question.acceptedAnswers.length > 0) {
+    return question.acceptedAnswers.includes(idx);
+  }
+  return question.answerIndex === idx;
+};
 
 const isLandActLaw = (lawObj) =>
   lawObj?.id === 'land-act' ||
@@ -776,7 +784,6 @@ export default function App() {
     });
   };
 
-  // 演武練功場：隨機出題洗牌（依照目前篩選條件洗牌）
   const handleShuffleQuestions = () => {
     const pool = PRACTICE_QUESTIONS.filter((q) => {
       const matchSubject =
@@ -814,8 +821,8 @@ export default function App() {
 
   const handleSelectOption = async (question, optIdx) => {
     setSelectedAnswers((prev) => ({ ...prev, [question.id]: optIdx }));
-    const isCorrect = optIdx === question.answerIndex;
-    const nextWrong = isCorrect
+    const correct = isCorrectOption(question, optIdx);
+    const nextWrong = correct
       ? wrongIds.filter((id) => id !== question.id)
       : Array.from(new Set([...wrongIds, question.id]));
     setWrongIds(nextWrong);
@@ -1638,7 +1645,7 @@ export default function App() {
                           <div className="grid gap-1.5">
                             {activeDrawnQuiz.options.map((opt, idx) => {
                               const picked = chosenDrawnIdx === idx;
-                              const isCorrect = activeDrawnQuiz.answerIndex === idx;
+                              const isCorrect = isCorrectOption(activeDrawnQuiz, idx);
                               let cls =
                                 'border-indigo-200 bg-white text-stone-800 hover:bg-indigo-50/70';
                               if (chosenDrawnIdx !== undefined) {
@@ -1757,7 +1764,7 @@ export default function App() {
                   <div className="grid gap-2 sm:grid-cols-2">
                     {q.options.map((opt, idx) => {
                       const isPicked = chosen === idx;
-                      const isRight = q.answerIndex === idx;
+                      const isRight = isCorrectOption(q, idx);
                       let style =
                         'border-stone-200 bg-stone-50 text-stone-800 hover:bg-amber-50';
                       if (chosen !== undefined) {
