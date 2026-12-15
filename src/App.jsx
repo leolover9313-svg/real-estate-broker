@@ -26,10 +26,13 @@ import {
   Sparkles,
   CheckCircle2,
   RefreshCw,
+  BookOpen,
 } from 'lucide-react';
 import { BROKER_ACT } from '../data/laws/brokerAct.js';
 import { HOUSE_TAX_ACT } from '../data/laws/houseTaxAct.js';
 import { DEED_TAX_ACT } from '../data/laws/deedTaxAct.js';
+import { EQUALIZATION_ACT } from '../data/laws/equalizationAct.js';
+import { EXPROPRIATION_ACT } from '../data/laws/expropriationAct.js';
 import { allLaws } from '../data/laws/index.js';
 import { askMasterGemini } from '../services/geminiService.js';
 
@@ -57,6 +60,16 @@ const isLandTaxActLaw = (lawObj) =>
   lawObj?.id === 'land-tax-act' ||
   lawObj?.id === 'landTaxAct' ||
   String(lawObj?.name || '').includes('土地稅法');
+
+const isEqualizationActLaw = (lawObj) =>
+  lawObj?.id === 'equalization-act' ||
+  lawObj?.id === 'equalizationAct' ||
+  String(lawObj?.name || '').includes('平均地權條例');
+
+const isExpropriationActLaw = (lawObj) =>
+  lawObj?.id === 'expropriation-act' ||
+  lawObj?.id === 'expropriationAct' ||
+  String(lawObj?.name || '').includes('土地徵收條例');
 
 const isHouseTaxActLaw = (lawObj) =>
   lawObj?.id === 'house-tax-act' ||
@@ -87,6 +100,8 @@ const getDisplayArticleCount = (lawObj) => {
   if (!lawObj || !Array.isArray(lawObj.articles)) return 0;
   if (isLandActLaw(lawObj)) return 247;
   if (isLandTaxActLaw(lawObj)) return 59;
+  if (isEqualizationActLaw(lawObj)) return 87;
+  if (isExpropriationActLaw(lawObj)) return 63;
   if (isHouseTaxActLaw(lawObj)) return 25;
   if (isDeedTaxActLaw(lawObj)) return 33;
   if (isCivilGeneralLaw(lawObj)) return 152;
@@ -112,6 +127,10 @@ function buildNormalizedLawLibrary() {
         '依全國法規資料庫收錄《土地法》完整條文（第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。';
     } else if (isLandTaxActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《土地稅法》（共 ${displayCount} 條），涵蓋地價稅、田賦與土地增值稅，支援章節篩選、全文搜尋與 AI 夫子拆解。`;
+    } else if (isEqualizationActLaw(lawObj)) {
+      resolvedDesc = `依全國法規資料庫收錄《平均地權條例》（第 1 條至第 87 條），涵蓋規定地價、照價徵稅、照價收買、漲價歸公、實價登錄、區段徵收、市地重劃與罰則。`;
+    } else if (isExpropriationActLaw(lawObj)) {
+      resolvedDesc = `依全國法規資料庫收錄《土地徵收條例》（第 1 條至第 63 條），涵蓋徵收公益與必要性、徵收程序、補償標準、區段徵收、撤銷廢止與徵用。`;
     } else if (isHouseTaxActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《房屋稅條例》（第 1 條至第 25 條），涵蓋房屋稅 2.0 差別稅率、納稅義務基準日與減免規定。`;
     } else if (isDeedTaxActLaw(lawObj)) {
@@ -137,16 +156,37 @@ function buildNormalizedLawLibrary() {
       const isCivil =
         String(item?.id || '').includes('civil') || String(item?.name || '').includes('民法');
       const isLandTax = isLandTaxActLaw(item);
+      const isEqualization = isEqualizationActLaw(item);
+      const isExpropriation = isExpropriationActLaw(item);
+
+      let url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001';
+      if (isCivil) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001';
+      else if (isLandTax) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060003';
+      else if (isEqualization) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060034';
+      else if (isExpropriation) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060057';
+
       pushLaw(
         item,
         isCivil ? '民法概要' : '土地法與土地稅法概要',
-        isCivil
-          ? 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001'
-          : isLandTax
-          ? 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060003'
-          : 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001'
+        url
       );
     });
+  }
+
+  if (EQUALIZATION_ACT) {
+    pushLaw(
+      EQUALIZATION_ACT,
+      '土地法與土地稅法概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060034'
+    );
+  }
+
+  if (EXPROPRIATION_ACT) {
+    pushLaw(
+      EXPROPRIATION_ACT,
+      '土地法與土地稅法概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060057'
+    );
   }
 
   if (HOUSE_TAX_ACT) {
@@ -273,7 +313,7 @@ const PRACTICE_QUESTIONS = [
     ],
     answerIndex: 1,
     explanation:
-      '《土地法》第 34-1 條第 4 項之優先購買權僅具債權效力（與第 104 條具物權效力不同），若未通知而已完成移轉登記，不得主張塗銷登記，僅得請求損害賠償。',
+      '《土地法》第 34-1 條第 4 項之優先購買權僅具債權效力，若未通知而已完成移轉登記，不得主張塗銷登記，僅得請求損害賠償。',
   },
   {
     id: 'lt-105-1',
@@ -694,6 +734,18 @@ export default function App() {
   const [devInterestRate, setDevInterestRate] = useState('0.04');
   const [devProfitRate, setDevProfitRate] = useState('0.15');
 
+  // 直接跳轉至藏經書櫃並選取特定法典
+  const openLawDirectly = (lawId) => {
+    const targetLaw =
+      normalizedLawLibrary.find((l) => l.id === lawId) || defaultLaw;
+    setSelectedLawId(targetLaw.id);
+    setSelectedChapter('全部');
+    setSearchTerm('');
+    setActiveArticleNum(targetLaw.articles[0]?.num || '');
+    setAiError('');
+    setScene('library');
+  };
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
@@ -873,6 +925,7 @@ export default function App() {
     });
   };
 
+  // 隨機出題洗牌（先維持原有寫法）
   const handleShuffleQuestions = () => {
     const ids = PRACTICE_QUESTIONS.map((q) => q.id);
     for (let i = ids.length - 1; i > 0; i -= 1) {
@@ -1158,17 +1211,17 @@ export default function App() {
                   <span>已收錄：{normalizedLawLibrary.length} 部法典／編章</span>
                 </div>
                 <h1 className="text-2xl md:text-3xl font-black text-amber-950 leading-snug">
-                  歡迎來到青雲私塾，先翻典籍原文、再聽隔壁房仲夫子開講
+                  歡迎來到青雲私塾，點選想翻閱的典籍直接開讀
                 </h1>
                 <p className="text-sm text-stone-700 leading-relaxed">
-                  每一條法文皆依全國法規資料庫原文智慧標註項、款、目分段；點一下「請夫子白話解說與情境」，由隔壁專業房仲／經紀人視角拆解考點、推演實務與模擬故事，並對應本條號出考古題演練。
+                  下方可直接點選想進入的法規典籍，立刻進入對應法條；每條法文皆依體例智慧標註項、款、目分段，並可請隔壁專業房仲夫子拆解、推演情境與隨堂抽考。
                 </p>
                 <div className="pt-2 flex flex-wrap gap-3">
                   <button
-                    onClick={() => setScene('library')}
+                    onClick={() => openLawDirectly(defaultLaw.id)}
                     className="rounded-2xl bg-amber-900 px-5 py-2.5 text-sm font-bold text-amber-50 shadow hover:bg-amber-950 transition"
                   >
-                    📚 前往藏經書櫃讀原文
+                    📚 進入藏經書櫃
                   </button>
                   <button
                     onClick={() => setScene('practice')}
@@ -1180,15 +1233,54 @@ export default function App() {
               </div>
             </section>
 
-            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {/* 直覺式典籍入口：點選法規卡片直接進入該法典 */}
+            <section className="rounded-2xl border-2 border-amber-900/20 bg-white p-5 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="h-5 w-5 text-amber-800" />
+                  <h2 className="text-base font-black text-amber-950">
+                    藏經書櫃．直覺式法典入口（點選直接翻閱）
+                  </h2>
+                </div>
+                <span className="text-xs font-bold text-stone-500">
+                  共 {normalizedLawLibrary.length} 部法典／編章
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {normalizedLawLibrary.map((law) => (
+                  <button
+                    key={law.id}
+                    type="button"
+                    onClick={() => openLawDirectly(law.id)}
+                    className="group flex flex-col justify-between rounded-2xl border-2 border-amber-900/15 bg-[#fffcf5] p-4 text-left transition hover:-translate-y-0.5 hover:border-amber-700 hover:bg-amber-50/70 shadow-sm"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                          {law.category}
+                        </span>
+                        <span className="text-xs font-extrabold text-amber-800">
+                          {getDisplayArticleCount(law)} 條
+                        </span>
+                      </div>
+                      <div className="text-sm font-black text-stone-950 group-hover:text-amber-900">
+                        {law.name}
+                      </div>
+                      <p className="line-clamp-2 text-xs text-stone-600 leading-relaxed">
+                        {law.description}
+                      </p>
+                    </div>
+                    <div className="mt-3 text-xs font-extrabold text-amber-800">
+                      立即翻閱 {law.name} →
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {[
-                {
-                  key: 'library',
-                  badge: '典籍閣',
-                  title: '藏經書櫃（民法＋土地法＋土地稅法＋房屋稅＋契稅＋經紀業法）',
-                  desc: '可切換各部法典與編章，智慧分段標註項款目並請 AI 夫子拆解。',
-                  cta: '翻閱法典',
-                },
                 {
                   key: 'practice',
                   badge: '演武場',
