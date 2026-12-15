@@ -2,6 +2,9 @@ import * as landMod from './landAct.js';
 import * as landTaxMod from './landTaxAct.js';
 import * as equalizationMod from './equalizationAct.js';
 import * as expropriationMod from './expropriationAct.js';
+import * as regionalPlanMod from './regionalPlanAct.js';
+import * as urbanPlanMod from './urbanPlanAct.js';
+import * as nonUrbanControlMod from './nonUrbanControlRules.js';
 import * as houseTaxMod from './houseTaxAct.js';
 import * as deedTaxMod from './deedTaxAct.js';
 import * as generalMod from './civilGeneral.js';
@@ -18,6 +21,9 @@ const pickLaw = (mod) => {
     mod.LAND_TAX_ACT ||
     mod.EQUALIZATION_ACT ||
     mod.EXPROPRIATION_ACT ||
+    mod.REGIONAL_PLAN_ACT ||
+    mod.URBAN_PLAN_ACT ||
+    mod.NON_URBAN_CONTROL_RULES ||
     mod.HOUSE_TAX_ACT ||
     mod.DEED_TAX_ACT ||
     mod.CIVIL_GENERAL ||
@@ -30,6 +36,9 @@ const pickLaw = (mod) => {
     mod.landTaxAct ||
     mod.equalizationAct ||
     mod.expropriationAct ||
+    mod.regionalPlanAct ||
+    mod.urbanPlanAct ||
+    mod.nonUrbanControlRules ||
     mod.houseTaxAct ||
     mod.deedTaxAct ||
     mod.civilGeneral ||
@@ -49,6 +58,9 @@ export const LAND_ACT = pickLaw(landMod);
 export const LAND_TAX_ACT = pickLaw(landTaxMod);
 export const EQUALIZATION_ACT = pickLaw(equalizationMod);
 export const EXPROPRIATION_ACT = pickLaw(expropriationMod);
+export const REGIONAL_PLAN_ACT = pickLaw(regionalPlanMod);
+export const URBAN_PLAN_ACT = pickLaw(urbanPlanMod);
+export const NON_URBAN_CONTROL_RULES = pickLaw(nonUrbanControlMod);
 export const HOUSE_TAX_ACT = pickLaw(houseTaxMod);
 export const DEED_TAX_ACT = pickLaw(deedTaxMod);
 export const CIVIL_GENERAL = pickLaw(generalMod);
@@ -63,6 +75,9 @@ export const allLaws = [
   LAND_TAX_ACT,
   EQUALIZATION_ACT,
   EXPROPRIATION_ACT,
+  REGIONAL_PLAN_ACT,
+  URBAN_PLAN_ACT,
+  NON_URBAN_CONTROL_RULES,
   HOUSE_TAX_ACT,
   DEED_TAX_ACT,
   CIVIL_GENERAL,
