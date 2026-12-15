@@ -25,6 +25,7 @@ import {
   Shuffle,
   Sparkles,
   CheckCircle2,
+  RefreshCw,
 } from 'lucide-react';
 import { BROKER_ACT } from '../data/laws/brokerAct.js';
 import { allLaws } from '../data/laws/index.js';
@@ -74,6 +75,7 @@ const isBrokerActLaw = (lawObj) =>
 const getDisplayArticleCount = (lawObj) => {
   if (!lawObj || !Array.isArray(lawObj.articles)) return 0;
   if (isLandActLaw(lawObj)) return 247;
+  if (isLandTaxActLaw(lawObj)) return 59;
   if (isCivilGeneralLaw(lawObj)) return 152;
   if (isBrokerActLaw(lawObj)) return 40;
   return lawObj.articles.length;
@@ -96,9 +98,7 @@ function buildNormalizedLawLibrary() {
       resolvedDesc =
         '依全國法規資料庫收錄《土地法》完整條文（第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。';
     } else if (isLandTaxActLaw(lawObj)) {
-      resolvedDesc =
-        lawObj.description ||
-        `依全國法規資料庫收錄《土地稅法》（共 ${lawObj.articles.length} 條），涵蓋地價稅、田賦與土地增值稅，支援章節篩選、全文搜尋與 AI 夫子拆解。`;
+      resolvedDesc = `依全國法規資料庫收錄《土地稅法》（共 ${displayCount} 條），涵蓋地價稅、田賦與土地增值稅，支援章節篩選、全文搜尋與 AI 夫子拆解。`;
     } else if (isCivilObligationsLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《民法》債編條文（共 ${lawObj.articles.length} 條），支援章節篩選、全文搜尋與 AI 夫子拆解。`;
     } else if (!resolvedDesc) {
@@ -145,35 +145,7 @@ function buildNormalizedLawLibrary() {
 
 const normalizedLawLibrary = buildNormalizedLawLibrary();
 
-// 接地氣白話拆解、情境模擬與即時隨堂考古題產生器
-function buildRichTutorContent({ lawName, article, aiData }) {
-  const shortText = String(article?.text || '').replace(/\s+/g, ' ').trim();
-  const snippet = shortText.length > 90 ? `${shortText.slice(0, 90)}...` : shortText;
-
-  const plain =
-    aiData?.plain ||
-    `【白話一句話】《${lawName}》${article?.num || ''} 白話來說，就是把「${snippet}」這件事的權利、義務、期限或例外條件講清楚，避免買賣雙方或稅務申報時踩雷。新手記法：先抓出「誰要負責（主體）」、「什麼時間點或條件（期限／要件）」以及「沒做到會怎樣（效果）」三個關鍵字。`;
-
-  const scenario =
-    aiData?.caseStudy ||
-    `【情境模擬】阿明在實務上遇到與《${lawName}》${article?.num || ''} 相關的案件，一開始沒看清楚條文裡的期限與要件就急著簽約或申報，差點多花冤枉錢或延誤過戶。夫子提醒：遇到題目先對照法條原文的「但書、例外、幾日／幾個月內、以何者為準」，就能避開出題老師設計的陷阱。`;
-
-  const inlineQuiz = aiData?.inlineQuiz || {
-    question: `關於《${lawName}》${article?.num || ''} 的研讀重點，下列哪一項最符合考題準備方向？`,
-    options: [
-      '只背大意即可，條文中的天數、月數、比例與例外規定不用細看',
-      '精準掌握法條規定的主體、期限／要件與例外情形，並搭配情境案例反覆比對',
-      '只要記住法條編號，內容與適用對象可依個人經驗自行推論',
-      '遇到「但書」或「逾期」字眼時可直接略過不計',
-    ],
-    answerIndex: 1,
-    explanation: `不動產經紀人考試常考法條的構成要件、期間計算與例外規定，建議搭配《${lawName}》${article?.num || ''} 原文逐句對照練習。`,
-  };
-
-  return { plain, scenario, inlineQuiz };
-}
-
-// 近十年（約 105～115 年）考點分科考古題庫
+// 近十年（105～115 年）考古題庫（供「演武練功場」與「夫子即時考古題抽考」共用）
 const EXAM_SUBJECTS = [
   '全部考科',
   '土地法與土地相關稅法概要',
@@ -315,6 +287,23 @@ const PRACTICE_QUESTIONS = [
       '依《土地稅法》第 28-2 條規定，配偶相互贈與之土地得申請「不課徵」土地增值稅，於再移轉依法應課徵土地增值稅時，以第一次不課徵前之原規定地價或最近一次核定之申報移轉現值為原地價計算漲價總數額。',
   },
   {
+    id: 'lt-114-14',
+    year: '114年',
+    subject: '土地法與土地相關稅法概要',
+    lawName: '土地稅法',
+    question:
+      '依《土地稅法》第 39 條規定，都市計畫法指定之公共設施保留地尚未被徵收前之移轉，除符合規定免徵外，若經變更為非公共設施保留地後再移轉，其原地價如何認定？',
+    options: [
+      '一律以變更當期之公告土地現值為原地價',
+      '以該土地第一次免徵土地增值稅前之原規定地價或最近一次課徵土地增值稅時核定之申報移轉現值為原地價',
+      '以再移轉當期買賣契約成交價為原地價',
+      '免再計算土地漲價總數額',
+    ],
+    answerIndex: 1,
+    explanation:
+      '依《土地稅法》第 39 條第 2 項但書規定，公共設施保留地經變更為非公共設施保留地後再移轉時，以第一次免徵土地增值稅前之原規定地價或最近一次課徵土地增值稅時核定之申報移轉現值為原地價。',
+  },
+  {
     id: 'cv-113-9',
     year: '113年',
     subject: '民法概要',
@@ -396,6 +385,73 @@ const PRACTICE_QUESTIONS = [
   },
 ];
 
+function pickRandomPastQuestion(lawName, excludeId) {
+  const sameLaw = PRACTICE_QUESTIONS.filter(
+    (q) => q.lawName === lawName && q.id !== excludeId
+  );
+  const pool = sameLaw.length > 0
+    ? sameLaw
+    : PRACTICE_QUESTIONS.filter((q) => q.id !== excludeId);
+  const targetPool = pool.length > 0 ? pool : PRACTICE_QUESTIONS;
+  return targetPool[Math.floor(Math.random() * targetPool.length)];
+}
+
+// 夫子化身隔壁專業房仲／經紀人：分段、加粗眉註、明顯顏色字體、實務＋模擬情境、隨機近十年考古題（不記錯題）
+function buildNeighborBrokerTutor({ lawName, article, aiData, seedIndex = 0 }) {
+  const rawText = String(article?.text || '').replace(/\s+/g, ' ').trim();
+  const lines = String(article?.text || '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const firstClause =
+    lines[0] || (rawText.length > 70 ? `${rawText.slice(0, 70)}...` : rawText);
+  const extraClause =
+    lines.length > 1
+      ? lines.slice(1).join('；')
+      : '另外也要留意法條裡的例外條件、時間期限與申請程序，這正是實務與考題最愛抓的細節。';
+
+  const plainSegments = aiData?.plainSegments || [
+    {
+      badge: '隔壁房仲開講',
+      badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
+      title: '先抓核心重點，別被文言文嚇到',
+      body: `來，坐下來喝杯茶，我用跑業務、幫客戶看屋過戶的經驗跟你說，《${lawName}》${article?.num || ''} 講的核心其实就是：「${firstClause}」。在現場跟買賣方聊到這塊時，先聽懂它是在管哪件事、誰要出面處理。`,
+    },
+    {
+      badge: '眉角提醒',
+      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+      title: '條文後半段與例外條件最關鍵',
+      body: `很多新手只看第一句就下定論，結果在代書簽約或稅務試算時卡關。這條還有這層重點：「${extraClause}」。記住一句口訣：先看主體是誰，再看期限與例外。`,
+    },
+    {
+      badge: '考場與實務秘笈',
+      badgeClass: 'bg-sky-100 text-sky-900 border-sky-300',
+      title: '看到關鍵字就停下來對照',
+      body: `不管是幫客戶解說還是寫考卷，只要看到「期限／幾日內」、「免徵／不課徵／減徵」、「但書／例外」這些字眼，一定要放慢速度，把條件逐一核對清楚。`,
+    },
+  ];
+
+  const practicalView =
+    aiData?.practicalView ||
+    `帶看與簽約現場最常遇到客戶問到與《${lawName}》${article?.num || ''} 相關的安排。身為經紀人，我一定會先幫客戶把文件、時間點與稅費／權利義務講清楚，避免口頭承諾落差，也讓買賣雙方在簽約前就對流程有完整預期。`;
+
+  const simulatedScenario =
+    aiData?.simulatedScenario ||
+    `【模擬情境】假設隔壁陳大哥委託我們處理一筆涉及《${lawName}》${article?.num || ''} 的案件，一開始他以為照自己過去經驗就能直接走完流程，結果差點忽略法條規定的要件與時程。經紀人當下幫他把條文條件攤開對照、及早確認應備文件與申報節點，順利化解爭議與多餘負擔。`;
+
+  const randomQuestion =
+    PRACTICE_QUESTIONS[seedIndex % PRACTICE_QUESTIONS.length] ||
+    PRACTICE_QUESTIONS[0];
+
+  return {
+    plainSegments,
+    practicalView,
+    simulatedScenario,
+    randomQuestion,
+  };
+}
+
 // 地價稅累進級距參數
 const LAND_TAX_BRACKETS = [
   { level: 1, maxMul: 5, rate: 0.01, diffFactor: 0 },
@@ -438,9 +494,11 @@ export default function App() {
   const [aiCache, setAiCache] = useState({});
   const [aiLoadingKey, setAiLoadingKey] = useState('');
   const [aiError, setAiError] = useState('');
-  const [inlineQuizAnswer, setInlineQuizAnswer] = useState({});
+  // 即時抽考狀態（純演練，不記錄錯題）
+  const [drawnQuizByKey, setDrawnQuizByKey] = useState({});
+  const [drawnAnswerByKey, setDrawnAnswerByKey] = useState({});
 
-  // 演武練功場狀態：考科篩選、隨機順序、僅看錯題
+  // 演武練功場狀態
   const [selectedSubject, setSelectedSubject] = useState('全部考科');
   const [onlyWrongMode, setOnlyWrongMode] = useState(false);
   const [shuffledOrder, setShuffledOrder] = useState([]);
@@ -592,54 +650,57 @@ export default function App() {
     if (!article) return;
     const cacheKey = `${currentLaw.id}_${article.num}`;
     setAiError('');
+
+    const drawnQ = pickRandomPastQuestion(currentLaw.name, drawnQuizByKey[cacheKey]?.id);
+    setDrawnQuizByKey((prev) => ({ ...prev, [cacheKey]: drawnQ }));
+    setDrawnAnswerByKey((prev) => {
+      const next = { ...prev };
+      delete next[cacheKey];
+      return next;
+    });
+
     if (aiCache[cacheKey]) return;
 
     setAiLoadingKey(cacheKey);
     try {
-      const cacheDocRef = doc(db, 'lawExplanations', cacheKey);
-      const cachedSnap = await getDoc(cacheDocRef);
-      if (cachedSnap.exists()) {
-        setAiCache((prev) => ({ ...prev, [cacheKey]: cachedSnap.data() }));
-        setAiLoadingKey('');
-        return;
-      }
-
       const generated = await askMasterGemini({
         lawName: currentLaw.name,
         articleNum: article.num,
         articleText: article.text,
       });
-      const enriched = buildRichTutorContent({
+      const enriched = buildNeighborBrokerTutor({
         lawName: currentLaw.name,
         article,
         aiData: generated,
+        seedIndex: Math.floor(Math.random() * PRACTICE_QUESTIONS.length),
       });
       setAiCache((prev) => ({ ...prev, [cacheKey]: enriched }));
-
-      if (user) {
-        await setDoc(cacheDocRef, {
-          lawName: currentLaw.name,
-          articleNum: article.num,
-          plain: enriched.plain,
-          caseStudy: enriched.scenario,
-          updatedAt: serverTimestamp(),
-        }).catch(() => {});
-      }
     } catch (err) {
-      const fallbackEnriched = buildRichTutorContent({
+      const fallbackEnriched = buildNeighborBrokerTutor({
         lawName: currentLaw.name,
         article,
         aiData: null,
+        seedIndex: Math.floor(Math.random() * PRACTICE_QUESTIONS.length),
       });
       setAiCache((prev) => ({ ...prev, [cacheKey]: fallbackEnriched }));
-      setAiError(
-        err?.message
-          ? `雲端 AI 連線提示（${err.message}），已為你載入夫子白話拆解、情境模擬與即時考古題。`
-          : '已為你載入夫子白話拆解、情境模擬與即時考古題。'
-      );
+      if (err?.message) {
+        setAiError(`提示：${err.message}（已以隔壁專業房仲口吻為你整理拆解與抽考）`);
+      }
     } finally {
       setAiLoadingKey('');
     }
+  };
+
+  const handleRedrawInstantQuiz = (cacheKey) => {
+    if (!cacheKey) return;
+    const prevQ = drawnQuizByKey[cacheKey];
+    const nextQ = pickRandomPastQuestion(currentLaw.name, prevQ?.id);
+    setDrawnQuizByKey((prev) => ({ ...prev, [cacheKey]: nextQ }));
+    setDrawnAnswerByKey((prev) => {
+      const next = { ...prev };
+      delete next[cacheKey];
+      return next;
+    });
   };
 
   const handleShuffleQuestions = () => {
@@ -832,7 +893,10 @@ export default function App() {
   const currentCacheKey = activeArticle ? `${currentLaw.id}_${activeArticle.num}` : '';
   const currentAiResult = currentCacheKey ? aiCache[currentCacheKey] : null;
   const isCurrentLoading = aiLoadingKey === currentCacheKey;
-  const chosenInlineIdx = currentCacheKey ? inlineQuizAnswer[currentCacheKey] : undefined;
+  const activeDrawnQuiz = currentCacheKey
+    ? drawnQuizByKey[currentCacheKey] || currentAiResult?.randomQuestion
+    : null;
+  const chosenDrawnIdx = currentCacheKey ? drawnAnswerByKey[currentCacheKey] : undefined;
 
   return (
     <div className="min-h-screen bg-[#fbf6ea] text-stone-800">
@@ -852,7 +916,7 @@ export default function App() {
                 </span>
               </div>
               <p className="text-xs text-stone-600">
-                全國法規資料庫逐條原文 × Gemini AI 夫子即時解說 × 雲端錯題筆記
+                全國法規資料庫逐條原文 × 隔壁專業房仲夫子解說 × 雲端錯題筆記
               </p>
             </div>
           </button>
@@ -924,10 +988,10 @@ export default function App() {
                   <span>已收錄：{normalizedLawLibrary.length} 部法典／編章</span>
                 </div>
                 <h1 className="text-2xl md:text-3xl font-black text-amber-950 leading-snug">
-                  歡迎來到青雲私塾，先翻典籍原文、再請夫子白話拆解
+                  歡迎來到青雲私塾，先翻典籍原文、再聽隔壁房仲夫子開講
                 </h1>
                 <p className="text-sm text-stone-700 leading-relaxed">
-                  每一條法文皆嚴格對照全國法規資料庫原文；遇到拗口法條，點一下「請夫子白話解說與情境」，Gemini AI 夫子立刻為你拆解考點、模擬情境並附上即時考古題。
+                  每一條法文皆嚴格對照全國法規資料庫原文；點一下「請夫子白話解說與情境」，就像隔壁專業房仲／經紀人坐下來用白話拆解、走一遍實務與模擬情境，再隨機抽一題近十年考古題練手感。
                 </p>
                 <div className="pt-2 flex flex-wrap gap-3">
                   <button
@@ -1121,7 +1185,7 @@ export default function App() {
                       {isCurrentLoading
                         ? '夫子拆解中...'
                         : currentAiResult
-                        ? '已顯示夫子拆解與演練'
+                        ? '重新抽取考古題／檢視拆解'
                         : '請夫子白話解說與情境'}
                     </button>
                   </div>
@@ -1131,47 +1195,114 @@ export default function App() {
                   </p>
 
                   {aiError && (
-                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
                       {aiError}
                     </div>
                   )}
 
                   {currentAiResult && (
-                    <div className="space-y-4 rounded-2xl border-2 border-amber-900/15 bg-[#fffaf0] p-4">
-                      <div className="rounded-xl bg-white p-3.5 border border-amber-200/80">
-                        <div className="text-xs font-extrabold text-amber-900">
-                          🗣️ 接地氣白話拆解
+                    <div className="space-y-4 rounded-2xl border-2 border-amber-900/20 bg-[#fffaf0] p-4">
+                      {/* (1) 接地氣白話拆解：隔壁專業房仲／經紀人、分段、加粗眉註、明顯顏色字體 */}
+                      <div className="rounded-xl bg-white p-4 border border-amber-200 space-y-3">
+                        <div className="flex items-center justify-between border-b border-amber-100 pb-2">
+                          <span className="text-xs font-black text-amber-950">
+                            🏡 接地氣白話拆解（隔壁專業房仲／經紀人開講）
+                          </span>
+                          <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                            白話好懂版
+                          </span>
                         </div>
-                        <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-stone-800">
-                          {currentAiResult.plain}
-                        </p>
+
+                        <div className="space-y-2.5">
+                          {currentAiResult.plainSegments.map((seg, sIdx) => (
+                            <div
+                              key={sIdx}
+                              className="rounded-xl border border-stone-100 bg-stone-50/70 p-3 space-y-1.5"
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`rounded-md border px-2 py-0.5 text-[11px] font-extrabold ${seg.badgeClass}`}
+                                >
+                                  {seg.badge}
+                                </span>
+                                <span className="text-xs font-black text-indigo-900">
+                                  【{seg.title}】
+                                </span>
+                              </div>
+                              <p className="text-xs leading-relaxed text-stone-800">
+                                {seg.body}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
                       </div>
 
-                      <div className="rounded-xl bg-white p-3.5 border border-amber-200/80">
-                        <div className="text-xs font-extrabold text-amber-900">
-                          🎬 情境模擬教學
+                      {/* (2) 情境模擬教學：區分為實務面、模擬情境面，分段、加粗眉註、明顯顏色字體 */}
+                      <div className="rounded-xl bg-white p-4 border border-emerald-200 space-y-3">
+                        <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
+                          <span className="text-xs font-black text-emerald-950">
+                            🎬 情境模擬教學（實務面 × 模擬情境面）
+                          </span>
+                          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                            雙向推演
+                          </span>
                         </div>
-                        <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-stone-800">
-                          {currentAiResult.scenario}
-                        </p>
-                      </div>
 
-                      {currentAiResult.inlineQuiz && (
-                        <div className="rounded-xl bg-amber-100/60 p-3.5 border border-amber-300/70 space-y-2.5">
-                          <div className="flex items-center gap-1 text-xs font-extrabold text-amber-950">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            即時考古題演練
+                        <div className="space-y-2.5">
+                          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3 space-y-1">
+                            <div className="text-xs font-black text-emerald-900">
+                              📌 實務面：帶看、委託與過戶現場怎麼做？
+                            </div>
+                            <p className="whitespace-pre-line text-xs leading-relaxed text-stone-800">
+                              {currentAiResult.practicalView}
+                            </p>
                           </div>
-                          <p className="text-xs font-bold text-stone-900 leading-relaxed">
-                            {currentAiResult.inlineQuiz.question}
+
+                          <div className="rounded-xl border border-rose-200/80 bg-rose-50/50 p-3 space-y-1">
+                            <div className="text-xs font-black text-rose-900">
+                              🎭 模擬情境面：實際案例推演與踩雷提醒
+                            </div>
+                            <p className="whitespace-pre-line text-xs leading-relaxed text-stone-800">
+                              {currentAiResult.simulatedScenario}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* (3) 即時考古題演練：隨機導入近十年考古題擇一抽考，不記錯題 */}
+                      {activeDrawnQuiz && (
+                        <div className="rounded-xl bg-indigo-50/70 p-4 border border-indigo-200 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 text-xs font-black text-indigo-950">
+                              <CheckCircle2 className="h-4 w-4 text-indigo-700" />
+                              <span>
+                                即時考古題演練（{activeDrawnQuiz.year} •{' '}
+                                {activeDrawnQuiz.lawName}）
+                              </span>
+                              <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-indigo-800 border border-indigo-200">
+                                隨堂抽考・不記錯題
+                              </span>
+                            </div>
+                            <button
+                              onClick={() => handleRedrawInstantQuiz(currentCacheKey)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-indigo-900 hover:bg-indigo-100 transition"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              換一題抽考
+                            </button>
+                          </div>
+
+                          <p className="text-xs font-extrabold text-stone-900 leading-relaxed">
+                            {activeDrawnQuiz.question}
                           </p>
+
                           <div className="grid gap-1.5">
-                            {currentAiResult.inlineQuiz.options.map((opt, idx) => {
-                              const picked = chosenInlineIdx === idx;
-                              const isCorrect = currentAiResult.inlineQuiz.answerIndex === idx;
+                            {activeDrawnQuiz.options.map((opt, idx) => {
+                              const picked = chosenDrawnIdx === idx;
+                              const isCorrect = activeDrawnQuiz.answerIndex === idx;
                               let cls =
-                                'border-amber-900/15 bg-white text-stone-800 hover:bg-amber-50';
-                              if (chosenInlineIdx !== undefined) {
+                                'border-indigo-200 bg-white text-stone-800 hover:bg-indigo-50/70';
+                              if (chosenDrawnIdx !== undefined) {
                                 if (isCorrect) {
                                   cls =
                                     'border-emerald-500 bg-emerald-50 text-emerald-950 font-bold';
@@ -1183,7 +1314,7 @@ export default function App() {
                                 <button
                                   key={idx}
                                   onClick={() =>
-                                    setInlineQuizAnswer((prev) => ({
+                                    setDrawnAnswerByKey((prev) => ({
                                       ...prev,
                                       [currentCacheKey]: idx,
                                     }))
@@ -1195,10 +1326,13 @@ export default function App() {
                               );
                             })}
                           </div>
-                          {chosenInlineIdx !== undefined && (
-                            <div className="rounded-lg bg-white p-2.5 text-xs leading-relaxed text-stone-700">
-                              <span className="font-bold text-amber-950">考點解析：</span>
-                              {currentAiResult.inlineQuiz.explanation}
+
+                          {chosenDrawnIdx !== undefined && (
+                            <div className="rounded-lg bg-white p-3 text-xs leading-relaxed text-stone-800 border border-indigo-200">
+                              <span className="font-black text-indigo-950">
+                                💡 房仲夫子考點解析：
+                              </span>
+                              {activeDrawnQuiz.explanation}
                             </div>
                           )}
                         </div>
