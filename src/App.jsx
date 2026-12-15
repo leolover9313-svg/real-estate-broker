@@ -44,6 +44,7 @@ import { NON_URBAN_CONTROL_RULES } from '../data/laws/nonUrbanControlRules.js';
 import { INCOME_TAX_REAL_ESTATE_ACT } from '../data/laws/incomeTaxRealEstateAct.js';
 import { APPRAISAL_RULES } from '../data/laws/appraisalRules.js';
 import { allLaws } from '../data/laws/index.js';
+import { PRACTICE_QUESTIONS } from '../data/questions/examQuestions.js';
 import { askMasterGemini } from '../services/geminiService.js';
 
 const firebaseConfig = {
@@ -452,161 +453,6 @@ const EXAM_SUBJECTS = [
   '不動產估價概要',
 ];
 
-const PRACTICE_QUESTIONS = [
-  {
-    id: 'ap-114-25',
-    year: '114年',
-    subject: '不動產估價概要',
-    lawName: '不動產估價技術規則',
-    articleKey: '第 25 條',
-    question:
-      '依《不動產估價技術規則》第 25 條規定，比較法試算價格調整運算過程中，區域因素、個別因素或任一單獨項目價格調整率大於多少？或總調整率大於多少時，原則應排除該比較標的適用？',
-    options: [
-      '任一單獨項目大於 15%，或總調整率大於 30%',
-      '任一單獨項目大於 10%，或總調整率大於 20%',
-      '任一單獨項目大於 20%，或總調整率大於 30%',
-      '任一單獨項目大於 15%，或總調整率大於 25%',
-    ],
-    answerIndex: 0,
-    explanation:
-      '依《不動產估價技術規則》第 25 條規定，區域因素調整、個別因素調整或任一單獨項目價格調整率大於 15%，或總調整率大於 30% 時，原則應排除該比較標的適用。',
-  },
-  {
-    id: 'ap-113-81',
-    year: '113年',
-    subject: '不動產估價概要',
-    lawName: '不動產估價技術規則',
-    articleKey: '第 81 條',
-    question:
-      '依《不動產估價技術規則》第 81 條規定，土地開發分析法價格 V 之計算公式為何？',
-    options: [
-      'V ＝ S ÷ (1 + R) ÷ (1 + i) － (C + M)',
-      'V ＝ S × (1 + R) × (1 + i) ＋ (C + M)',
-      'V ＝ [ S － (C + M) ] × (1 + R) × (1 + i)',
-      'V ＝ S ÷ (1 + i) － (C + M) × (1 + R)',
-    ],
-    answerIndex: 0,
-    explanation:
-      '依《不動產估價技術規則》第 81 條規定，土地開發分析價格 V ＝ 開發後預期總銷售金額 S ÷ (1 + 利潤率 R) ÷ (1 + 資本利息綜合利率 i) － (直接成本 C ＋ 間接成本 M)。',
-  },
-  {
-    id: 'ft-113-21',
-    year: '113年',
-    subject: '不動產經紀相關法規概要',
-    lawName: '公平交易法',
-    articleKey: '第 21 條',
-    question:
-      '依《公平交易法》第 21 條規定，事業不得在商品或廣告上，對於與商品或服務相關而足以影響交易決定之事項為虛偽不實或引人錯誤之表示。若廣告代理業明知或可得而知廣告有引人錯誤之虞仍製作設計，應負何種責任？',
-    options: [
-      '與廣告主負連帶損害賠償責任',
-      '僅由廣告主自負責任，廣告代理業免責',
-      '僅須退還設計費，不負損害賠償責任',
-      '僅受行政罰鍰，無民事損害賠償責任',
-    ],
-    answerIndex: 0,
-    explanation:
-      '依《公平交易法》第 21 條第 5 項規定，廣告代理業在明知或可得而知情形下，仍製作或設計有引人錯誤之廣告，與廣告主負連帶損害賠償責任。',
-  },
-  {
-    id: 'cp-114-11-1',
-    year: '114年',
-    subject: '不動產經紀相關法規概要',
-    lawName: '消費者保護法',
-    articleKey: '第 11-1 條',
-    question:
-      '依《消費者保護法》第 11-1 條規定，企業經營者與消費者訂立定型化契約前，原則上應有幾日以內之合理期間供消費者審閱全部條款內容？',
-    options: ['七日以內', '十五日以內', '三十日以內', '六十日以內'],
-    answerIndex: 2,
-    explanation:
-      '依《消費者保護法》第 11-1 條第 1 項規定，企業經營者與消費者訂立定型化契約前，應有三十日以內之合理期間供消費者審閱全部條款內容。',
-  },
-  {
-    id: 'ca-114-57',
-    year: '114年',
-    subject: '不動產經紀相關法規概要',
-    lawName: '公寓大廈管理條例',
-    articleKey: '第 57 條',
-    question:
-      '依《公寓大廈管理條例》第 57 條規定，起造人應於管理委員會成立或管理負責人推選或指定後幾日內，會同點交共用部分、約定共用部分及其附屬設施設備？',
-    options: ['五日內', '七日內', '十五日內', '三十日內'],
-    answerIndex: 1,
-    explanation:
-      '依《公寓大廈管理條例》第 57 條第 1 項規定，起造人應於管理委員會成立或管理負責人推選或指定後七日內，會同點交共用部分、約定共用部分與其附屬設施設備。',
-  },
-  {
-    id: 'it-114-4-5',
-    year: '114年',
-    subject: '土地法及相關稅法概要',
-    lawName: '所得稅法（房地合一稅與申報要點專節）',
-    articleKey: '第 4-5 條',
-    question:
-      '依《所得稅法》第 4-5 條規定，個人與其配偶及未成年子女符合自住房屋、土地免稅要件者，其免稅所得額上限為何？超過部分依規定按多少稅率課徵？',
-    options: [
-      '免稅所得額不超過 400 萬元為限；超過部分按 10% 課徵',
-      '免稅所得額不超過 600 萬元為限；超過部分按 15% 課徵',
-      '免稅所得額不超過 400 萬元為限；超過部分按 20% 課徵',
-      '免稅所得額不超過 300 萬元為限；超過部分按 10% 課徵',
-    ],
-    answerIndex: 0,
-    explanation:
-      '依《所得稅法》第 4-5 條第 1 項第 1 款但書及第 14-4 條第 3 項第 1 款第 8 目，自住房地符合設籍、持有並居住連續滿 6 年等要件者，免稅所得額以 400 萬元為限，超過部分按 10% 課徵。',
-  },
-  {
-    id: 'lt-111-7a',
-    year: '111年',
-    subject: '土地法及相關稅法概要',
-    lawName: '土地法',
-    articleKey: '第 34-1 條',
-    question:
-      '依《土地法》第 34-1 條規定，共有土地處分、變更或設定地上權、農育權、不動產役權或典權，應如何行之？',
-    options: [
-      '須經全體共有人一致同意',
-      '以共有人過半數及其應有部分合計過半數之同意行之；但應有部分合計逾三分之二者，其人數不予計算',
-      '僅須共有人過半數同意即可，不計應有部分',
-      '僅須應有部分逾二分之一即可，不計人數',
-    ],
-    answerIndex: 1,
-    explanation:
-      '依《土地法》第 34-1 條第 1 項規定，採「雙過半」（人數與應有部分皆過半）或「應有部分逾三分之二（人數不計）」。',
-  },
-  {
-    id: 'cv-113-9',
-    year: '113年',
-    subject: '民法概要',
-    lawName: '民法',
-    articleKey: '第 758 條',
-    question:
-      '依《民法》規定，關於不動產物權之移轉或設定，下列敘述何者正確？',
-    options: [
-      '僅須當事人口頭約定即生效力',
-      '應以書面為之，非經登記，不生效力',
-      '只要交付房屋鑰匙即取得所有權',
-      '公證後即可免辦登記取得所有權',
-    ],
-    answerIndex: 1,
-    explanation:
-      '依《民法》第 758 條與第 760 條規定，不動產物權依法律行為取得、設定、喪失及變更者，應以書面為之，非經登記，不生效力。',
-  },
-  {
-    id: 'br-115-12',
-    year: '115年',
-    subject: '不動產經紀相關法規概要',
-    lawName: '不動產經紀業管理條例',
-    articleKey: '第 19 條',
-    question:
-      '經紀業或經紀人員違反規定收取差價或其他報酬者，依《不動產經紀業管理條例》應如何處理？',
-    options: [
-      '僅處申誡一次，免退還差價',
-      '已收取之差價或其他報酬，應於加計利息後加倍返還支付人',
-      '僅沒入營業保證金，不須返還',
-      '由委託人自行向法院提起刑事自訴即可，無行政責任',
-    ],
-    answerIndex: 1,
-    explanation:
-      '依《不動產經紀業管理條例》第 19 條第 2 項規定，已收取之差價或其他報酬，應於加計利息後加倍返還支付人。',
-  },
-];
-
 function normalizeArtNum(numStr) {
   return String(numStr || '').replace(/\s+/g, '').trim();
 }
@@ -669,7 +515,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [scene, setScene] = useState('hall');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeHallSubject, setActiveHallSubject] = useState('不動產估價概要');
+  const [activeHallSubject, setActiveHallSubject] = useState('土地法及相關稅法概要');
 
   const defaultLaw = normalizedLawLibrary[0] || {
     id: 'fallback-law',
@@ -930,8 +776,15 @@ export default function App() {
     });
   };
 
+  // 演武練功場：隨機出題洗牌（依照目前篩選條件洗牌）
   const handleShuffleQuestions = () => {
-    const ids = PRACTICE_QUESTIONS.map((q) => q.id);
+    const pool = PRACTICE_QUESTIONS.filter((q) => {
+      const matchSubject =
+        selectedSubject === '全部考科' || q.subject === selectedSubject;
+      const matchWrong = !onlyWrongMode || wrongIds.includes(q.id);
+      return matchSubject && matchWrong;
+    });
+    const ids = pool.map((q) => q.id);
     for (let i = ids.length - 1; i > 0; i -= 1) {
       const j = Math.floor(Math.random() * (i + 1));
       [ids[i], ids[j]] = [ids[j], ids[i]];
@@ -940,19 +793,23 @@ export default function App() {
   };
 
   const visibleQuestions = useMemo(() => {
-    const baseList =
-      shuffledOrder.length === PRACTICE_QUESTIONS.length
-        ? shuffledOrder
-            .map((id) => PRACTICE_QUESTIONS.find((q) => q.id === id))
-            .filter(Boolean)
-        : PRACTICE_QUESTIONS;
-
-    return baseList.filter((q) => {
+    const baseList = PRACTICE_QUESTIONS.filter((q) => {
       const matchSubject =
         selectedSubject === '全部考科' || q.subject === selectedSubject;
       const matchWrong = !onlyWrongMode || wrongIds.includes(q.id);
       return matchSubject && matchWrong;
     });
+
+    if (shuffledOrder.length > 0) {
+      const orderMap = new Map(shuffledOrder.map((id, idx) => [id, idx]));
+      return [...baseList].sort((a, b) => {
+        const ia = orderMap.has(a.id) ? orderMap.get(a.id) : 99999;
+        const ib = orderMap.has(b.id) ? orderMap.get(b.id) : 99999;
+        return ia - ib;
+      });
+    }
+
+    return baseList;
   }, [selectedSubject, onlyWrongMode, wrongIds, shuffledOrder]);
 
   const handleSelectOption = async (question, optIdx) => {
@@ -1418,7 +1275,7 @@ export default function App() {
                 {
                   key: 'practice',
                   badge: '演武場',
-                  title: '演武練功場（分科考古題 ＋ 隨機洗牌 ＋ 雲端錯題）',
+                  title: `演武練功場（分科考古題 ＋ 隨機洗牌 ＋ 雲端錯題，已收錄 ${PRACTICE_QUESTIONS.length} 題）`,
                   desc: '依考科篩選歷屆考古題，支援隨機出題與錯題複習，答錯自動記錄至個人雲端。',
                   cta: '開始練功 →',
                 },
@@ -1835,7 +1692,7 @@ export default function App() {
                     演武練功場（歷屆考點分科與隨機刷題）
                   </h2>
                   <p className="text-xs text-stone-600">
-                    目前顯示 {visibleQuestions.length} 題（總收錄 {PRACTICE_QUESTIONS.length} 題，涵蓋近十年命題重點）
+                    目前顯示 {visibleQuestions.length} 題（總收錄 {PRACTICE_QUESTIONS.length} 題）
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1863,7 +1720,10 @@ export default function App() {
                 {EXAM_SUBJECTS.map((subj) => (
                   <button
                     key={subj}
-                    onClick={() => setSelectedSubject(subj)}
+                    onClick={() => {
+                      setSelectedSubject(subj);
+                      setShuffledOrder([]);
+                    }}
                     className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                       selectedSubject === subj
                         ? 'bg-amber-900 text-amber-50'
