@@ -42,6 +42,7 @@ import { REGIONAL_PLAN_ACT } from '../data/laws/regionalPlanAct.js';
 import { URBAN_PLAN_ACT } from '../data/laws/urbanPlanAct.js';
 import { NON_URBAN_CONTROL_RULES } from '../data/laws/nonUrbanControlRules.js';
 import { INCOME_TAX_REAL_ESTATE_ACT } from '../data/laws/incomeTaxRealEstateAct.js';
+import { APPRAISAL_RULES } from '../data/laws/appraisalRules.js';
 import { allLaws } from '../data/laws/index.js';
 import { askMasterGemini } from '../services/geminiService.js';
 
@@ -117,6 +118,11 @@ const isDeedTaxActLaw = (lawObj) =>
   lawObj?.id === 'deedTaxAct' ||
   String(lawObj?.name || '').includes('契稅條例');
 
+const isAppraisalRulesLaw = (lawObj) =>
+  lawObj?.id === 'appraisal-rules' ||
+  lawObj?.id === 'appraisalRules' ||
+  String(lawObj?.name || '').includes('不動產估價技術規則');
+
 const isCivilGeneralLaw = (lawObj) =>
   lawObj?.id === 'civil-general' ||
   lawObj?.id === 'civilGeneral' ||
@@ -173,6 +179,7 @@ const getDisplayArticleCount = (lawObj) => {
   if (isNonUrbanControlLaw(lawObj)) return 59;
   if (isHouseTaxActLaw(lawObj)) return 25;
   if (isDeedTaxActLaw(lawObj)) return 33;
+  if (isAppraisalRulesLaw(lawObj)) return 134;
   if (isCivilGeneralLaw(lawObj)) return 152;
   if (isBrokerActLaw(lawObj)) return 40;
   if (isFairTradeActLaw(lawObj)) return 50;
@@ -203,7 +210,7 @@ function buildNormalizedLawLibrary() {
     } else if (isIncomeTaxReLaw(lawObj)) {
       resolvedDesc =
         lawObj.description ||
-        `收錄《所得稅法》房地合一稅條文與申報作業要點（共 ${lawObj.articles.length} 節），歸類於土地法及相關稅法概要。`;
+        `收錄《所得稅法》房地合一稅條文與申報作業要點，歸類於土地法及相關稅法概要。`;
     } else if (isEqualizationActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《平均地權條例》（第 1 條至第 87 條），涵蓋規定地價、照價徵稅、漲價歸公、實價登錄、區段徵收與市地重劃。`;
     } else if (isExpropriationActLaw(lawObj)) {
@@ -218,6 +225,8 @@ function buildNormalizedLawLibrary() {
       resolvedDesc = `依全國法規資料庫收錄《房屋稅條例》（第 1 條至第 25 條），涵蓋房屋稅 2.0 差別稅率、納稅義務基準日與減免規定。`;
     } else if (isDeedTaxActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《契稅條例》（第 1 條至第 33 條），涵蓋六大契稅稅率、信託免課與申報罰則。`;
+    } else if (isAppraisalRulesLaw(lawObj)) {
+      resolvedDesc = `依全國法規資料庫收錄《不動產估價技術規則》（第 1 條至第 134 條），涵蓋估價程序、比較法、收益法、成本法、土地開發分析法、宗地與房地估價及權利變換公式。`;
     } else if (isFairTradeActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《公平交易法》（第 1 條至第 50 條），涵蓋限制競爭、不公平競爭與廣告責任。`;
     } else if (isConsumerProtectionLaw(lawObj)) {
@@ -249,6 +258,7 @@ function buildNormalizedLawLibrary() {
         isFairTradeActLaw(item) ||
         isConsumerProtectionLaw(item) ||
         isCondominiumActLaw(item);
+      const isAppraisal = isAppraisalRulesLaw(item);
       const isLandTax = isLandTaxActLaw(item);
       const isIncomeRe = isIncomeTaxReLaw(item);
       const isEqualization = isEqualizationActLaw(item);
@@ -259,6 +269,7 @@ function buildNormalizedLawLibrary() {
 
       let url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001';
       if (isCivil) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001';
+      else if (isAppraisal) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060056';
       else if (isFairTradeActLaw(item)) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0150002';
       else if (isConsumerProtectionLaw(item)) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001';
       else if (isCondominiumActLaw(item)) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070118';
@@ -275,12 +286,22 @@ function buildNormalizedLawLibrary() {
         item,
         isCivil
           ? '民法概要'
+          : isAppraisal
+          ? '不動產估價概要'
           : isBroker
           ? '不動產經紀相關法規概要'
           : '土地法及相關稅法概要',
         url
       );
     });
+  }
+
+  if (APPRAISAL_RULES) {
+    pushLaw(
+      APPRAISAL_RULES,
+      '不動產估價概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060056'
+    );
   }
 
   if (BROKER_ACT) {
@@ -433,6 +454,42 @@ const EXAM_SUBJECTS = [
 
 const PRACTICE_QUESTIONS = [
   {
+    id: 'ap-114-25',
+    year: '114年',
+    subject: '不動產估價概要',
+    lawName: '不動產估價技術規則',
+    articleKey: '第 25 條',
+    question:
+      '依《不動產估價技術規則》第 25 條規定，比較法試算價格調整運算過程中，區域因素、個別因素或任一單獨項目價格調整率大於多少？或總調整率大於多少時，原則應排除該比較標的適用？',
+    options: [
+      '任一單獨項目大於 15%，或總調整率大於 30%',
+      '任一單獨項目大於 10%，或總調整率大於 20%',
+      '任一單獨項目大於 20%，或總調整率大於 30%',
+      '任一單獨項目大於 15%，或總調整率大於 25%',
+    ],
+    answerIndex: 0,
+    explanation:
+      '依《不動產估價技術規則》第 25 條規定，區域因素調整、個別因素調整或任一單獨項目價格調整率大於 15%，或總調整率大於 30% 時，原則應排除該比較標的適用。',
+  },
+  {
+    id: 'ap-113-81',
+    year: '113年',
+    subject: '不動產估價概要',
+    lawName: '不動產估價技術規則',
+    articleKey: '第 81 條',
+    question:
+      '依《不動產估價技術規則》第 81 條規定，土地開發分析法價格 V 之計算公式為何？',
+    options: [
+      'V ＝ S ÷ (1 + R) ÷ (1 + i) － (C + M)',
+      'V ＝ S × (1 + R) × (1 + i) ＋ (C + M)',
+      'V ＝ [ S － (C + M) ] × (1 + R) × (1 + i)',
+      'V ＝ S ÷ (1 + i) － (C + M) × (1 + R)',
+    ],
+    answerIndex: 0,
+    explanation:
+      '依《不動產估價技術規則》第 81 條規定，土地開發分析價格 V ＝ 開發後預期總銷售金額 S ÷ (1 + 利潤率 R) ÷ (1 + 資本利息綜合利率 i) － (直接成本 C ＋ 間接成本 M)。',
+  },
+  {
     id: 'ft-113-21',
     year: '113年',
     subject: '不動產經紀相關法規概要',
@@ -466,7 +523,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'ca-114-57',
     year: '114年',
-    subject: '公寓大廈管理條例',
+    subject: '不動產經紀相關法規概要',
     lawName: '公寓大廈管理條例',
     articleKey: '第 57 條',
     question:
@@ -493,19 +550,6 @@ const PRACTICE_QUESTIONS = [
     answerIndex: 0,
     explanation:
       '依《所得稅法》第 4-5 條第 1 項第 1 款但書及第 14-4 條第 3 項第 1 款第 8 目，自住房地符合設籍、持有並居住連續滿 6 年等要件者，免稅所得額以 400 萬元為限，超過部分按 10% 課徵。',
-  },
-  {
-    id: 'it-114-14-5',
-    year: '114年',
-    subject: '土地法及相關稅法概要',
-    lawName: '所得稅法（房地合一稅與申報要點專節）',
-    articleKey: '第 14-5 條',
-    question:
-      '依《所得稅法》第 14-5 條規定，個人交易房屋、土地，原則上應於完成所有權移轉登記日之次日起算幾日內自行填具申報書辦理申報？',
-    options: ['十五日內', '三十日內', '四十日內', '六十日內'],
-    answerIndex: 1,
-    explanation:
-      '依《所得稅法》第 14-5 條第 1 項規定，個人應於房屋、土地完成所有權移轉登記日之次日起算三十日內辦理申報。',
   },
   {
     id: 'lt-111-7a',
@@ -625,7 +669,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [scene, setScene] = useState('hall');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeHallSubject, setActiveHallSubject] = useState('不動產經紀相關法規概要');
+  const [activeHallSubject, setActiveHallSubject] = useState('不動產估價概要');
 
   const defaultLaw = normalizedLawLibrary[0] || {
     id: 'fallback-law',
@@ -1258,7 +1302,7 @@ export default function App() {
                   歡迎來到青雲私塾，依專業科目挑典籍、再聽夫子開講
                 </h1>
                 <p className="text-sm text-stone-700 leading-relaxed">
-                  下方將各部法規歸納於四大「專業科目」底下，點選法規即可直達條文；每條法文皆依體例智慧標註項、款、目分段，並可請隔壁專業房仲夫子深度拆解、推演情境與抽考真題。
+                  下方將各部法規歸納於四大「專業科目」底下，點選法規即可直達條文；每條法文皆依體例智慧標註項、款、目分段，並可請隔壁專業房仲夫子深度拆解公式與條文、推演情境與抽考真題。
                 </p>
                 <div className="pt-2 flex flex-wrap gap-3">
                   <button
