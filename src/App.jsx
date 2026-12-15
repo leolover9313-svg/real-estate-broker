@@ -38,6 +38,7 @@ import { EXPROPRIATION_ACT } from '../data/laws/expropriationAct.js';
 import { REGIONAL_PLAN_ACT } from '../data/laws/regionalPlanAct.js';
 import { URBAN_PLAN_ACT } from '../data/laws/urbanPlanAct.js';
 import { NON_URBAN_CONTROL_RULES } from '../data/laws/nonUrbanControlRules.js';
+import { INCOME_TAX_REAL_ESTATE_ACT } from '../data/laws/incomeTaxRealEstateAct.js';
 import { allLaws } from '../data/laws/index.js';
 import { askMasterGemini } from '../services/geminiService.js';
 
@@ -71,7 +72,12 @@ const isLandActLaw = (lawObj) =>
 const isLandTaxActLaw = (lawObj) =>
   lawObj?.id === 'land-tax-act' ||
   lawObj?.id === 'landTaxAct' ||
-  String(lawObj?.name || '').includes('土地稅法');
+  String(lawObj?.name || '') === '土地稅法';
+
+const isIncomeTaxReLaw = (lawObj) =>
+  lawObj?.id === 'income-tax-real-estate-act' ||
+  lawObj?.id === 'incomeTaxRealEstateAct' ||
+  String(lawObj?.name || '').includes('房地合一稅');
 
 const isEqualizationActLaw = (lawObj) =>
   lawObj?.id === 'equalization-act' ||
@@ -166,6 +172,10 @@ function buildNormalizedLawLibrary() {
         '依全國法規資料庫收錄《土地法》完整條文（第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。';
     } else if (isLandTaxActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《土地稅法》（共 ${displayCount} 條），涵蓋地價稅、田賦與土地增值稅。`;
+    } else if (isIncomeTaxReLaw(lawObj)) {
+      resolvedDesc =
+        lawObj.description ||
+        `收錄《所得稅法》房地合一稅條文與申報作業要點（共 ${lawObj.articles.length} 節），歸類於土地法及相關稅法概要。`;
     } else if (isEqualizationActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《平均地權條例》（第 1 條至第 87 條），涵蓋規定地價、照價徵稅、漲價歸公、實價登錄、區段徵收與市地重劃。`;
     } else if (isExpropriationActLaw(lawObj)) {
@@ -201,6 +211,7 @@ function buildNormalizedLawLibrary() {
       const isCivil =
         String(item?.id || '').includes('civil') || String(item?.name || '').includes('民法');
       const isLandTax = isLandTaxActLaw(item);
+      const isIncomeRe = isIncomeTaxReLaw(item);
       const isEqualization = isEqualizationActLaw(item);
       const isExpropriation = isExpropriationActLaw(item);
       const isRegional = isRegionalPlanActLaw(item);
@@ -210,18 +221,23 @@ function buildNormalizedLawLibrary() {
       let url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001';
       if (isCivil) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001';
       else if (isLandTax) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060003';
+      else if (isIncomeRe) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340003';
       else if (isEqualization) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060034';
       else if (isExpropriation) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060057';
       else if (isRegional) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070001';
       else if (isUrban) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070009';
       else if (isNonUrban) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060005';
 
-      pushLaw(
-        item,
-        isCivil ? '民法概要' : '土地法及相關稅法概要',
-        url
-      );
+      pushLaw(item, isCivil ? '民法概要' : '土地法及相關稅法概要', url);
     });
+  }
+
+  if (INCOME_TAX_REAL_ESTATE_ACT) {
+    pushLaw(
+      INCOME_TAX_REAL_ESTATE_ACT,
+      '土地法及相關稅法概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340003'
+    );
   }
 
   if (EQUALIZATION_ACT) {
@@ -341,6 +357,37 @@ const EXAM_SUBJECTS = [
 ];
 
 const PRACTICE_QUESTIONS = [
+  {
+    id: 'it-114-4-5',
+    year: '114年',
+    subject: '土地法及相關稅法概要',
+    lawName: '所得稅法（房地合一稅與申報要點專節）',
+    articleKey: '第 4-5 條',
+    question:
+      '依《所得稅法》第 4-5 條規定，個人與其配偶及未成年子女符合自住房屋、土地免稅要件者，其免稅所得額上限為何？超過部分依規定按多少稅率課徵？',
+    options: [
+      '免稅所得額不超過 400 萬元為限；超過部分按 10% 課徵',
+      '免稅所得額不超過 600 萬元為限；超過部分按 15% 課徵',
+      '免稅所得額不超過 400 萬元為限；超過部分按 20% 課徵',
+      '免稅所得額不超過 300 萬元為限；超過部分按 10% 課徵',
+    ],
+    answerIndex: 0,
+    explanation:
+      '依《所得稅法》第 4-5 條第 1 項第 1 款但書及第 14-4 條第 3 項第 1 款第 8 目，自住房地符合設籍、持有並居住連續滿 6 年等要件者，免稅所得額以 400 萬元為限，超過部分按 10% 課徵。',
+  },
+  {
+    id: 'it-114-14-5',
+    year: '114年',
+    subject: '土地法及相關稅法概要',
+    lawName: '所得稅法（房地合一稅與申報要點專節）',
+    articleKey: '第 14-5 條',
+    question:
+      '依《所得稅法》第 14-5 條規定，個人交易房屋、土地，原則上應於完成所有權移轉登記日之次日起算幾日內自行填具申報書辦理申報？',
+    options: ['十五日內', '三十日內', '四十日內', '六十日內'],
+    answerIndex: 1,
+    explanation:
+      '依《所得稅法》第 14-5 條第 1 項規定，個人應於房屋、土地完成所有權移轉登記日之次日起算三十日內辦理申報（預售房地為訂約日次日、股份或出資額為交易日次日）。',
+  },
   {
     id: 'lt-111-7a',
     year: '111年',
