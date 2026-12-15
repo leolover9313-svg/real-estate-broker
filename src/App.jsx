@@ -27,10 +27,10 @@ import {
   CheckCircle2,
   RefreshCw,
 } from 'lucide-react';
-import { BROKER_ACT } from '../data/laws/brokerAct.js';
-import { HOUSE_TAX_ACT } from '../data/laws/houseTaxAct.js';
-import { DEED_TAX_ACT } from '../data/laws/deedTaxAct.js';
-import { allLaws } from '../data/laws/index.js';
+import { BROKER_ACT } from '../../data/laws/brokerAct.js';
+import { HOUSE_TAX_ACT } from '../../data/laws/houseTaxAct.js';
+import { DEED_TAX_ACT } from '../../data/laws/deedTaxAct.js';
+import { allLaws } from '../../data/laws/index.js';
 import { askMasterGemini } from '../services/geminiService.js';
 
 const firebaseConfig = {
@@ -178,7 +178,6 @@ function buildNormalizedLawLibrary() {
 
 const normalizedLawLibrary = buildNormalizedLawLibrary();
 
-// 1. 智慧化條文分段與自動標註項次、款、目（不再依句號或分號硬切斷）
 function parseSmartLawBlocks(articleText) {
   if (!articleText) return [];
   const rawParagraphs = String(articleText)
@@ -186,7 +185,6 @@ function parseSmartLawBlocks(articleText) {
     .map((p) => p.trim())
     .filter(Boolean);
 
-  // 統計有幾「項」（非款次「一、」、非目次「（一）」的頂層段落）
   const topParagraphIndexes = [];
   rawParagraphs.forEach((line, idx) => {
     const isSubClause = /^[一二三四五六七八九十]+、/.test(line);
@@ -204,19 +202,10 @@ function parseSmartLawBlocks(articleText) {
     const isSubItem = /^（[一二三四五六七八九十]+）/.test(line);
 
     if (isSubItem) {
-      return {
-        type: 'subItem',
-        label: '',
-        content: line,
-      };
+      return { type: 'subItem', label: '', content: line };
     }
-
     if (isSubClause) {
-      return {
-        type: 'subClause',
-        label: '',
-        content: line,
-      };
+      return { type: 'subClause', label: '', content: line };
     }
 
     paragraphSeq += 1;
@@ -228,7 +217,6 @@ function parseSmartLawBlocks(articleText) {
   });
 }
 
-// 智慧段落清理（保留完整句意、去除開場贅詞，不依句號／分號零碎斷行）
 function formatSmartProseParagraphs(input) {
   if (!input) return [];
   const clean = String(input)
@@ -242,7 +230,6 @@ function formatSmartProseParagraphs(input) {
     .filter(Boolean);
 }
 
-// 演武練功場：歷屆與精準考點題庫（同條號收錄多題，確保「換一題抽考」可順暢輪換）
 const EXAM_SUBJECTS = [
   '全部考科',
   '土地法與土地相關稅法概要',
@@ -371,7 +358,7 @@ const PRACTICE_QUESTIONS = [
     ],
     answerIndex: 0,
     explanation:
-      '依《房屋稅條例》第 6-1 條第 1 項規定，房屋稅以每年二月之末日為納稅義務基準日，每年五月一日起至五月三十一日止一次徵收（課稅期間為上一年七月一日起至當年六月三十日止）。',
+      '依《房屋稅條例》第 6-1 條第 1 項規定，房屋稅以每年二月之末日為納稅義務基準日，每年五月一日起至五月三十一日止一次徵收。',
   },
   {
     id: 'ht-114-2',
@@ -459,7 +446,6 @@ function normalizeArtNum(numStr) {
   return String(numStr || '').replace(/\s+/g, '').trim();
 }
 
-// 2. 確保「換一題抽考」永遠能切換到不同題目（合併歷屆題與該條文專屬變化題池）
 function buildArticleQuizPool({ lawName, articleNum, articleText }) {
   const targetNorm = normalizeArtNum(articleNum);
   const historical = PRACTICE_QUESTIONS.filter(
@@ -869,7 +855,6 @@ export default function App() {
     }
   };
 
-  // 修復「換一題抽考」按鈕：每次點擊必定推進 seed 並取得不同題目
   const handleRedrawInstantQuiz = (cacheKey, article) => {
     if (!cacheKey || !article) return;
     const pool = buildArticleQuizPool({
@@ -1375,7 +1360,6 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* 智慧條文結構顯示：自動標註項次、款、目並階層縮排 */}
                   <div className="space-y-2.5 rounded-xl border border-stone-200/80 bg-stone-50/60 p-4">
                     {smartArticleBlocks.map((blk, bIdx) => {
                       if (blk.type === 'subItem') {
