@@ -14,6 +14,9 @@ import * as propertyMod from './civilProperty.js';
 import * as familyMod from './civilFamily.js';
 import * as successionMod from './civilSuccession.js';
 import * as brokerMod from './brokerAct.js';
+import * as fairTradeMod from './fairTradeAct.js';
+import * as consumerProtMod from './consumerProtectionAct.js';
+import * as condominiumMod from './condominiumAct.js';
 
 const pickLaw = (mod) => {
   if (!mod) return null;
@@ -34,6 +37,9 @@ const pickLaw = (mod) => {
     mod.CIVIL_FAMILY ||
     mod.CIVIL_SUCCESSION ||
     mod.BROKER_ACT ||
+    mod.FAIR_TRADE_ACT ||
+    mod.CONSUMER_PROTECTION_ACT ||
+    mod.CONDOMINIUM_ACT ||
     mod.landAct ||
     mod.landTaxAct ||
     mod.incomeTaxRealEstateAct ||
@@ -50,6 +56,9 @@ const pickLaw = (mod) => {
     mod.civilFamily ||
     mod.civilSuccession ||
     mod.brokerAct ||
+    mod.fairTradeAct ||
+    mod.consumerProtectionAct ||
+    mod.condominiumAct ||
     mod.default ||
     Object.values(mod).find(
       (v) => v && typeof v === 'object' && Array.isArray(v.articles)
@@ -73,6 +82,9 @@ export const CIVIL_PROPERTY = pickLaw(propertyMod);
 export const CIVIL_FAMILY = pickLaw(familyMod);
 export const CIVIL_SUCCESSION = pickLaw(successionMod);
 export const BROKER_ACT = pickLaw(brokerMod);
+export const FAIR_TRADE_ACT = pickLaw(fairTradeMod);
+export const CONSUMER_PROTECTION_ACT = pickLaw(consumerProtMod);
+export const CONDOMINIUM_ACT = pickLaw(condominiumMod);
 
 export const allLaws = [
   LAND_ACT,
@@ -91,4 +103,7 @@ export const allLaws = [
   CIVIL_FAMILY,
   CIVIL_SUCCESSION,
   BROKER_ACT,
+  FAIR_TRADE_ACT,
+  CONSUMER_PROTECTION_ACT,
+  CONDOMINIUM_ACT,
 ].filter(Boolean);
