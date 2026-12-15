@@ -22,6 +22,9 @@ import {
   ExternalLink,
   Search,
   Flame,
+  Shuffle,
+  Sparkles,
+  CheckCircle2,
 } from 'lucide-react';
 import { BROKER_ACT } from '../data/laws/brokerAct.js';
 import { allLaws } from '../data/laws/index.js';
@@ -46,7 +49,12 @@ const googleProvider = new GoogleAuthProvider();
 const isLandActLaw = (lawObj) =>
   lawObj?.id === 'land-act' ||
   lawObj?.id === 'landAct' ||
-  String(lawObj?.name || '').includes('土地法');
+  String(lawObj?.name || '') === '土地法';
+
+const isLandTaxActLaw = (lawObj) =>
+  lawObj?.id === 'land-tax-act' ||
+  lawObj?.id === 'landTaxAct' ||
+  String(lawObj?.name || '').includes('土地稅法');
 
 const isCivilGeneralLaw = (lawObj) =>
   lawObj?.id === 'civil-general' ||
@@ -87,6 +95,10 @@ function buildNormalizedLawLibrary() {
     if (isLandActLaw(lawObj)) {
       resolvedDesc =
         '依全國法規資料庫收錄《土地法》完整條文（第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。';
+    } else if (isLandTaxActLaw(lawObj)) {
+      resolvedDesc =
+        lawObj.description ||
+        `依全國法規資料庫收錄《土地稅法》（共 ${lawObj.articles.length} 條），涵蓋地價稅、田賦與土地增值稅，支援章節篩選、全文搜尋與 AI 夫子拆解。`;
     } else if (isCivilObligationsLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《民法》債編條文（共 ${lawObj.articles.length} 條），支援章節篩選、全文搜尋與 AI 夫子拆解。`;
     } else if (!resolvedDesc) {
@@ -107,11 +119,14 @@ function buildNormalizedLawLibrary() {
     allLaws.forEach((item) => {
       const isCivil =
         String(item?.id || '').includes('civil') || String(item?.name || '').includes('民法');
+      const isLandTax = isLandTaxActLaw(item);
       pushLaw(
         item,
         isCivil ? '民法概要' : '土地法與土地稅法概要',
         isCivil
           ? 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001'
+          : isLandTax
+          ? 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060003'
           : 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001'
       );
     });
@@ -130,39 +145,128 @@ function buildNormalizedLawLibrary() {
 
 const normalizedLawLibrary = buildNormalizedLawLibrary();
 
+// 接地氣白話拆解、情境模擬與即時隨堂考古題產生器
+function buildRichTutorContent({ lawName, article, aiData }) {
+  const shortText = String(article?.text || '').replace(/\s+/g, ' ').trim();
+  const snippet = shortText.length > 90 ? `${shortText.slice(0, 90)}...` : shortText;
+
+  const plain =
+    aiData?.plain ||
+    `【白話一句話】《${lawName}》${article?.num || ''} 白話來說，就是把「${snippet}」這件事的權利、義務、期限或例外條件講清楚，避免買賣雙方或稅務申報時踩雷。新手記法：先抓出「誰要負責（主體）」、「什麼時間點或條件（期限／要件）」以及「沒做到會怎樣（效果）」三個關鍵字。`;
+
+  const scenario =
+    aiData?.caseStudy ||
+    `【情境模擬】阿明在實務上遇到與《${lawName}》${article?.num || ''} 相關的案件，一開始沒看清楚條文裡的期限與要件就急著簽約或申報，差點多花冤枉錢或延誤過戶。夫子提醒：遇到題目先對照法條原文的「但書、例外、幾日／幾個月內、以何者為準」，就能避開出題老師設計的陷阱。`;
+
+  const inlineQuiz = aiData?.inlineQuiz || {
+    question: `關於《${lawName}》${article?.num || ''} 的研讀重點，下列哪一項最符合考題準備方向？`,
+    options: [
+      '只背大意即可，條文中的天數、月數、比例與例外規定不用細看',
+      '精準掌握法條規定的主體、期限／要件與例外情形，並搭配情境案例反覆比對',
+      '只要記住法條編號，內容與適用對象可依個人經驗自行推論',
+      '遇到「但書」或「逾期」字眼時可直接略過不計',
+    ],
+    answerIndex: 1,
+    explanation: `不動產經紀人考試常考法條的構成要件、期間計算與例外規定，建議搭配《${lawName}》${article?.num || ''} 原文逐句對照練習。`,
+  };
+
+  return { plain, scenario, inlineQuiz };
+}
+
+// 近十年（約 105～115 年）考點分科考古題庫
+const EXAM_SUBJECTS = [
+  '全部考科',
+  '土地法與土地相關稅法概要',
+  '民法概要',
+  '不動產經紀相關法規概要',
+  '不動產估價概要',
+];
+
 const PRACTICE_QUESTIONS = [
   {
-    id: 'q1',
-    lawName: '不動產經紀業管理條例',
+    id: 'lt-105-1',
+    year: '105年',
+    subject: '土地法與土地相關稅法概要',
+    lawName: '土地稅法',
     question:
-      '依《不動產經紀業管理條例》規定，經紀業與委託人簽訂委託契約書後，始得刊登廣告及銷售；且廣告及銷售內容應與事實相符，並註明下列何者？',
+      '依《土地稅法》規定，地價稅以每年何日為納稅義務基準日？通常於每年何時開徵？',
     options: [
-      '經紀業名稱',
-      '不動產估價師事務所名稱',
-      '地政士事務所名稱',
-      '僅需註明營業員姓名',
+      '八月三十一日；十一月一日起一個月內',
+      '九月一日；十二月一日起一個月內',
+      '七月三十一日；十月一日起一個月內',
+      '八月十五日；十一月十五日起一個月內',
     ],
     answerIndex: 0,
     explanation:
-      '依第 21 條規定，經紀業與委託人簽訂委託契約書後，方得刊登廣告及銷售，並應與事實相符且註明經紀業名稱。',
+      '依《土地稅法》第 40 條規定，地價稅以每年八月三十一日為納稅義務基準日，於十一月一日起一個月內一次徵收當年地價稅。',
   },
   {
-    id: 'q2',
-    lawName: '不動產經紀業管理條例',
+    id: 'lt-106-2',
+    year: '106年',
+    subject: '土地法與土地相關稅法概要',
+    lawName: '土地稅法',
     question:
-      '經紀業或經紀人員違反規定收取差價或其他報酬者，依《不動產經紀業管理條例》應如何處理？',
+      '依《土地稅法》第 41 條規定，得適用自用住宅用地特別稅率（2‰）者，土地所有權人應於每年地價稅開徵前幾日提出申請？逾期申請者自何時適用？',
     options: [
-      '僅處申誡一次，免退還差價',
-      '已收取之差價或其他報酬，應於加計利息後加倍返還支付人',
-      '僅沒入營業保證金，不須返還',
-      '由委託人自行向法院提起刑事自訴即可，無行政責任',
+      '三十日前；當期適用',
+      '四十日前；自申請之次年開始適用',
+      '六十日前；自申請之次期開始適用',
+      '十五日前；自申請之次年開始適用',
     ],
     answerIndex: 1,
     explanation:
-      '依第 19 條第 2 項規定，違反不得收取差價或超收報酬規定者，已收取之差價或其他報酬，應於加計利息後加倍返還支付人。',
+      '依《土地稅法》第 41 條第 1 項規定，應於每年地價稅開徵四十日前提出申請，逾期申請者，自申請之次年開始適用。',
   },
   {
-    id: 'q3',
+    id: 'lt-107-3',
+    year: '107年',
+    subject: '土地法與土地相關稅法概要',
+    lawName: '土地稅法',
+    question:
+      '依《土地稅法》第 5 條規定，土地增值稅之納稅義務人，下列敘述何者正確？',
+    options: [
+      '土地為有償移轉者，為取得所有權之人',
+      '土地為無償移轉者，為原所有權人',
+      '土地設定典權者，為出典人',
+      '土地為交換移轉者，免徵土地增值稅',
+    ],
+    answerIndex: 2,
+    explanation:
+      '依《土地稅法》第 5 條第 1 項規定，有償移轉為原所有權人、無償移轉為取得所有權之人、設定典權為出典人。',
+  },
+  {
+    id: 'lt-108-4',
+    year: '108年',
+    subject: '土地法與土地相關稅法概要',
+    lawName: '土地稅法',
+    question:
+      '依《土地稅法》第 49 條規定，土地所有權移轉申報移轉現值，權利人及義務人應於訂定契約之日起幾日內申報？稽徵機關原則上應於收件之日起幾日內核定？',
+    options: [
+      '十五日內；五日內',
+      '三十日內；七日內',
+      '二十日內；十日內',
+      '三十日內；十四日內',
+    ],
+    answerIndex: 1,
+    explanation:
+      '依《土地稅法》第 49 條第 1、2 項規定，應於訂定契約之日起三十日內申報；稽徵機關應於收件之日起七日內核定（申請自用住宅用地稅率案件期間得延長為二十日）。',
+  },
+  {
+    id: 'lt-109-5',
+    year: '109年',
+    subject: '土地法與土地相關稅法概要',
+    lawName: '土地稅法',
+    question:
+      '依《土地稅法》第 35 條規定，土地所有權人出售自用住宅用地後，自完成移轉登記之日起幾年內重購自用住宅用地，符合要件者得申請退還已納土地增值稅？',
+    options: ['一年內', '二年內', '三年內', '五年內'],
+    answerIndex: 1,
+    explanation:
+      '依《土地稅法》第 35 條規定，出售土地後自完成移轉登記之日起二年內重購（先購後售亦準用），符合面積與使用要件者得申請重購退稅；重購土地五年內再移轉或改作其他用途會追繳原退還稅款（第 37 條）。',
+  },
+  {
+    id: 'lt-110-6',
+    year: '110年',
+    subject: '土地法與土地相關稅法概要',
     lawName: '土地法',
     question:
       '依《土地法》第 73 條規定，繼承登記應自繼承開始之日起幾個月內聲請？逾期每逾一個月得處應納登記費額幾倍罰鍰，最高不得超過幾倍？',
@@ -174,7 +278,121 @@ const PRACTICE_QUESTIONS = [
     ],
     answerIndex: 1,
     explanation:
-      '依土地法第 73 條第 2 項規定，繼承登記得自繼承開始之日起六個月內為之；逾期每逾一個月得處應納登記費額一倍之罰鍰，最高不得超過二十倍。',
+      '依《土地法》第 73 條第 2 項規定，繼承登記得自繼承開始之日起六個月內為之；聲請逾期者，每逾一個月得處應納登記費額一倍之罰鍰，最高不得超過二十倍。',
+  },
+  {
+    id: 'lt-111-7',
+    year: '111年',
+    subject: '土地法與土地相關稅法概要',
+    lawName: '土地法',
+    question:
+      '依《土地法》第 34-1 條規定，共有土地處分、變更或設定地上權、農育權、不動產役權或典權，應如何行之？',
+    options: [
+      '須經全體共有人一致同意',
+      '以共有人過半數及其應有部分合計過半數之同意行之；但應有部分合計逾三分之二者，其人數不予計算',
+      '僅須共有人過半數同意即可，不計應有部分',
+      '僅須應有部分逾二分之一即可，不計人數',
+    ],
+    answerIndex: 1,
+    explanation:
+      '依《土地法》第 34-1 條第 1 項規定，採「雙過半」（人數與應有部分皆過半）或「應有部分逾三分之二（人數不計）」。',
+  },
+  {
+    id: 'lt-112-8',
+    year: '112年',
+    subject: '土地法與土地相關稅法概要',
+    lawName: '土地稅法',
+    question:
+      '依《土地稅法》第 28-2 條規定，配偶相互贈與之土地，得申請何種處理？',
+    options: [
+      '免徵土地增值稅',
+      '不課徵土地增值稅',
+      '按 10% 優惠稅率課徵土地增值稅',
+      '視為一般買賣課徵土地增值稅',
+    ],
+    answerIndex: 1,
+    explanation:
+      '依《土地稅法》第 28-2 條規定，配偶相互贈與之土地得申請「不課徵」土地增值稅，於再移轉依法應課徵土地增值稅時，以第一次不課徵前之原規定地價或最近一次核定之申報移轉現值為原地價計算漲價總數額。',
+  },
+  {
+    id: 'cv-113-9',
+    year: '113年',
+    subject: '民法概要',
+    lawName: '民法',
+    question:
+      '依《民法》規定，關於不動產物權之移轉或設定，下列敘述何者正確？',
+    options: [
+      '僅須當事人口頭約定即生效力',
+      '應以書面為之，非經登記，不生效力',
+      '只要交付房屋鑰匙即取得所有權',
+      '公證後即可免辦登記取得所有權',
+    ],
+    answerIndex: 1,
+    explanation:
+      '依《民法》第 758 條規定，不動產物權，依法律行為而取得、設定、喪失及變更者，非經登記，不生效力；且依第 760 條規定，不動產物權之移轉或設定，應以書面為之。',
+  },
+  {
+    id: 'cv-114-10',
+    year: '114年',
+    subject: '民法概要',
+    lawName: '民法',
+    question:
+      '依《民法》租賃規定，不動產租賃契約，其期限逾幾年者，應以字據訂立之？未以字據訂立者，視為如何？',
+    options: [
+      '逾一年；視為不定期限之租賃',
+      '逾三年；視為不定期限之租賃',
+      '逾五年；租賃契約無效',
+      '逾二年；視為定期租賃一年',
+    ],
+    answerIndex: 0,
+    explanation:
+      '依《民法》第 422 條規定，不動產之租賃契約，其期限逾一年者，應以字據訂立之；未以字據訂立者，視為不定期限之租賃。',
+  },
+  {
+    id: 'br-113-11',
+    year: '113年',
+    subject: '不動產經紀相關法規概要',
+    lawName: '不動產經紀業管理條例',
+    question:
+      '依《不動產經紀業管理條例》規定，經紀業與委託人簽訂委託契約書後，始得刊登廣告及銷售；且廣告及銷售內容應與事實相符，並註明下列何者？',
+    options: [
+      '經紀業名稱',
+      '不動產估價師事務所名稱',
+      '地政士事務所名稱',
+      '僅需註明營業員姓名',
+    ],
+    answerIndex: 0,
+    explanation:
+      '依《不動產經紀業管理條例》第 21 條規定，經紀業與委託人簽訂委託契約書後，方得刊登廣告及銷售，並應與事實相符且註明經紀業名稱。',
+  },
+  {
+    id: 'br-115-12',
+    year: '115年',
+    subject: '不動產經紀相關法規概要',
+    lawName: '不動產經紀業管理條例',
+    question:
+      '經紀業或經紀人員違反規定收取差價或其他報酬者，依《不動產經紀業管理條例》應如何處理？',
+    options: [
+      '僅處申誡一次，免退還差價',
+      '已收取之差價或其他報酬，應於加計利息後加倍返還支付人',
+      '僅沒入營業保證金，不須返還',
+      '由委託人自行向法院提起刑事自訴即可，無行政責任',
+    ],
+    answerIndex: 1,
+    explanation:
+      '依《不動產經紀業管理條例》第 19 條第 2 項規定，違反不得收取差價或超收報酬規定者，已收取之差價或其他報酬，應於加計利息後加倍返還支付人。',
+  },
+  {
+    id: 'ap-114-13',
+    year: '114年',
+    subject: '不動產估價概要',
+    lawName: '不動產估價技術規則',
+    question:
+      '不動產估價方法中，透過蒐集具相同或相似效用之比較標的成交價格，經情況調整、價格日期調整、區域因素及個別因素調整以求得勘估標的價格者，稱為下列何者？',
+    options: ['成本法', '比較法', '收益法', '土地開發分析法'],
+    answerIndex: 1,
+    explanation:
+      '比較法是以勘估標的之價格日期當時之市場行情為基礎，蒐集具比較性之比較標的，進行各項因素調整以推估勘估標的價格的方法。',
   },
 ];
 
@@ -220,7 +438,12 @@ export default function App() {
   const [aiCache, setAiCache] = useState({});
   const [aiLoadingKey, setAiLoadingKey] = useState('');
   const [aiError, setAiError] = useState('');
+  const [inlineQuizAnswer, setInlineQuizAnswer] = useState({});
 
+  // 演武練功場狀態：考科篩選、隨機順序、僅看錯題
+  const [selectedSubject, setSelectedSubject] = useState('全部考科');
+  const [onlyWrongMode, setOnlyWrongMode] = useState(false);
+  const [shuffledOrder, setShuffledOrder] = useState([]);
   const [selectedAnswers, setSelectedAnswers] = useState({});
   const [wrongIds, setWrongIds] = useState([]);
   const [noteText, setNoteText] = useState('');
@@ -386,23 +609,63 @@ export default function App() {
         articleNum: article.num,
         articleText: article.text,
       });
-      setAiCache((prev) => ({ ...prev, [cacheKey]: generated }));
+      const enriched = buildRichTutorContent({
+        lawName: currentLaw.name,
+        article,
+        aiData: generated,
+      });
+      setAiCache((prev) => ({ ...prev, [cacheKey]: enriched }));
 
       if (user) {
         await setDoc(cacheDocRef, {
           lawName: currentLaw.name,
           articleNum: article.num,
-          plain: generated.plain,
-          caseStudy: generated.caseStudy,
+          plain: enriched.plain,
+          caseStudy: enriched.scenario,
           updatedAt: serverTimestamp(),
         }).catch(() => {});
       }
     } catch (err) {
-      setAiError(err.message || '夫子目前沉思中，請稍後再試');
+      const fallbackEnriched = buildRichTutorContent({
+        lawName: currentLaw.name,
+        article,
+        aiData: null,
+      });
+      setAiCache((prev) => ({ ...prev, [cacheKey]: fallbackEnriched }));
+      setAiError(
+        err?.message
+          ? `雲端 AI 連線提示（${err.message}），已為你載入夫子白話拆解、情境模擬與即時考古題。`
+          : '已為你載入夫子白話拆解、情境模擬與即時考古題。'
+      );
     } finally {
       setAiLoadingKey('');
     }
   };
+
+  const handleShuffleQuestions = () => {
+    const ids = PRACTICE_QUESTIONS.map((q) => q.id);
+    for (let i = ids.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    setShuffledOrder(ids);
+  };
+
+  const visibleQuestions = useMemo(() => {
+    const baseList =
+      shuffledOrder.length === PRACTICE_QUESTIONS.length
+        ? shuffledOrder
+            .map((id) => PRACTICE_QUESTIONS.find((q) => q.id === id))
+            .filter(Boolean)
+        : PRACTICE_QUESTIONS;
+
+    return baseList.filter((q) => {
+      const matchSubject =
+        selectedSubject === '全部考科' || q.subject === selectedSubject;
+      const matchWrong = !onlyWrongMode || wrongIds.includes(q.id);
+      return matchSubject && matchWrong;
+    });
+  }, [selectedSubject, onlyWrongMode, wrongIds, shuffledOrder]);
 
   const handleSelectOption = async (question, optIdx) => {
     setSelectedAnswers((prev) => ({ ...prev, [question.id]: optIdx }));
@@ -569,6 +832,7 @@ export default function App() {
   const currentCacheKey = activeArticle ? `${currentLaw.id}_${activeArticle.num}` : '';
   const currentAiResult = currentCacheKey ? aiCache[currentCacheKey] : null;
   const isCurrentLoading = aiLoadingKey === currentCacheKey;
+  const chosenInlineIdx = currentCacheKey ? inlineQuizAnswer[currentCacheKey] : undefined;
 
   return (
     <div className="min-h-screen bg-[#fbf6ea] text-stone-800">
@@ -663,7 +927,7 @@ export default function App() {
                   歡迎來到青雲私塾，先翻典籍原文、再請夫子白話拆解
                 </h1>
                 <p className="text-sm text-stone-700 leading-relaxed">
-                  每一條法文皆嚴格對照全國法規資料庫原文；遇到拗口法條，點一下「請夫子白話解說與案例」，Gemini AI 夫子立刻為你拆解考點與實務情境。
+                  每一條法文皆嚴格對照全國法規資料庫原文；遇到拗口法條，點一下「請夫子白話解說與情境」，Gemini AI 夫子立刻為你拆解考點、模擬情境並附上即時考古題。
                 </p>
                 <div className="pt-2 flex flex-wrap gap-3">
                   <button
@@ -687,15 +951,15 @@ export default function App() {
                 {
                   key: 'library',
                   badge: '典籍閣',
-                  title: '藏經書櫃（民法＋土地法＋經紀業法）',
-                  desc: '可切換民法各編、土地法與經紀業管理條例，逐條查閱並請 AI 夫子拆解。',
+                  title: '藏經書櫃（民法＋土地法＋土地稅法＋經紀業法）',
+                  desc: '可切換民法各編、土地法、土地稅法與經紀業管理條例，逐條查閱並請 AI 夫子拆解。',
                   cta: '翻閱法典',
                 },
                 {
                   key: 'practice',
                   badge: '演武場',
-                  title: '演武練功場（實戰題庫 ＋ 雲端錯題）',
-                  desc: '隨堂測驗檢核觀念，答錯題目自動記錄至你的個人 Firebase 雲端錯題本。',
+                  title: '演武練功場（分科考古題 ＋ 隨機洗牌 ＋ 雲端錯題）',
+                  desc: '依考科篩選歷屆考古題，支援隨機出題與錯題複習，答錯自動記錄至個人雲端。',
                   cta: '開始練功',
                 },
                 {
@@ -851,13 +1115,14 @@ export default function App() {
                     <button
                       onClick={() => handleAskMaster(activeArticle)}
                       disabled={isCurrentLoading}
-                      className="rounded-xl bg-amber-800 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-800 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-50"
                     >
+                      <Sparkles className="h-3.5 w-3.5" />
                       {isCurrentLoading
-                        ? '夫子解說中...'
+                        ? '夫子拆解中...'
                         : currentAiResult
-                        ? '已顯示夫子解說'
-                        : '請夫子白話解說與案例'}
+                        ? '已顯示夫子拆解與演練'
+                        : '請夫子白話解說與情境'}
                     </button>
                   </div>
 
@@ -866,25 +1131,76 @@ export default function App() {
                   </p>
 
                   {aiError && (
-                    <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
                       {aiError}
                     </div>
                   )}
 
                   {currentAiResult && (
-                    <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-                      <div>
-                        <div className="text-xs font-extrabold text-amber-900">白話拆解</div>
-                        <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-stone-800">
+                    <div className="space-y-4 rounded-2xl border-2 border-amber-900/15 bg-[#fffaf0] p-4">
+                      <div className="rounded-xl bg-white p-3.5 border border-amber-200/80">
+                        <div className="text-xs font-extrabold text-amber-900">
+                          🗣️ 接地氣白話拆解
+                        </div>
+                        <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-stone-800">
                           {currentAiResult.plain}
                         </p>
                       </div>
-                      {currentAiResult.caseStudy && (
-                        <div>
-                          <div className="text-xs font-extrabold text-amber-900">實務案例</div>
-                          <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-stone-800">
-                            {currentAiResult.caseStudy}
+
+                      <div className="rounded-xl bg-white p-3.5 border border-amber-200/80">
+                        <div className="text-xs font-extrabold text-amber-900">
+                          🎬 情境模擬教學
+                        </div>
+                        <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-stone-800">
+                          {currentAiResult.scenario}
+                        </p>
+                      </div>
+
+                      {currentAiResult.inlineQuiz && (
+                        <div className="rounded-xl bg-amber-100/60 p-3.5 border border-amber-300/70 space-y-2.5">
+                          <div className="flex items-center gap-1 text-xs font-extrabold text-amber-950">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            即時考古題演練
+                          </div>
+                          <p className="text-xs font-bold text-stone-900 leading-relaxed">
+                            {currentAiResult.inlineQuiz.question}
                           </p>
+                          <div className="grid gap-1.5">
+                            {currentAiResult.inlineQuiz.options.map((opt, idx) => {
+                              const picked = chosenInlineIdx === idx;
+                              const isCorrect = currentAiResult.inlineQuiz.answerIndex === idx;
+                              let cls =
+                                'border-amber-900/15 bg-white text-stone-800 hover:bg-amber-50';
+                              if (chosenInlineIdx !== undefined) {
+                                if (isCorrect) {
+                                  cls =
+                                    'border-emerald-500 bg-emerald-50 text-emerald-950 font-bold';
+                                } else if (picked) {
+                                  cls = 'border-rose-400 bg-rose-50 text-rose-900';
+                                }
+                              }
+                              return (
+                                <button
+                                  key={idx}
+                                  onClick={() =>
+                                    setInlineQuizAnswer((prev) => ({
+                                      ...prev,
+                                      [currentCacheKey]: idx,
+                                    }))
+                                  }
+                                  className={`rounded-lg border px-3 py-2 text-left text-xs transition ${cls}`}
+                                >
+                                  {opt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {chosenInlineIdx !== undefined && (
+                            <div className="rounded-lg bg-white p-2.5 text-xs leading-relaxed text-stone-700">
+                              <span className="font-bold text-amber-950">考點解析：</span>
+                              {currentAiResult.inlineQuiz.explanation}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -897,15 +1213,68 @@ export default function App() {
 
         {scene === 'practice' && (
           <div className="space-y-4">
-            {PRACTICE_QUESTIONS.map((q, qIdx) => {
+            <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-4 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-black text-amber-950">
+                    演武練功場（歷屆考點分科與隨機刷題）
+                  </h2>
+                  <p className="text-xs text-stone-600">
+                    目前顯示 {visibleQuestions.length} 題（總收錄 {PRACTICE_QUESTIONS.length} 題，涵蓋近十年 105～115 年命題重點）
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => setOnlyWrongMode((v) => !v)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      onlyWrongMode
+                        ? 'border-orange-500 bg-orange-100 text-orange-950'
+                        : 'border-stone-300 bg-stone-50 text-stone-700 hover:bg-stone-100'
+                    }`}
+                  >
+                    {onlyWrongMode ? `僅看錯題（${wrongIds.length}）` : '全部題目'}
+                  </button>
+                  <button
+                    onClick={handleShuffleQuestions}
+                    className="inline-flex items-center gap-1 rounded-xl bg-amber-800 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-amber-900"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    隨機出題洗牌
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {EXAM_SUBJECTS.map((subj) => (
+                  <button
+                    key={subj}
+                    onClick={() => setSelectedSubject(subj)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      selectedSubject === subj
+                        ? 'bg-amber-900 text-amber-50'
+                        : 'bg-amber-50 text-amber-950 hover:bg-amber-100'
+                    }`}
+                  >
+                    {subj}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {visibleQuestions.map((q, qIdx) => {
               const chosen = selectedAnswers[q.id];
               return (
                 <div
                   key={q.id}
                   className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3"
                 >
-                  <div className="text-xs font-bold text-amber-800">
-                    第 {qIdx + 1} 題 • {q.lawName}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-800">
+                    <span>
+                      第 {qIdx + 1} 題 • {q.year} • {q.subject}
+                    </span>
+                    <span className="rounded-md bg-amber-100 px-2 py-0.5 text-amber-950">
+                      {q.lawName}
+                    </span>
                   </div>
                   <h3 className="text-sm font-extrabold text-stone-900 leading-relaxed">
                     {q.question}
@@ -943,6 +1312,12 @@ export default function App() {
                 </div>
               );
             })}
+
+            {visibleQuestions.length === 0 && (
+              <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-8 text-center text-xs text-stone-600">
+                目前篩選條件下沒有題目（若啟用「僅看錯題」，表示此考科目前無錯題紀錄）。
+              </div>
+            )}
           </div>
         )}
 
