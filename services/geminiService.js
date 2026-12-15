@@ -1,22 +1,47 @@
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview'];
 
+function ensureArray(val, fallback) {
+  return Array.isArray(val) && val.length > 0 ? val : fallback;
+}
+
 export async function askMasterGemini({ lawName, articleNum, articleText }) {
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error('尚未偵測到 VITE_GEMINI_API_KEY，請確認 Vercel 環境變數設定並重新部署。');
+    throw new Error(
+      '尚未偵測到 VITE_GEMINI_API_KEY，請確認 Vercel 環境變數設定並重新部署。'
+    );
   }
 
-  const prompt = `你是一位專精台灣「不動產經紀人國家考試」的資深私塾夫子。請嚴格依據以下來自「全國法規資料庫」的法規原文，為非本科系備考考生進行精準拆解，禁止自行編造未規定的要件或數字。
+  const prompt = `你是一位專精台灣「不動產經紀人國家考試」的資深私塾夫子，同時也是經驗豐富的「隔壁專業房仲／經紀人」。
+請嚴格依據以下來自「全國法規資料庫」的法規原文進行深度拆解，禁止自行編造法條未規定的數字、期限、稅率或要件。
 
 【法規名稱】：${lawName}
 【條號】：${articleNum}
 【法條原文】：
 ${articleText}
 
+請用接地氣、口語但不失專業的語氣撰寫，每一個段落都要寫清楚、有厚度，避免空泛套話。
 請嚴格按照以下 JSON 格式回覆（不要加 \`\`\`json 標記，直接輸出純 JSON）：
 {
-  "plain": "用白話文拆解本條核心規範、關鍵數字/期限/金額與主體（約 80~150 字，條理分明）",
-  "caseStudy": "舉一個不動產經紀人考試常見的選擇題或申論實務情境案例，並說明依本條規定該如何判斷對錯或法律效果（約 100~180 字）"
+  "plainSegments": [
+    {
+      "badge": "隔壁房仲白話",
+      "title": "用一句話點出本條在講什麼",
+      "paragraphs": [
+        "第一段：用隔壁房仲跟客戶／新手聊天的白話，拆解本條核心規定與適用主體（約 60~100 字）。",
+        "第二段：把條文裡的關鍵條件、期限、比例或例外但書講清楚，讓初學者一看就懂（約 60~100 字）。"
+      ]
+    },
+    {
+      "badge": "考場與實務秘笈",
+      "title": "競合條文、常考陷阱與交叉聯想",
+      "paragraphs": [
+        "深入聯想本條常與哪些法條或觀念一起考（例如共有物處分與管理、優先購買權物權／債權競合、稅法要件與申報期限等），並點出考題最愛下的陷阱（約 80~140 字）。"
+      ]
+    }
+  ],
+  "practicalView": "【實務面】聚焦「第一線遇到與本條相關的實務卡關時怎麼解」。寫出具體查核動作（查什麼資料、看哪些要件、注意什麼期限或程序、如何與買賣方／地政士／稅捐機關應對），不要講空話（約 120~180 字）。",
+  "simulatedScenario": "【模擬情境面】先寫一個貼近生活的虛擬故事（有具體人物與交易或稅務情境），接著以「【拆題】」抓出爭點與法條要件，最後以「【解題】」依本條規定推論出正確處理方式與結果（約 140~220 字）。"
 }`;
 
   let lastError = '夫子目前沉思中，請稍後再試';
@@ -31,7 +56,7 @@ ${articleText}
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
-              temperature: 0.3,
+              temperature: 0.35,
               responseMimeType: 'application/json',
             },
           }),
@@ -42,13 +67,49 @@ ${articleText}
         const data = await response.json();
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
         const cleaned = rawText.replace(/```json|```/g, '').trim();
-        return JSON.parse(cleaned);
+        const parsed = JSON.parse(cleaned);
+
+        const normalizedSegments = ensureArray(parsed?.plainSegments, []).map(
+          (seg, idx) => ({
+            badge:
+              seg?.badge ||
+              (idx === 0 ? '隔壁房仲白話' : '考場與實務秘笈'),
+            badgeClass:
+              idx === 0
+                ? 'bg-amber-100 text-amber-900 border-amber-300'
+                : 'bg-indigo-100 text-indigo-900 border-indigo-300',
+            title: seg?.title || '核心重點拆解',
+            paragraphs: ensureArray(
+              seg?.paragraphs,
+              seg?.body ? [String(seg.body)] : []
+            ).map((p) => String(p).trim()),
+          })
+        );
+
+        const practicalText = String(parsed?.practicalView || '').trim();
+        const scenarioText = String(parsed?.simulatedScenario || '').trim();
+
+        return {
+          plainSegments: normalizedSegments,
+          practicalParagraphs: practicalText
+            ? practicalText
+                .split(/\n+/)
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : [],
+          simulatedParagraphs: scenarioText
+            ? scenarioText
+                .split(/\n+/)
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : [],
+        };
       }
 
       const errData = await response.json().catch(() => ({}));
-      lastError = errData?.error?.message || `Gemini API 呼叫失敗 (${response.status})`;
+      lastError =
+        errData?.error?.message || `Gemini API 呼叫失敗 (${response.status})`;
 
-      // 若為暫時高負載 (503) 或速率限制 (429)，等待 1.5 秒後重試或切換下一個模型
       if (response.status === 503 || response.status === 429) {
         await new Promise((r) => setTimeout(r, 1500));
         continue;
