@@ -275,19 +275,6 @@ function parseSmartLawBlocks(articleText) {
   });
 }
 
-function formatSmartProseParagraphs(input) {
-  if (!input) return [];
-  const clean = String(input)
-    .replace(/(來，坐下來喝杯茶[^。]*。?)/g, '')
-    .replace(/(我用跑業務、幫客戶看屋過戶的經驗跟你說[^。]*。?)/g, '')
-    .trim();
-
-  return clean
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-}
-
 const EXAM_SUBJECTS = [
   '全部考科',
   '土地法及相關稅法概要',
@@ -383,6 +370,24 @@ const PRACTICE_QUESTIONS = [
       '依《土地稅法》第 35 條規定，出售土地後自完成移轉登記之日起二年內重購（先購後售亦準用），符合面積與使用要件者得申請重購退稅。',
   },
   {
+    id: 'lt-114-39',
+    year: '114年',
+    subject: '土地法及相關稅法概要',
+    lawName: '土地稅法',
+    articleKey: '第 39 條',
+    question:
+      '依《土地稅法》第 39 條規定，都市計畫法指定之公共設施保留地尚未被徵收前之移轉，除符合規定免徵外，若經變更為非公共設施保留地後再移轉，其原地價如何認定？',
+    options: [
+      '一律以變更當期之公告土地現值為原地價',
+      '以該土地第一次免徵土地增值稅前之原規定地價或最近一次課徵土地增值稅時核定之申報移轉現值為原地價',
+      '以再移轉當期買賣契約成交價為原地價',
+      '免再計算土地漲價總數額',
+    ],
+    answerIndex: 1,
+    explanation:
+      '依《土地稅法》第 39 條第 2 項但書規定，公共設施保留地經變更為非公共設施保留地後再移轉時，以第一次免徵土地增值稅前之原規定地價或最近一次課徵土地增值稅時核定之申報移轉現值為原地價。',
+  },
+  {
     id: 'lt-110-6',
     year: '110年',
     subject: '土地法及相關稅法概要',
@@ -463,6 +468,37 @@ const PRACTICE_QUESTIONS = [
       '依《契稅條例》第 16 條第 1 項規定，應於契約成立之日起三十日內申報契稅。',
   },
   {
+    id: 'eq-113-1',
+    year: '113年',
+    subject: '土地法及相關稅法概要',
+    lawName: '平均地權條例',
+    articleKey: '第 47-4 條',
+    question:
+      '依《平均地權條例》第 47-4 條規定，預售屋或新建成屋買賣契約之買受人，於簽訂買賣契約後，除配偶、直系血親或二親等內旁系血親間讓與或轉售，或經核准之特殊情形外，原則上不得讓與或轉售；其經核准得讓與或轉售之戶（棟）數上限為何？',
+    options: [
+      '全國每二年以一戶（棟）為限',
+      '全國每年以二戶（棟）為限',
+      '全國每三年以一戶（棟）為限',
+      '無戶數限制，僅須向建商備查即可',
+    ],
+    answerIndex: 0,
+    explanation:
+      '依《平均地權條例》第 47-4 條第 2 項規定，買受人依但書後段規定得讓與或轉售之戶（棟）數，全國每二年以一戶（棟）為限。',
+  },
+  {
+    id: 'ex-113-1',
+    year: '113年',
+    subject: '土地法及相關稅法概要',
+    lawName: '土地徵收條例',
+    articleKey: '第 20 條',
+    question:
+      '依《土地徵收條例》第 20 條規定，徵收土地或土地改良物應發給之補償費，原則上應於公告期滿後幾日內發給之？',
+    options: ['十日內', '十五日內', '三十日內', '六十日內'],
+    answerIndex: 1,
+    explanation:
+      '依《土地徵收條例》第 20 條第 1 項規定，應於公告期滿後十五日內發給之。',
+  },
+  {
     id: 'cv-113-9',
     year: '113年',
     subject: '民法概要',
@@ -504,160 +540,40 @@ function normalizeArtNum(numStr) {
   return String(numStr || '').replace(/\s+/g, '').trim();
 }
 
-function buildArticleQuizPool({ lawName, articleNum, articleText }) {
+// 優先抽同法規+同條號真題；若無則輪換同法規或同考科真題，絕不硬湊假題
+function pickRealPastExamQuiz({ lawName, articleNum, seed = 0 }) {
   const targetNorm = normalizeArtNum(articleNum);
-  const historical = PRACTICE_QUESTIONS.filter(
+
+  const exactMatches = PRACTICE_QUESTIONS.filter(
     (q) =>
       normalizeArtNum(q.articleKey) === targetNorm &&
       (!lawName ||
         String(q.lawName || '').includes(lawName) ||
         String(lawName || '').includes(q.lawName || ''))
   );
-
-  const lines = String(articleText || '')
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const clause1 = (lines[0] || '本條規定內容').split('。')[0];
-  const clause2 =
-    (lines[1] || lines[0] || '本條適用要件與程序').split('。')[0];
-
-  const subjectName = resolveSubjectName({ name: lawName });
-
-  const generatedVariants = [
-    {
-      id: `gen-1-${lawName}-${targetNorm}`,
-      year: '隨堂考點 A',
-      subject: subjectName,
-      lawName: lawName || '現行法規',
-      articleKey: articleNum,
-      question: `依《${lawName}》${articleNum}規定，關於「${clause1}」，下列敘述何者正確？`,
-      options: [
-        `應嚴格依條文所定主體、法定要件與程序辦理，不得任意排除適用`,
-        '僅屬行政機關內部參考建議，對人民與交易當事人無拘束力',
-        '當事人得以口頭特約完全排除該條強制或法定效果',
-        '僅適用於公有不動產，私有房屋或土地一概不適用',
-      ],
-      answerIndex: 0,
-      explanation: `本題測驗《${lawName}》${articleNum}第 1 項核心規範：「${clause1}」。作答時須緊扣法定要件與義務主體。`,
-    },
-    {
-      id: `gen-2-${lawName}-${targetNorm}`,
-      year: '隨堂考點 B',
-      subject: subjectName,
-      lawName: lawName || '現行法規',
-      articleKey: articleNum,
-      question: `實務辦理涉及《${lawName}》${articleNum}之案件時，針對「${clause2}」，下列處理方式何者最符合法規？`,
-      options: [
-        '先確認各款、各項要件及但書例外是否具備，並於法定期限內完成申報或程序',
-        '先辦理產權移轉登記後，再視情況補行確認是否符合法定要件',
-        '若未依期限辦理，主管機關僅口頭勸導，不生任何稅負或罰鍰效果',
-        '得由單方當事人片面認定免稅或減徵，無須檢附證明文件',
-      ],
-      answerIndex: 0,
-      explanation: `《${lawName}》${articleNum}在實務與考場最常考「但書例外、期限與程序要件」：「${clause2}」。`,
-    },
-  ];
-
-  return [...historical, ...generatedVariants];
-}
-
-function pickExactArticleQuiz({ lawName, articleNum, articleText, seed = 0 }) {
-  const pool = buildArticleQuizPool({ lawName, articleNum, articleText });
-  return pool[seed % pool.length];
-}
-
-function buildCrossExamSecret({ lawName, articleNum }) {
-  const norm = normalizeArtNum(articleNum);
-
-  if (String(lawName).includes('土地法') && norm === '第34-1條') {
-    return [
-      '《土地法》第 34-1 條常與第 104 條（基地／房屋優先購買權）並列考查，重點在多數決處分與優先購買權行使時的物權效力（第 104 條）與債權效力（第 34-1 條）競合。',
-      '同時須與《民法》第 818 條（共有人使用收益）、第 820 條（共有物管理）及第 824 條（裁判分割）區隔：共有物「管理」與「處分」門檻不同，考題最常混淆兩者。',
-    ];
+  if (exactMatches.length > 0) {
+    return exactMatches[seed % exactMatches.length];
   }
 
-  if (String(lawName).includes('房屋稅條例') && norm === '第5條') {
-    return [
-      '《房屋稅條例》第 5 條（房屋稅 2.0 差別稅率）必考全國單一自住 1%、一般自住 1.2%（須辦竣戶籍登記且無出租營業），以及非自住住家用「全國歸戶、全數累進」級距。',
-      '同時常與第 6-1 條（2 月末日為納稅義務基準日、5 月開徵）及第 7 條（開徵前 40 日申報使用情形變更）合併出題。',
-    ];
-  }
-
-  if (String(lawName).includes('契稅條例') && (norm === '第2條' || norm === '第3條')) {
-    return [
-      '《契稅條例》第 2 條與第 3 條必考「在開徵土地增值稅區域之土地，免徵契稅」，以及六種契稅稅率口訣：「買贈占 6%、典 4%、交換分割 2%」。',
-      '同時常與第 12 條第 2 項（中途變更起造人名義取得使用執照課徵契稅）及第 14-1 條（信託關係人間移轉不課徵契稅）交叉命題。',
-    ];
-  }
-
-  return [
-    `研讀《${lawName}》${articleNum} 時，建議對照相鄰條文與《民法》、《土地法》或稅法特別規定，釐清原則、但書例外與競合關係。`,
-    '考場作答時先鎖定「主體、期限、比例、例外／但書」四個關鍵詞，實務操作則須同步核對申報期限與應備證明文件。',
-  ];
-}
-
-function buildNeighborBrokerTutor({ lawName, article, aiData, seed = 0 }) {
-  const blocks = parseSmartLawBlocks(article?.text);
-  const firstClause = blocks[0]?.content || '本條明定相關權利義務與辦理要件。';
-  const secondClause =
-    blocks
-      .slice(1)
-      .map((b) => (b.label ? `【${b.label}】${b.content}` : b.content))
-      .join('\n') ||
-    '條文同時規範了適用條件、期限或例外情形，處理案件時必須一併核對。';
-
-  const rawSeg1 =
-    aiData?.plainSegments?.[0]?.body ||
-    `《${lawName}》${article?.num || ''} 核心在於「${firstClause}」，先確認適用主體與規範標的，才能精準套用。`;
-  const rawSeg2 =
-    aiData?.plainSegments?.[1]?.body ||
-    `進一步拆解條文細節：\n${secondClause}`;
-
-  const plainSegments = [
-    {
-      badge: '隔壁房仲白話',
-      badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
-      title: '先抓主體與核心規定',
-      paragraphs: formatSmartProseParagraphs(rawSeg1),
-    },
-    {
-      badge: '細節與眉角',
-      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-      title: '條件、期限與例外不能漏',
-      paragraphs: formatSmartProseParagraphs(rawSeg2),
-    },
-    {
-      badge: '考場與實務秘笈',
-      badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
-      title: '競合條文與交叉考點聯想',
-      paragraphs: buildCrossExamSecret({ lawName, articleNum: article?.num }),
-    },
-  ];
-
-  const practicalParagraphs = formatSmartProseParagraphs(
-    aiData?.practicalView ||
-      `實務操作遇到《${lawName}》${article?.num || ''} 相關問題時，第一步先調閱最新地籍謄本、稅籍資料、使用分區與契約文件，逐項核對是否符合法定要件。\n第二步立刻確認申報期限（例如開徵前 40 日或訂約後 30 日）、通知程序與應檢附證明，避免逾期喪失優惠稅率或產生罰鍰。\n第三步將稅費試算、限制條件與替代方案向買賣雙方說明清楚並留存書面確認，確保過戶與交屋流程順利。`
+  const sameLawMatches = PRACTICE_QUESTIONS.filter(
+    (q) =>
+      lawName &&
+      (String(q.lawName || '').includes(lawName) ||
+        String(lawName || '').includes(q.lawName || ''))
   );
+  if (sameLawMatches.length > 0) {
+    return sameLawMatches[seed % sameLawMatches.length];
+  }
 
-  const simulatedParagraphs = formatSmartProseParagraphs(
-    aiData?.simulatedScenario ||
-      `【情境故事】林先生準備辦理一筆與《${lawName}》${article?.num || ''} 有關的不動產案件，簽約時未留意條文中的身分條件與申報時限，送件時才發現面臨稅率變動或補正問題。\n【拆題】先抓出本案涉及《${lawName}》${article?.num || ''} 的核心要件，逐一比對當事人資格、時間點與但書例外是否成立。\n【解題】依條文規定在法定期限內補齊證明文件並完成申報程序，即可依法適用正確規定、化解卡關風險。`
+  const targetSubject = resolveSubjectName({ name: lawName });
+  const sameSubjectMatches = PRACTICE_QUESTIONS.filter(
+    (q) => q.subject === targetSubject
   );
+  if (sameSubjectMatches.length > 0) {
+    return sameSubjectMatches[seed % sameSubjectMatches.length];
+  }
 
-  const exactQuestion = pickExactArticleQuiz({
-    lawName,
-    articleNum: article?.num,
-    articleText: article?.text,
-    seed,
-  });
-
-  return {
-    plainSegments,
-    practicalParagraphs,
-    simulatedParagraphs,
-    exactQuestion,
-  };
+  return PRACTICE_QUESTIONS[seed % PRACTICE_QUESTIONS.length];
 }
 
 const LAND_TAX_BRACKETS = [
@@ -890,53 +806,37 @@ export default function App() {
     return parseSmartLawBlocks(activeArticle?.text);
   }, [activeArticle]);
 
-  const handleAskMaster = async (article) => {
+  const handleAskMaster = async (article, forceRefresh = false) => {
     if (!article) return;
     const cacheKey = `${currentLaw.id}_${article.num}`;
     setAiError('');
 
     const nextSeed = (drawSeedByKey[cacheKey] || 0) + 1;
     setDrawSeedByKey((prev) => ({ ...prev, [cacheKey]: nextSeed }));
-    const exactQ = pickExactArticleQuiz({
+    const realQ = pickRealPastExamQuiz({
       lawName: currentLaw.name,
       articleNum: article.num,
-      articleText: article.text,
       seed: nextSeed,
     });
-    setDrawnQuizByKey((prev) => ({ ...prev, [cacheKey]: exactQ }));
+    setDrawnQuizByKey((prev) => ({ ...prev, [cacheKey]: realQ }));
     setDrawnAnswerByKey((prev) => {
       const next = { ...prev };
       delete next[cacheKey];
       return next;
     });
 
-    if (aiCache[cacheKey]) return;
+    if (aiCache[cacheKey] && !forceRefresh) return;
 
     setAiLoadingKey(cacheKey);
     try {
-      const generated = await askMasterGemini({
+      const aiResult = await askMasterGemini({
         lawName: currentLaw.name,
         articleNum: article.num,
         articleText: article.text,
       });
-      const enriched = buildNeighborBrokerTutor({
-        lawName: currentLaw.name,
-        article,
-        aiData: generated,
-        seed: nextSeed,
-      });
-      setAiCache((prev) => ({ ...prev, [cacheKey]: enriched }));
+      setAiCache((prev) => ({ ...prev, [cacheKey]: aiResult }));
     } catch (err) {
-      const fallbackEnriched = buildNeighborBrokerTutor({
-        lawName: currentLaw.name,
-        article,
-        aiData: null,
-        seed: nextSeed,
-      });
-      setAiCache((prev) => ({ ...prev, [cacheKey]: fallbackEnriched }));
-      if (err?.message) {
-        setAiError(`提示：${err.message}（已為你整理本條白話拆解、實務解題與精準考古題）`);
-      }
+      setAiError(err?.message || 'AI 夫子目前無法連線，請確認 VITE_GEMINI_API_KEY 後再試。');
     } finally {
       setAiLoadingKey('');
     }
@@ -944,15 +844,15 @@ export default function App() {
 
   const handleRedrawInstantQuiz = (cacheKey, article) => {
     if (!cacheKey || !article) return;
-    const pool = buildArticleQuizPool({
+    const prevSeed = drawSeedByKey[cacheKey] || 0;
+    const nextSeed = prevSeed + 1;
+    setDrawSeedByKey((prev) => ({ ...prev, [cacheKey]: nextSeed }));
+    const nextQ = pickRealPastExamQuiz({
       lawName: currentLaw.name,
       articleNum: article.num,
-      articleText: article.text,
+      seed: nextSeed,
     });
-    const prevSeed = drawSeedByKey[cacheKey] || 0;
-    const nextSeed = (prevSeed + 1) % pool.length;
-    setDrawSeedByKey((prev) => ({ ...prev, [cacheKey]: nextSeed }));
-    setDrawnQuizByKey((prev) => ({ ...prev, [cacheKey]: pool[nextSeed] }));
+    setDrawnQuizByKey((prev) => ({ ...prev, [cacheKey]: nextQ }));
     setDrawnAnswerByKey((prev) => {
       const next = { ...prev };
       delete next[cacheKey];
@@ -1150,9 +1050,7 @@ export default function App() {
   const currentCacheKey = activeArticle ? `${currentLaw.id}_${activeArticle.num}` : '';
   const currentAiResult = currentCacheKey ? aiCache[currentCacheKey] : null;
   const isCurrentLoading = aiLoadingKey === currentCacheKey;
-  const activeDrawnQuiz = currentCacheKey
-    ? drawnQuizByKey[currentCacheKey] || currentAiResult?.exactQuestion
-    : null;
+  const activeDrawnQuiz = currentCacheKey ? drawnQuizByKey[currentCacheKey] : null;
   const chosenDrawnIdx = currentCacheKey ? drawnAnswerByKey[currentCacheKey] : undefined;
 
   return (
@@ -1324,7 +1222,6 @@ export default function App() {
       <main className="mx-auto max-w-7xl px-4 py-6">
         {scene === 'hall' && (
           <div className="space-y-5">
-            {/* 1. 大廳主橫幅 */}
             <section className="relative overflow-hidden rounded-3xl border-2 border-amber-900/25 bg-gradient-to-br from-[#fff7e6] via-[#f9ead0] to-[#eed7b0] p-6 md:p-8 shadow-sm">
               <div className="space-y-3">
                 <div className="inline-flex items-center gap-2 rounded-full border border-amber-900/20 bg-white/80 px-3 py-1 text-xs font-bold text-amber-900">
@@ -1336,7 +1233,7 @@ export default function App() {
                   歡迎來到青雲私塾，依專業科目挑典籍、再聽夫子開講
                 </h1>
                 <p className="text-sm text-stone-700 leading-relaxed">
-                  下方將各部法規歸納於四大「專業科目」底下，點選法規即可直達條文；每條法文皆依體例智慧標註項、款、目分段，並可請隔壁專業房仲夫子拆解、推演情境與隨堂抽考。
+                  下方將各部法規歸納於四大「專業科目」底下，點選法規即可直達條文；每條法文皆依體例智慧標註項、款、目分段，並可請隔壁專業房仲夫子深度拆解、推演情境與抽考真題。
                 </p>
                 <div className="pt-2 flex flex-wrap gap-3">
                   <button
@@ -1355,7 +1252,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* 2. 藏經書櫃：依「專業科目」分門別類顯示旗下法規 */}
             <section className="rounded-3xl border-2 border-amber-900/20 bg-white p-5 md:p-6 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
                 <div className="flex items-center gap-2">
@@ -1448,7 +1344,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* 3. 其餘功能改為橫幅條列（比照上方主橫幅視覺，避免大卡片擠壓版面） */}
             <section className="space-y-3">
               {[
                 {
@@ -1616,18 +1511,32 @@ export default function App() {
                       </span>
                       <h3 className="text-xl font-black text-stone-950">{activeArticle.num}</h3>
                     </div>
-                    <button
-                      onClick={() => handleAskMaster(activeArticle)}
-                      disabled={isCurrentLoading}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-800 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-50"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      {isCurrentLoading
-                        ? '夫子拆解中...'
-                        : currentAiResult
-                        ? '重新抽考／檢視拆解'
-                        : '請夫子白話解說與情境'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {currentAiResult && (
+                        <button
+                          type="button"
+                          onClick={() => handleAskMaster(activeArticle, true)}
+                          disabled={isCurrentLoading}
+                          className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          重新請 AI 生成
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleAskMaster(activeArticle, false)}
+                        disabled={isCurrentLoading}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-800 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-50"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {isCurrentLoading
+                          ? 'AI 夫子深度拆解中...'
+                          : currentAiResult
+                          ? '抽考一題真題'
+                          : '請夫子白話解說與情境'}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-2.5 rounded-xl border border-stone-200/80 bg-stone-50/60 p-4">
@@ -1669,98 +1578,107 @@ export default function App() {
                   </div>
 
                   {aiError && (
-                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+                    <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-semibold text-rose-900">
                       {aiError}
                     </div>
                   )}
 
-                  {currentAiResult && (
+                  {(currentAiResult || activeDrawnQuiz) && (
                     <div className="space-y-4 rounded-2xl border-2 border-amber-900/20 bg-[#fffaf0] p-4">
-                      <div className="rounded-xl bg-white p-4 border border-amber-200 space-y-3">
-                        <div className="flex items-center justify-between border-b border-amber-100 pb-2">
-                          <span className="text-xs font-black text-amber-950">
-                            🏡 接地氣白話拆解（隔壁專業房仲／經紀人開講）
-                          </span>
-                          <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
-                            白話好懂版
-                          </span>
-                        </div>
+                      {currentAiResult?.plainSegments?.length > 0 && (
+                        <div className="rounded-xl bg-white p-4 border border-amber-200 space-y-3">
+                          <div className="flex items-center justify-between border-b border-amber-100 pb-2">
+                            <span className="text-xs font-black text-amber-950">
+                              🏡 接地氣白話拆解（隔壁專業房仲／經紀人開講）
+                            </span>
+                            <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                              Gemini AI 深度解析
+                            </span>
+                          </div>
 
-                        <div className="space-y-3">
-                          {currentAiResult.plainSegments.map((seg, sIdx) => (
-                            <div
-                              key={sIdx}
-                              className="rounded-xl border border-stone-200/80 bg-stone-50/70 p-3 space-y-1.5"
-                            >
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                  className={`rounded-md border px-2 py-0.5 text-[11px] font-extrabold ${seg.badgeClass}`}
-                                >
-                                  {seg.badge}
-                                </span>
-                                <span className="text-xs font-black text-indigo-900">
-                                  【{seg.title}】
-                                </span>
-                              </div>
-                              <div className="space-y-1.5">
-                                {seg.paragraphs.map((para, pIdx) => (
-                                  <p
-                                    key={pIdx}
-                                    className="text-xs leading-relaxed text-stone-800"
+                          <div className="space-y-3">
+                            {currentAiResult.plainSegments.map((seg, sIdx) => (
+                              <div
+                                key={sIdx}
+                                className="rounded-xl border border-stone-200/80 bg-stone-50/70 p-3 space-y-1.5"
+                              >
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    className={`rounded-md border px-2 py-0.5 text-[11px] font-extrabold ${seg.badgeClass}`}
                                   >
-                                    {para}
-                                  </p>
-                                ))}
+                                    {seg.badge}
+                                  </span>
+                                  <span className="text-xs font-black text-indigo-900">
+                                    【{seg.title}】
+                                  </span>
+                                </div>
+                                <div className="space-y-1.5">
+                                  {seg.paragraphs.map((para, pIdx) => (
+                                    <p
+                                      key={pIdx}
+                                      className="text-xs leading-relaxed text-stone-800"
+                                    >
+                                      {para}
+                                    </p>
+                                  ))}
+                                </div>
                               </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="rounded-xl bg-white p-4 border border-emerald-200 space-y-3">
-                        <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
-                          <span className="text-xs font-black text-emerald-950">
-                            🎬 情境模擬教學（實務面 × 模擬情境面）
-                          </span>
-                          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
-                            雙向推演
-                          </span>
-                        </div>
-
-                        <div className="space-y-3">
-                          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-1.5">
-                            <div className="text-xs font-black text-emerald-900">
-                              📌 實務面：遇到法條問題現場怎麼解？
-                            </div>
-                            <div className="space-y-1.5">
-                              {currentAiResult.practicalParagraphs.map((para, pIdx) => (
-                                <p
-                                  key={pIdx}
-                                  className="text-xs leading-relaxed text-stone-800"
-                                >
-                                  {para}
-                                </p>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3 space-y-1.5">
-                            <div className="text-xs font-black text-rose-900">
-                              🎭 模擬情境面：案例故事拆題與解題推演
-                            </div>
-                            <div className="space-y-1.5">
-                              {currentAiResult.simulatedParagraphs.map((para, pIdx) => (
-                                <p
-                                  key={pIdx}
-                                  className="text-xs leading-relaxed text-stone-800"
-                                >
-                                  {para}
-                                </p>
-                              ))}
-                            </div>
+                            ))}
                           </div>
                         </div>
-                      </div>
+                      )}
+
+                      {(currentAiResult?.practicalParagraphs?.length > 0 ||
+                        currentAiResult?.simulatedParagraphs?.length > 0) && (
+                        <div className="rounded-xl bg-white p-4 border border-emerald-200 space-y-3">
+                          <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
+                            <span className="text-xs font-black text-emerald-950">
+                              🎬 情境模擬教學（實務面 × 模擬情境面）
+                            </span>
+                            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                              雙向推演
+                            </span>
+                          </div>
+
+                          <div className="space-y-3">
+                            {currentAiResult.practicalParagraphs?.length > 0 && (
+                              <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-1.5">
+                                <div className="text-xs font-black text-emerald-900">
+                                  📌 實務面：遇到法條問題現場怎麼解？
+                                </div>
+                                <div className="space-y-1.5">
+                                  {currentAiResult.practicalParagraphs.map((para, pIdx) => (
+                                    <p
+                                      key={pIdx}
+                                      className="text-xs leading-relaxed text-stone-800"
+                                    >
+                                      {para}
+                                    </p>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {currentAiResult.simulatedParagraphs?.length > 0 && (
+                              <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3 space-y-1.5">
+                                <div className="text-xs font-black text-rose-900">
+                                  🎭 模擬情境面：案例故事拆題與解題推演
+                                </div>
+                                <div className="space-y-1.5">
+                                  {currentAiResult.simulatedParagraphs.map((para, pIdx) => (
+                                    <p
+                                      key={pIdx}
+                                      className="text-xs leading-relaxed text-stone-800"
+                                    >
+                                      {para}
+                                    </p>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
 
                       {activeDrawnQuiz && (
                         <div className="rounded-xl bg-indigo-50/70 p-4 border border-indigo-200 space-y-3">
@@ -1772,7 +1690,7 @@ export default function App() {
                                 {activeDrawnQuiz.articleKey} • {activeDrawnQuiz.year}）
                               </span>
                               <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-indigo-800 border border-indigo-200">
-                                隨堂抽考・不記錯題
+                                歷屆真題抽考・不記錯題
                               </span>
                             </div>
                             <button
