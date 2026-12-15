@@ -31,6 +31,9 @@ import {
   X,
 } from 'lucide-react';
 import { BROKER_ACT } from '../data/laws/brokerAct.js';
+import { FAIR_TRADE_ACT } from '../data/laws/fairTradeAct.js';
+import { CONSUMER_PROTECTION_ACT } from '../data/laws/consumerProtectionAct.js';
+import { CONDOMINIUM_ACT } from '../data/laws/condominiumAct.js';
 import { HOUSE_TAX_ACT } from '../data/laws/houseTaxAct.js';
 import { DEED_TAX_ACT } from '../data/laws/deedTaxAct.js';
 import { EQUALIZATION_ACT } from '../data/laws/equalizationAct.js';
@@ -129,10 +132,32 @@ const isBrokerActLaw = (lawObj) =>
   lawObj?.id === 'brokerAct' ||
   String(lawObj?.name || '').includes('不動產經紀業管理條例');
 
+const isFairTradeActLaw = (lawObj) =>
+  lawObj?.id === 'fair-trade-act' ||
+  lawObj?.id === 'fairTradeAct' ||
+  String(lawObj?.name || '').includes('公平交易法');
+
+const isConsumerProtectionLaw = (lawObj) =>
+  lawObj?.id === 'consumer-protection-act' ||
+  lawObj?.id === 'consumerProtectionAct' ||
+  String(lawObj?.name || '').includes('消費者保護法');
+
+const isCondominiumActLaw = (lawObj) =>
+  lawObj?.id === 'condominium-act' ||
+  lawObj?.id === 'condominiumAct' ||
+  String(lawObj?.name || '').includes('公寓大廈管理條例');
+
 const resolveSubjectName = (lawObj, fallbackCat) => {
   const combined = `${lawObj?.category || ''} ${fallbackCat || ''} ${lawObj?.name || ''}`;
   if (combined.includes('估價')) return '不動產估價概要';
-  if (combined.includes('經紀')) return '不動產經紀相關法規概要';
+  if (
+    combined.includes('經紀') ||
+    combined.includes('公平交易') ||
+    combined.includes('消費者保護') ||
+    combined.includes('公寓大廈')
+  ) {
+    return '不動產經紀相關法規概要';
+  }
   if (combined.includes('民法')) return '民法概要';
   return '土地法及相關稅法概要';
 };
@@ -150,6 +175,9 @@ const getDisplayArticleCount = (lawObj) => {
   if (isDeedTaxActLaw(lawObj)) return 33;
   if (isCivilGeneralLaw(lawObj)) return 152;
   if (isBrokerActLaw(lawObj)) return 40;
+  if (isFairTradeActLaw(lawObj)) return 50;
+  if (isConsumerProtectionLaw(lawObj)) return 64;
+  if (isCondominiumActLaw(lawObj)) return 63;
   return lawObj.articles.length;
 };
 
@@ -190,6 +218,12 @@ function buildNormalizedLawLibrary() {
       resolvedDesc = `依全國法規資料庫收錄《房屋稅條例》（第 1 條至第 25 條），涵蓋房屋稅 2.0 差別稅率、納稅義務基準日與減免規定。`;
     } else if (isDeedTaxActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《契稅條例》（第 1 條至第 33 條），涵蓋六大契稅稅率、信託免課與申報罰則。`;
+    } else if (isFairTradeActLaw(lawObj)) {
+      resolvedDesc = `依全國法規資料庫收錄《公平交易法》（第 1 條至第 50 條），涵蓋限制競爭、不公平競爭與廣告責任。`;
+    } else if (isConsumerProtectionLaw(lawObj)) {
+      resolvedDesc = `依全國法規資料庫收錄《消費者保護法》（第 1 條至第 64 條），涵蓋定型化契約審閱期、特種交易解除權與消費爭議處理。`;
+    } else if (isCondominiumActLaw(lawObj)) {
+      resolvedDesc = `依全國法規資料庫收錄《公寓大廈管理條例》（第 1 條至第 63 條），涵蓋專有與共用部分、住戶權利義務、規約會議與管理組織。`;
     } else if (isCivilObligationsLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《民法》債編條文（共 ${lawObj.articles.length} 條），支援章節篩選、全文搜尋與 AI 夫子拆解。`;
     } else if (!resolvedDesc) {
@@ -210,6 +244,11 @@ function buildNormalizedLawLibrary() {
     allLaws.forEach((item) => {
       const isCivil =
         String(item?.id || '').includes('civil') || String(item?.name || '').includes('民法');
+      const isBroker =
+        isBrokerActLaw(item) ||
+        isFairTradeActLaw(item) ||
+        isConsumerProtectionLaw(item) ||
+        isCondominiumActLaw(item);
       const isLandTax = isLandTaxActLaw(item);
       const isIncomeRe = isIncomeTaxReLaw(item);
       const isEqualization = isEqualizationActLaw(item);
@@ -220,6 +259,10 @@ function buildNormalizedLawLibrary() {
 
       let url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060001';
       if (isCivil) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001';
+      else if (isFairTradeActLaw(item)) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0150002';
+      else if (isConsumerProtectionLaw(item)) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001';
+      else if (isCondominiumActLaw(item)) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070118';
+      else if (isBrokerActLaw(item)) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053';
       else if (isLandTax) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060003';
       else if (isIncomeRe) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340003';
       else if (isEqualization) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060034';
@@ -228,8 +271,48 @@ function buildNormalizedLawLibrary() {
       else if (isUrban) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070009';
       else if (isNonUrban) url = 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060005';
 
-      pushLaw(item, isCivil ? '民法概要' : '土地法及相關稅法概要', url);
+      pushLaw(
+        item,
+        isCivil
+          ? '民法概要'
+          : isBroker
+          ? '不動產經紀相關法規概要'
+          : '土地法及相關稅法概要',
+        url
+      );
     });
+  }
+
+  if (BROKER_ACT) {
+    pushLaw(
+      BROKER_ACT,
+      '不動產經紀相關法規概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053'
+    );
+  }
+
+  if (FAIR_TRADE_ACT) {
+    pushLaw(
+      FAIR_TRADE_ACT,
+      '不動產經紀相關法規概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0150002'
+    );
+  }
+
+  if (CONSUMER_PROTECTION_ACT) {
+    pushLaw(
+      CONSUMER_PROTECTION_ACT,
+      '不動產經紀相關法規概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001'
+    );
+  }
+
+  if (CONDOMINIUM_ACT) {
+    pushLaw(
+      CONDOMINIUM_ACT,
+      '不動產經紀相關法規概要',
+      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070118'
+    );
   }
 
   if (INCOME_TAX_REAL_ESTATE_ACT) {
@@ -296,14 +379,6 @@ function buildNormalizedLawLibrary() {
     );
   }
 
-  if (BROKER_ACT) {
-    pushLaw(
-      BROKER_ACT,
-      '不動產經紀相關法規概要',
-      'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053'
-    );
-  }
-
   return list;
 }
 
@@ -358,6 +433,50 @@ const EXAM_SUBJECTS = [
 
 const PRACTICE_QUESTIONS = [
   {
+    id: 'ft-113-21',
+    year: '113年',
+    subject: '不動產經紀相關法規概要',
+    lawName: '公平交易法',
+    articleKey: '第 21 條',
+    question:
+      '依《公平交易法》第 21 條規定，事業不得在商品或廣告上，對於與商品或服務相關而足以影響交易決定之事項為虛偽不實或引人錯誤之表示。若廣告代理業明知或可得而知廣告有引人錯誤之虞仍製作設計，應負何種責任？',
+    options: [
+      '與廣告主負連帶損害賠償責任',
+      '僅由廣告主自負責任，廣告代理業免責',
+      '僅須退還設計費，不負損害賠償責任',
+      '僅受行政罰鍰，無民事損害賠償責任',
+    ],
+    answerIndex: 0,
+    explanation:
+      '依《公平交易法》第 21 條第 5 項規定，廣告代理業在明知或可得而知情形下，仍製作或設計有引人錯誤之廣告，與廣告主負連帶損害賠償責任。',
+  },
+  {
+    id: 'cp-114-11-1',
+    year: '114年',
+    subject: '不動產經紀相關法規概要',
+    lawName: '消費者保護法',
+    articleKey: '第 11-1 條',
+    question:
+      '依《消費者保護法》第 11-1 條規定，企業經營者與消費者訂立定型化契約前，原則上應有幾日以內之合理期間供消費者審閱全部條款內容？',
+    options: ['七日以內', '十五日以內', '三十日以內', '六十日以內'],
+    answerIndex: 2,
+    explanation:
+      '依《消費者保護法》第 11-1 條第 1 項規定，企業經營者與消費者訂立定型化契約前，應有三十日以內之合理期間供消費者審閱全部條款內容。',
+  },
+  {
+    id: 'ca-114-57',
+    year: '114年',
+    subject: '公寓大廈管理條例',
+    lawName: '公寓大廈管理條例',
+    articleKey: '第 57 條',
+    question:
+      '依《公寓大廈管理條例》第 57 條規定，起造人應於管理委員會成立或管理負責人推選或指定後幾日內，會同點交共用部分、約定共用部分及其附屬設施設備？',
+    options: ['五日內', '七日內', '十五日內', '三十日內'],
+    answerIndex: 1,
+    explanation:
+      '依《公寓大廈管理條例》第 57 條第 1 項規定，起造人應於管理委員會成立或管理負責人推選或指定後七日內，會同點交共用部分、約定共用部分與其附屬設施設備。',
+  },
+  {
     id: 'it-114-4-5',
     year: '114年',
     subject: '土地法及相關稅法概要',
@@ -386,7 +505,7 @@ const PRACTICE_QUESTIONS = [
     options: ['十五日內', '三十日內', '四十日內', '六十日內'],
     answerIndex: 1,
     explanation:
-      '依《所得稅法》第 14-5 條第 1 項規定，個人應於房屋、土地完成所有權移轉登記日之次日起算三十日內辦理申報（預售房地為訂約日次日、股份或出資額為交易日次日）。',
+      '依《所得稅法》第 14-5 條第 1 項規定，個人應於房屋、土地完成所有權移轉登記日之次日起算三十日內辦理申報。',
   },
   {
     id: 'lt-111-7a',
@@ -405,202 +524,6 @@ const PRACTICE_QUESTIONS = [
     answerIndex: 1,
     explanation:
       '依《土地法》第 34-1 條第 1 項規定，採「雙過半」（人數與應有部分皆過半）或「應有部分逾三分之二（人數不計）」。',
-  },
-  {
-    id: 'lt-112-7b',
-    year: '112年',
-    subject: '土地法及相關稅法概要',
-    lawName: '土地法',
-    articleKey: '第 34-1 條',
-    question:
-      '依《土地法》第 34-1 條規定，共有人依多數決出賣共有土地全部時，他共有人得以同一價格共同或單獨優先承購。該優先購買權之法律性質為何？',
-    options: [
-      '物權效力，得直接塗銷第三人已辦竣之所有權移轉登記',
-      '債權效力，若已辦竣所有權移轉登記予第三人，他共有人僅得向出賣共有人請求損害賠償',
-      '形成權兼具物權效力，可對抗任何善意第三人',
-      '僅限公有土地始有優先承購權',
-    ],
-    answerIndex: 1,
-    explanation:
-      '《土地法》第 34-1 條第 4 項之優先購買權僅具債權效力，若未通知而已完成移轉登記，不得主張塗銷登記，僅得請求損害賠償。',
-  },
-  {
-    id: 'lt-105-1',
-    year: '105年',
-    subject: '土地法及相關稅法概要',
-    lawName: '土地稅法',
-    articleKey: '第 40 條',
-    question:
-      '依《土地稅法》規定，地價稅以每年何日為納稅義務基準日？通常於每年何時開徵？',
-    options: [
-      '八月三十一日；十一月一日起一個月內',
-      '九月一日；十二月一日起一個月內',
-      '七月三十一日；十月一日起一個月內',
-      '八月十五日；十一月十五日起一個月內',
-    ],
-    answerIndex: 0,
-    explanation:
-      '依《土地稅法》第 40 條規定，地價稅以每年八月三十一日為納稅義務基準日，於十一月一日起一個月內一次徵收當年地價稅。',
-  },
-  {
-    id: 'lt-106-2',
-    year: '106年',
-    subject: '土地法及相關稅法概要',
-    lawName: '土地稅法',
-    articleKey: '第 41 條',
-    question:
-      '依《土地稅法》第 41 條規定，得適用自用住宅用地特別稅率（2‰）者，土地所有權人應於每年地價稅開徵前幾日提出申請？逾期申請者自何時適用？',
-    options: [
-      '三十日前；當期適用',
-      '四十日前；自申請之次年開始適用',
-      '六十日前；自申請之次期開始適用',
-      '十五日前；自申請之次年開始適用',
-    ],
-    answerIndex: 1,
-    explanation:
-      '依《土地稅法》第 41 條第 1 項規定，應於每年地價稅開徵四十日前提出申請，逾期申請者，自申請之次年開始適用。',
-  },
-  {
-    id: 'lt-109-5',
-    year: '109年',
-    subject: '土地法及相關稅法概要',
-    lawName: '土地稅法',
-    articleKey: '第 35 條',
-    question:
-      '依《土地稅法》第 35 條規定，土地所有權人出售自用住宅用地後，自完成移轉登記之日起幾年內重購自用住宅用地，符合要件者得申請退還已納土地增值稅？',
-    options: ['一年內', '二年內', '三年內', '五年內'],
-    answerIndex: 1,
-    explanation:
-      '依《土地稅法》第 35 條規定，出售土地後自完成移轉登記之日起二年內重購（先購後售亦準用），符合面積與使用要件者得申請重購退稅。',
-  },
-  {
-    id: 'lt-114-39',
-    year: '114年',
-    subject: '土地法及相關稅法概要',
-    lawName: '土地稅法',
-    articleKey: '第 39 條',
-    question:
-      '依《土地稅法》第 39 條規定，都市計畫法指定之公共設施保留地尚未被徵收前之移轉，除符合規定免徵外，若經變更為非公共設施保留地後再移轉，其原地價如何認定？',
-    options: [
-      '一律以變更當期之公告土地現值為原地價',
-      '以該土地第一次免徵土地增值稅前之原規定地價或最近一次課徵土地增值稅時核定之申報移轉現值為原地價',
-      '以再移轉當期買賣契約成交價為原地價',
-      '免再計算土地漲價總數額',
-    ],
-    answerIndex: 1,
-    explanation:
-      '依《土地稅法》第 39 條第 2 項但書規定，公共設施保留地經變更為非公共設施保留地後再移轉時，以第一次免徵土地增值稅前之原規定地價或最近一次課徵土地增值稅時核定之申報移轉現值為原地價。',
-  },
-  {
-    id: 'rp-113-1',
-    year: '113年',
-    subject: '土地法及相關稅法概要',
-    lawName: '區域計畫法',
-    articleKey: '第 13 條',
-    question:
-      '依《區域計畫法》第 13 條規定，區域計畫公告實施後，擬定計畫之機關應視實際發展情況，每幾年通盤檢討一次？',
-    options: ['每三年一次', '每五年一次', '每十年一次', '每二十五年一次'],
-    answerIndex: 1,
-    explanation:
-      '依《區域計畫法》第 13 條第 1 項規定，區域計畫公告實施後，每五年通盤檢討一次，並作必要之變更。',
-  },
-  {
-    id: 'up-113-1',
-    year: '113年',
-    subject: '土地法及相關稅法概要',
-    lawName: '都市計畫法',
-    articleKey: '第 26 條',
-    question:
-      '依《都市計畫法》第 26 條規定，都市計畫經發布實施後，擬定計畫之機關每幾年內至少應通盤檢討一次？',
-    options: ['每二年內', '每三年內或五年內', '每十年內', '每十五年內'],
-    answerIndex: 1,
-    explanation:
-      '依《都市計畫法》第 26 條第 1 項規定，都市計畫經發布實施後，擬定計畫之機關每三年內或五年內至少應通盤檢討一次。',
-  },
-  {
-    id: 'nu-113-1',
-    year: '113年',
-    subject: '土地法及相關稅法概要',
-    lawName: '非都市土地使用管制規則',
-    articleKey: '第 9 條',
-    question:
-      '依《非都市土地使用管制規則》第 9 條規定，甲種建築用地與乙種建築用地之建蔽率及容積率上限分別為何？',
-    options: [
-      '建蔽率 60%、容積率 240%',
-      '建蔽率 70%、容積率 300%',
-      '建蔽率 40%、容積率 120%',
-      '建蔽率 60%、容積率 180%',
-    ],
-    answerIndex: 0,
-    explanation:
-      '依《非都市土地使用管制規則》第 9 條第 1 項第 1、2 款規定，甲種與乙種建築用地建蔽率皆為 60%、容積率皆為 240%。',
-  },
-  {
-    id: 'ht-113-1',
-    year: '113年',
-    subject: '土地法及相關稅法概要',
-    lawName: '房屋稅條例',
-    articleKey: '第 6-1 條',
-    question:
-      '依《房屋稅條例》第 6-1 條規定，房屋稅以每年何日為納稅義務基準日？於每年何時一次徵收？',
-    options: [
-      '二月之末日；五月一日起至五月三十一日止',
-      '八月三十一日；十一月一日起至十一月三十日止',
-      '六月三十日；七月一日起至七月三十一日止',
-      '一月一日；五月一日起至五月三十一日止',
-    ],
-    answerIndex: 0,
-    explanation:
-      '依《房屋稅條例》第 6-1 條第 1 項規定，房屋稅以每年二月之末日為納稅義務基準日，每年五月一日起至五月三十一日止一次徵收。',
-  },
-  {
-    id: 'dt-113-1',
-    year: '113年',
-    subject: '土地法及相關稅法概要',
-    lawName: '契稅條例',
-    articleKey: '第 3 條',
-    question:
-      '依《契稅條例》第 3 條規定，下列何種契稅稅率為其契價百分之二？',
-    options: [
-      '交換契稅與分割契稅',
-      '買賣契稅與贈與契稅',
-      '典權契稅與占有契稅',
-      '買賣契稅與交換契稅',
-    ],
-    answerIndex: 0,
-    explanation:
-      '依《契稅條例》第 3 條規定，買賣、贈與、占有為 6%，典權為 4%，交換、分割為 2%。',
-  },
-  {
-    id: 'eq-113-1',
-    year: '113年',
-    subject: '土地法及相關稅法概要',
-    lawName: '平均地權條例',
-    articleKey: '第 47-4 條',
-    question:
-      '依《平均地權條例》第 47-4 條規定，預售屋或新建成屋買賣契約之買受人，於簽訂買賣契約後，除配偶、直系血親或二親等內旁系血親間讓與或轉售，或經核准之特殊情形外，原則上不得讓與或轉售；其經核准得讓與或轉售之戶（棟）數上限為何？',
-    options: [
-      '全國每二年以一戶（棟）為限',
-      '全國每年以二戶（棟）為限',
-      '全國每三年以一戶（棟）為限',
-      '無戶數限制，僅須向建商備查即可',
-    ],
-    answerIndex: 0,
-    explanation:
-      '依《平均地權條例》第 47-4 條第 2 項規定，買受人依但書後段規定得讓與或轉售之戶（棟）數，全國每二年以一戶（棟）為限。',
-  },
-  {
-    id: 'ex-113-1',
-    year: '113年',
-    subject: '土地法及相關稅法概要',
-    lawName: '土地徵收條例',
-    articleKey: '第 20 條',
-    question:
-      '依《土地徵收條例》第 20 條規定，徵收土地或土地改良物應發給之補償費，原則上應於公告期滿後幾日內發給之？',
-    options: ['十日內', '十五日內', '三十日內', '六十日內'],
-    answerIndex: 1,
-    explanation:
-      '依《土地徵收條例》第 20 條第 1 項規定，應於公告期滿後十五日內發給之。',
   },
   {
     id: 'cv-113-9',
@@ -702,7 +625,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [scene, setScene] = useState('hall');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeHallSubject, setActiveHallSubject] = useState('土地法及相關稅法概要');
+  const [activeHallSubject, setActiveHallSubject] = useState('不動產經紀相關法規概要');
 
   const defaultLaw = normalizedLawLibrary[0] || {
     id: 'fallback-law',
