@@ -27,6 +27,8 @@ import {
   CheckCircle2,
   RefreshCw,
   BookOpen,
+  Menu,
+  X,
 } from 'lucide-react';
 import { BROKER_ACT } from '../data/laws/brokerAct.js';
 import { HOUSE_TAX_ACT } from '../data/laws/houseTaxAct.js';
@@ -50,6 +52,13 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
+
+const CORE_SUBJECTS = [
+  '土地法及相關稅法概要',
+  '民法概要',
+  '不動產經紀相關法規概要',
+  '不動產估價概要',
+];
 
 const isLandActLaw = (lawObj) =>
   lawObj?.id === 'land-act' ||
@@ -96,6 +105,14 @@ const isBrokerActLaw = (lawObj) =>
   lawObj?.id === 'brokerAct' ||
   String(lawObj?.name || '').includes('不動產經紀業管理條例');
 
+const resolveSubjectName = (lawObj, fallbackCat) => {
+  const combined = `${lawObj?.category || ''} ${fallbackCat || ''} ${lawObj?.name || ''}`;
+  if (combined.includes('估價')) return '不動產估價概要';
+  if (combined.includes('經紀')) return '不動產經紀相關法規概要';
+  if (combined.includes('民法')) return '民法概要';
+  return '土地法及相關稅法概要';
+};
+
 const getDisplayArticleCount = (lawObj) => {
   if (!lawObj || !Array.isArray(lawObj.articles)) return 0;
   if (isLandActLaw(lawObj)) return 247;
@@ -120,17 +137,18 @@ function buildNormalizedLawLibrary() {
     seenIds.add(id);
 
     const displayCount = getDisplayArticleCount(lawObj);
+    const subjectCategory = resolveSubjectName(lawObj, fallbackCategory);
     let resolvedDesc = lawObj.description || fallbackDesc;
 
     if (isLandActLaw(lawObj)) {
       resolvedDesc =
         '依全國法規資料庫收錄《土地法》完整條文（第 1 條至第 247 條），支援章節篩選、全文搜尋與 AI 夫子拆解。';
     } else if (isLandTaxActLaw(lawObj)) {
-      resolvedDesc = `依全國法規資料庫收錄《土地稅法》（共 ${displayCount} 條），涵蓋地價稅、田賦與土地增值稅，支援章節篩選、全文搜尋與 AI 夫子拆解。`;
+      resolvedDesc = `依全國法規資料庫收錄《土地稅法》（共 ${displayCount} 條），涵蓋地價稅、田賦與土地增值稅。`;
     } else if (isEqualizationActLaw(lawObj)) {
-      resolvedDesc = `依全國法規資料庫收錄《平均地權條例》（第 1 條至第 87 條），涵蓋規定地價、照價徵稅、照價收買、漲價歸公、實價登錄、區段徵收、市地重劃與罰則。`;
+      resolvedDesc = `依全國法規資料庫收錄《平均地權條例》（第 1 條至第 87 條），涵蓋規定地價、照價徵稅、漲價歸公、實價登錄、區段徵收與市地重劃。`;
     } else if (isExpropriationActLaw(lawObj)) {
-      resolvedDesc = `依全國法規資料庫收錄《土地徵收條例》（第 1 條至第 63 條），涵蓋徵收公益與必要性、徵收程序、補償標準、區段徵收、撤銷廢止與徵用。`;
+      resolvedDesc = `依全國法規資料庫收錄《土地徵收條例》（第 1 條至第 63 條），涵蓋徵收公益性、徵收程序、補償標準、區段徵收與撤銷廢止。`;
     } else if (isHouseTaxActLaw(lawObj)) {
       resolvedDesc = `依全國法規資料庫收錄《房屋稅條例》（第 1 條至第 25 條），涵蓋房屋稅 2.0 差別稅率、納稅義務基準日與減免規定。`;
     } else if (isDeedTaxActLaw(lawObj)) {
@@ -143,7 +161,7 @@ function buildNormalizedLawLibrary() {
 
     list.push({
       id,
-      category: lawObj.category || fallbackCategory,
+      category: subjectCategory,
       name: lawObj.name || id,
       mojUrl: lawObj.mojUrl || fallbackUrl,
       description: resolvedDesc,
@@ -167,7 +185,7 @@ function buildNormalizedLawLibrary() {
 
       pushLaw(
         item,
-        isCivil ? '民法概要' : '土地法與土地稅法概要',
+        isCivil ? '民法概要' : '土地法及相關稅法概要',
         url
       );
     });
@@ -176,7 +194,7 @@ function buildNormalizedLawLibrary() {
   if (EQUALIZATION_ACT) {
     pushLaw(
       EQUALIZATION_ACT,
-      '土地法與土地稅法概要',
+      '土地法及相關稅法概要',
       'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060034'
     );
   }
@@ -184,7 +202,7 @@ function buildNormalizedLawLibrary() {
   if (EXPROPRIATION_ACT) {
     pushLaw(
       EXPROPRIATION_ACT,
-      '土地法與土地稅法概要',
+      '土地法及相關稅法概要',
       'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060057'
     );
   }
@@ -192,7 +210,7 @@ function buildNormalizedLawLibrary() {
   if (HOUSE_TAX_ACT) {
     pushLaw(
       HOUSE_TAX_ACT,
-      '土地法與土地稅法概要',
+      '土地法及相關稅法概要',
       'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340102'
     );
   }
@@ -200,7 +218,7 @@ function buildNormalizedLawLibrary() {
   if (DEED_TAX_ACT) {
     pushLaw(
       DEED_TAX_ACT,
-      '土地法與土地稅法概要',
+      '土地法及相關稅法概要',
       'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340105'
     );
   }
@@ -272,7 +290,7 @@ function formatSmartProseParagraphs(input) {
 
 const EXAM_SUBJECTS = [
   '全部考科',
-  '土地法與土地相關稅法概要',
+  '土地法及相關稅法概要',
   '民法概要',
   '不動產經紀相關法規概要',
   '不動產估價概要',
@@ -282,7 +300,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'lt-111-7a',
     year: '111年',
-    subject: '土地法與土地相關稅法概要',
+    subject: '土地法及相關稅法概要',
     lawName: '土地法',
     articleKey: '第 34-1 條',
     question:
@@ -300,7 +318,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'lt-112-7b',
     year: '112年',
-    subject: '土地法與土地相關稅法概要',
+    subject: '土地法及相關稅法概要',
     lawName: '土地法',
     articleKey: '第 34-1 條',
     question:
@@ -318,7 +336,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'lt-105-1',
     year: '105年',
-    subject: '土地法與土地相關稅法概要',
+    subject: '土地法及相關稅法概要',
     lawName: '土地稅法',
     articleKey: '第 40 條',
     question:
@@ -336,7 +354,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'lt-106-2',
     year: '106年',
-    subject: '土地法與土地相關稅法概要',
+    subject: '土地法及相關稅法概要',
     lawName: '土地稅法',
     articleKey: '第 41 條',
     question:
@@ -354,7 +372,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'lt-109-5',
     year: '109年',
-    subject: '土地法與土地相關稅法概要',
+    subject: '土地法及相關稅法概要',
     lawName: '土地稅法',
     articleKey: '第 35 條',
     question:
@@ -367,7 +385,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'lt-110-6',
     year: '110年',
-    subject: '土地法與土地相關稅法概要',
+    subject: '土地法及相關稅法概要',
     lawName: '土地法',
     articleKey: '第 73 條',
     question:
@@ -385,7 +403,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'ht-113-1',
     year: '113年',
-    subject: '土地法與土地相關稅法概要',
+    subject: '土地法及相關稅法概要',
     lawName: '房屋稅條例',
     articleKey: '第 6-1 條',
     question:
@@ -403,7 +421,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'ht-114-2',
     year: '114年',
-    subject: '土地法與土地相關稅法概要',
+    subject: '土地法及相關稅法概要',
     lawName: '房屋稅條例',
     articleKey: '第 5 條',
     question:
@@ -416,7 +434,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'dt-113-1',
     year: '113年',
-    subject: '土地法與土地相關稅法概要',
+    subject: '土地法及相關稅法概要',
     lawName: '契稅條例',
     articleKey: '第 3 條',
     question:
@@ -434,7 +452,7 @@ const PRACTICE_QUESTIONS = [
   {
     id: 'dt-114-2',
     year: '114年',
-    subject: '土地法與土地相關稅法概要',
+    subject: '土地法及相關稅法概要',
     lawName: '契稅條例',
     articleKey: '第 16 條',
     question:
@@ -504,11 +522,7 @@ function buildArticleQuizPool({ lawName, articleNum, articleText }) {
   const clause2 =
     (lines[1] || lines[0] || '本條適用要件與程序').split('。')[0];
 
-  const subjectName = String(lawName || '').includes('民法')
-    ? '民法概要'
-    : String(lawName || '').includes('經紀')
-    ? '不動產經紀相關法規概要'
-    : '土地法與土地相關稅法概要';
+  const subjectName = resolveSubjectName({ name: lawName });
 
   const generatedVariants = [
     {
@@ -668,10 +682,12 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [scene, setScene] = useState('hall');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeHallSubject, setActiveHallSubject] = useState('土地法及相關稅法概要');
 
   const defaultLaw = normalizedLawLibrary[0] || {
     id: 'fallback-law',
-    category: '法規彙編',
+    category: '土地法及相關稅法概要',
     name: '法規資料庫',
     mojUrl: 'https://law.moj.gov.tw/Index.aspx',
     description: '依全國法規資料庫基準整理。',
@@ -734,7 +750,11 @@ export default function App() {
   const [devInterestRate, setDevInterestRate] = useState('0.04');
   const [devProfitRate, setDevProfitRate] = useState('0.15');
 
-  // 直接跳轉至藏經書櫃並選取特定法典
+  const navigateScene = (nextScene) => {
+    setScene(nextScene);
+    setDrawerOpen(false);
+  };
+
   const openLawDirectly = (lawId) => {
     const targetLaw =
       normalizedLawLibrary.find((l) => l.id === lawId) || defaultLaw;
@@ -744,7 +764,22 @@ export default function App() {
     setActiveArticleNum(targetLaw.articles[0]?.num || '');
     setAiError('');
     setScene('library');
+    setDrawerOpen(false);
   };
+
+  const lawsGroupedBySubject = useMemo(() => {
+    const map = {};
+    CORE_SUBJECTS.forEach((subj) => {
+      map[subj] = [];
+    });
+    normalizedLawLibrary.forEach((law) => {
+      const subj = CORE_SUBJECTS.includes(law.category)
+        ? law.category
+        : '土地法及相關稅法概要';
+      map[subj].push(law);
+    });
+    return map;
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
@@ -925,7 +960,6 @@ export default function App() {
     });
   };
 
-  // 隨機出題洗牌（先維持原有寫法）
   const handleShuffleQuestions = () => {
     const ids = PRACTICE_QUESTIONS.map((q) => q.id);
     for (let i = ids.length - 1; i > 0; i -= 1) {
@@ -1123,26 +1157,113 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#fbf6ea] text-stone-800">
+      {/* 側拉抽屜式導覽選單 */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-stone-950/40 backdrop-blur-[1px]"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col justify-between border-r-2 border-amber-900/25 bg-[#fffaf0] p-5 shadow-2xl overflow-y-auto">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between border-b border-amber-900/15 pb-3">
+                <div className="flex items-center gap-2">
+                  <Scale className="h-5 w-5 text-amber-800" />
+                  <span className="text-base font-black text-amber-950">青雲私塾．側拉選單</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  className="rounded-lg p-1.5 text-stone-600 hover:bg-amber-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-extrabold text-amber-800">練功大廳與工具</div>
+                {[
+                  { key: 'hall', label: '🏮 私塾大廳' },
+                  { key: 'library', label: '📚 藏經書櫃' },
+                  { key: 'practice', label: '⚔️ 演武練功場' },
+                  { key: 'abacus', label: '🧮 算盤帳房' },
+                  { key: 'notes', label: '📝 隨身書笈' },
+                ].map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => navigateScene(item.key)}
+                    className={`w-full rounded-xl px-3.5 py-2 text-left text-xs font-extrabold transition ${
+                      scene === item.key
+                        ? 'bg-amber-900 text-amber-50'
+                        : 'bg-white text-stone-800 hover:bg-amber-100/70 border border-amber-900/10'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-[11px] font-extrabold text-amber-800">
+                  直達典籍（共 {normalizedLawLibrary.length} 部）
+                </div>
+                <div className="space-y-1">
+                  {normalizedLawLibrary.map((law) => (
+                    <button
+                      key={law.id}
+                      type="button"
+                      onClick={() => openLawDirectly(law.id)}
+                      className="flex w-full items-center justify-between rounded-xl border border-amber-900/10 bg-white px-3 py-2 text-left text-xs hover:border-amber-700 hover:bg-amber-50"
+                    >
+                      <span className="font-bold text-stone-900">{law.name}</span>
+                      <span className="text-[11px] font-bold text-amber-800">
+                        {getDisplayArticleCount(law)} 條
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-amber-900/15 text-[11px] text-stone-500">
+              {syncStatus}
+            </div>
+          </aside>
+        </div>
+      )}
+
       <header className="sticky top-0 z-30 border-b-2 border-amber-900/20 bg-[#f5ebd6]/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <button onClick={() => setScene('hall')} className="flex items-center gap-3 text-left">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
-              <Scale className="h-6 w-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-extrabold text-amber-950">
-                  青雲私塾．不動產經紀人練功房
-                </span>
-                <span className="rounded-full bg-amber-900/10 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                  卡通私塾版
-                </span>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="開啟側拉選單"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+
+            <button onClick={() => navigateScene('hall')} className="flex items-center gap-3 text-left">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
+                <Scale className="h-6 w-6" />
               </div>
-              <p className="text-xs text-stone-600">
-                全國法規資料庫逐條原文 × 隔壁專業房仲夫子解說 × 雲端錯題筆記
-              </p>
-            </div>
-          </button>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-lg font-extrabold text-amber-950">
+                    青雲私塾．不動產經紀人練功房
+                  </span>
+                  <span className="rounded-full bg-amber-900/10 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                    卡通私塾版
+                  </span>
+                </div>
+                <p className="text-xs text-stone-600">
+                  全國法規資料庫逐條原文 × 隔壁專業房仲夫子解說 × 雲端錯題筆記
+                </p>
+              </div>
+            </button>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1 rounded-xl bg-amber-900/5 p-1">
@@ -1155,7 +1276,7 @@ export default function App() {
               ].map((tab) => (
                 <button
                   key={tab.key}
-                  onClick={() => setScene(tab.key)}
+                  onClick={() => navigateScene(tab.key)}
                   className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                     scene === tab.key
                       ? 'bg-amber-800 text-amber-50 shadow-sm'
@@ -1202,7 +1323,8 @@ export default function App() {
 
       <main className="mx-auto max-w-7xl px-4 py-6">
         {scene === 'hall' && (
-          <div className="space-y-6">
+          <div className="space-y-5">
+            {/* 1. 大廳主橫幅 */}
             <section className="relative overflow-hidden rounded-3xl border-2 border-amber-900/25 bg-gradient-to-br from-[#fff7e6] via-[#f9ead0] to-[#eed7b0] p-6 md:p-8 shadow-sm">
               <div className="space-y-3">
                 <div className="inline-flex items-center gap-2 rounded-full border border-amber-900/20 bg-white/80 px-3 py-1 text-xs font-bold text-amber-900">
@@ -1211,10 +1333,10 @@ export default function App() {
                   <span>已收錄：{normalizedLawLibrary.length} 部法典／編章</span>
                 </div>
                 <h1 className="text-2xl md:text-3xl font-black text-amber-950 leading-snug">
-                  歡迎來到青雲私塾，點選想翻閱的典籍直接開讀
+                  歡迎來到青雲私塾，依專業科目挑典籍、再聽夫子開講
                 </h1>
                 <p className="text-sm text-stone-700 leading-relaxed">
-                  下方可直接點選想進入的法規典籍，立刻進入對應法條；每條法文皆依體例智慧標註項、款、目分段，並可請隔壁專業房仲夫子拆解、推演情境與隨堂抽考。
+                  下方將各部法規歸納於四大「專業科目」底下，點選法規即可直達條文；每條法文皆依體例智慧標註項、款、目分段，並可請隔壁專業房仲夫子拆解、推演情境與隨堂抽考。
                 </p>
                 <div className="pt-2 flex flex-wrap gap-3">
                   <button
@@ -1224,31 +1346,52 @@ export default function App() {
                     📚 進入藏經書櫃
                   </button>
                   <button
-                    onClick={() => setScene('practice')}
+                    onClick={() => setDrawerOpen(true)}
                     className="rounded-2xl border-2 border-amber-900/30 bg-white px-5 py-2.5 text-sm font-bold text-amber-950 hover:bg-amber-50 transition"
                   >
-                    ⚔️ 進入演武練功場刷題
+                    ☰ 展開側拉式選單
                   </button>
                 </div>
               </div>
             </section>
 
-            {/* 直覺式典籍入口：點選法規卡片直接進入該法典 */}
-            <section className="rounded-2xl border-2 border-amber-900/20 bg-white p-5 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* 2. 藏經書櫃：依「專業科目」分門別類顯示旗下法規 */}
+            <section className="rounded-3xl border-2 border-amber-900/20 bg-white p-5 md:p-6 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
                 <div className="flex items-center gap-2">
                   <BookOpen className="h-5 w-5 text-amber-800" />
                   <h2 className="text-base font-black text-amber-950">
-                    藏經書櫃．直覺式法典入口（點選直接翻閱）
+                    藏經書櫃．專業科目與法規典籍
                   </h2>
                 </div>
                 <span className="text-xs font-bold text-stone-500">
-                  共 {normalizedLawLibrary.length} 部法典／編章
+                  點選專業科目查看所屬法規，再點法規直接開讀
                 </span>
               </div>
 
+              <div className="flex flex-wrap gap-2">
+                {CORE_SUBJECTS.map((subj) => {
+                  const count = (lawsGroupedBySubject[subj] || []).length;
+                  const active = activeHallSubject === subj;
+                  return (
+                    <button
+                      key={subj}
+                      type="button"
+                      onClick={() => setActiveHallSubject(subj)}
+                      className={`rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                        active
+                          ? 'bg-amber-900 text-amber-50 shadow-sm'
+                          : 'bg-amber-50 text-amber-950 border border-amber-900/15 hover:bg-amber-100'
+                      }`}
+                    >
+                      {subj}（{count}）
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {normalizedLawLibrary.map((law) => (
+                {(lawsGroupedBySubject[activeHallSubject] || []).map((law) => (
                   <button
                     key={law.id}
                     type="button"
@@ -1258,7 +1401,7 @@ export default function App() {
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                          {law.category}
+                          {activeHallSubject}
                         </span>
                         <span className="text-xs font-extrabold text-amber-800">
                           {getDisplayArticleCount(law)} 條
@@ -1272,48 +1415,83 @@ export default function App() {
                       </p>
                     </div>
                     <div className="mt-3 text-xs font-extrabold text-amber-800">
-                      立即翻閱 {law.name} →
+                      翻閱 {law.name} →
                     </div>
                   </button>
                 ))}
+
+                {activeHallSubject === '不動產估價概要' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAbacusTab('appraisal');
+                      navigateScene('abacus');
+                    }}
+                    className="group flex flex-col justify-between rounded-2xl border-2 border-dashed border-amber-700/40 bg-amber-50/40 p-4 text-left transition hover:bg-amber-50"
+                  >
+                    <div className="space-y-1.5">
+                      <span className="rounded-md bg-amber-200/70 px-2 py-0.5 text-[11px] font-bold text-amber-950">
+                        估價公式演練
+                      </span>
+                      <div className="text-sm font-black text-stone-950">
+                        成本法、收益法、比較法與土地開發分析法試算
+                      </div>
+                      <p className="text-xs text-stone-600 leading-relaxed">
+                        直接進入算盤帳房「估價公式」分頁，快速演練折舊率、資本化率與開發分析公式。
+                      </p>
+                    </div>
+                    <div className="mt-3 text-xs font-extrabold text-amber-900">
+                      前往估價試算 →
+                    </div>
+                  </button>
+                )}
               </div>
             </section>
 
-            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {/* 3. 其餘功能改為橫幅條列（比照上方主橫幅視覺，避免大卡片擠壓版面） */}
+            <section className="space-y-3">
               {[
                 {
                   key: 'practice',
                   badge: '演武場',
                   title: '演武練功場（分科考古題 ＋ 隨機洗牌 ＋ 雲端錯題）',
                   desc: '依考科篩選歷屆考古題，支援隨機出題與錯題複習，答錯自動記錄至個人雲端。',
-                  cta: '開始練功',
+                  cta: '開始練功 →',
                 },
                 {
                   key: 'abacus',
                   badge: '算盤房',
                   title: '算盤帳房（六大稅費與估價公式）',
                   desc: '涵蓋地價稅、土地增值稅、契稅、房地合一稅、房屋稅 2.0 與估價公式。',
-                  cta: '撥打算盤',
+                  cta: '撥打算盤 →',
                 },
                 {
                   key: 'notes',
                   badge: '書笈閣',
                   title: '隨身書笈（個人考前筆記）',
                   desc: `雲端狀態：${syncStatus}。隨時寫下易混淆法條、口訣與考前叮嚀。`,
-                  cta: '打開書笈',
+                  cta: '打開書笈 →',
                 },
-              ].map((card) => (
+              ].map((bar) => (
                 <div
-                  key={card.key}
-                  onClick={() => setScene(card.key)}
-                  className="cursor-pointer rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-700/40"
+                  key={bar.key}
+                  onClick={() => navigateScene(bar.key)}
+                  className="cursor-pointer rounded-2xl border-2 border-amber-900/20 bg-gradient-to-r from-[#fff8ea] to-[#f7e7c8] px-5 py-4 shadow-sm transition hover:border-amber-700/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
                 >
-                  <span className="inline-block rounded-lg bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
-                    {card.badge}
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-lg bg-white/90 border border-amber-900/15 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                        {bar.badge}
+                      </span>
+                      <h3 className="text-sm md:text-base font-black text-amber-950">
+                        {bar.title}
+                      </h3>
+                    </div>
+                    <p className="text-xs text-stone-700 leading-relaxed">{bar.desc}</p>
+                  </div>
+                  <span className="shrink-0 self-start sm:self-center rounded-xl bg-amber-900 px-4 py-2 text-xs font-bold text-amber-50">
+                    {bar.cta}
                   </span>
-                  <h2 className="mt-2.5 text-base font-extrabold text-stone-900">{card.title}</h2>
-                  <p className="mt-1.5 text-xs text-stone-600 leading-relaxed">{card.desc}</p>
-                  <div className="mt-4 text-xs font-bold text-amber-800">{card.cta} →</div>
                 </div>
               ))}
             </section>
