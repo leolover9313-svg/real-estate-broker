@@ -9,6 +9,9 @@ import {
   XCircle,
   Shuffle,
   SlidersHorizontal,
+  Trophy,
+  Flame,
+  Sparkles,
 } from 'lucide-react';
 import { PRACTICE_QUESTIONS } from '../../data/questions/index.js';
 import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
@@ -26,6 +29,52 @@ function formatElapsedTime(totalSeconds) {
   return `${mm}:${ss}`;
 }
 
+function getMartialTitle(score) {
+  if (score === 100) {
+    return {
+      rank: '🏆 菜鳥私塾．武林盟主（滿貫金身）',
+      comment: '刀法通神、法條如數家珍！考場閱卷官與命題委員見了都得拱手稱讚！',
+      bannerClass:
+        'border-yellow-400 bg-gradient-to-r from-amber-950 via-red-900 to-amber-900 text-amber-100 shadow-xl',
+      scoreClass: 'text-yellow-300',
+    };
+  }
+  if (score >= 85) {
+    return {
+      rank: '⚔️ 少林藏經閣．首席護法',
+      comment: '功力深厚、火候十足！這般戰力踏入考場，榜上有名指日可待！',
+      bannerClass:
+        'border-amber-500 bg-gradient-to-r from-amber-900 via-amber-800 to-orange-900 text-amber-50 shadow-lg',
+      scoreClass: 'text-amber-300',
+    };
+  }
+  if (score >= 70) {
+    return {
+      rank: '🔥 演武擂台．銅人戰將',
+      comment: '已具實戰底子！再把細節陷阱與法條數字磨亮一點，就能直衝高分！',
+      bannerClass:
+        'border-orange-500 bg-gradient-to-r from-stone-900 via-amber-950 to-stone-900 text-amber-100 shadow-lg',
+      scoreClass: 'text-orange-300',
+    };
+  }
+  if (score >= 50) {
+    return {
+      rank: '📜 見習弟子．破繭磨劍中',
+      comment: '江湖路遠，初試鋒芒！錯題已送入雪恥試煉場，閉關雪恥後再戰一局！',
+      bannerClass:
+        'border-amber-700/60 bg-gradient-to-r from-stone-800 via-stone-900 to-amber-950 text-amber-100 shadow-md',
+      scoreClass: 'text-amber-300',
+    };
+  }
+  return {
+    rank: '🪨 後山閉關崖．待練金剛身',
+    comment: '今日挨打是為了考場不挨刀！快去雪恥試煉場閉關修煉，下回討回公道！',
+    bannerClass:
+      'border-rose-700/60 bg-gradient-to-r from-stone-900 via-rose-950 to-stone-900 text-rose-100 shadow-md',
+    scoreClass: 'text-rose-300',
+  };
+}
+
 export default function PracticeScene({
   selectedSubject,
   setSelectedSubject,
@@ -37,11 +86,10 @@ export default function PracticeScene({
   onSelectOption,
 }) {
   const [selectedYear, setSelectedYear] = useState('全部年份');
-  const [questionCountMode, setQuestionCountMode] = useState('25'); // '10' | '25' | '50' | 'custom'
+  const [questionCountMode, setQuestionCountMode] = useState('25');
   const [customCountInput, setCustomCountInput] = useState('15');
   const [shuffleSeed, setShuffleSeed] = useState(0);
 
-  // 隨捲動懸浮計時器狀態
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [timerRunning, setTimerRunning] = useState(true);
   const [submittedScore, setSubmittedScore] = useState(null);
@@ -137,8 +185,29 @@ export default function PracticeScene({
     setSubmittedScore(null);
   };
 
+  const martialBadge = submittedScore ? getMartialTitle(submittedScore.score) : null;
+
   return (
     <div className="relative space-y-4">
+      <style>{`
+        @keyframes qScorePop {
+          0% {
+            transform: scale(0.92);
+            opacity: 0.4;
+          }
+          65% {
+            transform: scale(1.03);
+          }
+          100% {
+            transform: scale(1);
+            opacity: 1;
+          }
+        }
+        .q-score-pop {
+          animation: qScorePop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+      `}</style>
+
       {/* 隨螢幕捲動懸浮計時器 */}
       <div className="sticky top-[116px] sm:top-[124px] z-30 flex justify-end pointer-events-none">
         <div className="pointer-events-auto inline-flex flex-wrap items-center gap-2 rounded-2xl border-2 border-amber-900/35 bg-[#fffaf0]/95 px-3.5 py-2 shadow-lg backdrop-blur">
@@ -352,24 +421,50 @@ export default function PracticeScene({
           <button
             type="button"
             onClick={handleGradeExam}
-            className="min-h-[38px] rounded-xl bg-amber-900 px-4 py-1.5 text-xs font-extrabold text-amber-50 shadow hover:bg-amber-950 cursor-pointer"
+            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-900 via-red-900 to-amber-900 px-4 py-1.5 text-xs font-black text-amber-50 shadow-md hover:brightness-110 cursor-pointer"
           >
-            交卷結算成績（100分制）
+            <Flame className="h-3.5 w-3.5 text-amber-300 animate-bounce" />
+            <span>交卷結算（100分制）</span>
           </button>
         </div>
 
-        {submittedScore && (
-          <div className="rounded-2xl border-2 border-amber-700/40 bg-gradient-to-r from-amber-100/90 to-yellow-50 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="text-xs font-extrabold text-amber-900">
-                演武成績結算
+        {/* 浮誇武林段位打分看板 */}
+        {submittedScore && martialBadge && (
+          <div
+            className={`q-score-pop relative overflow-hidden rounded-2xl border-2 p-5 ${martialBadge.bannerClass}`}
+          >
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-0.5 text-xs font-black tracking-wide">
+                  <Trophy className="h-3.5 w-3.5 text-amber-300" />
+                  <span>{martialBadge.rank}</span>
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <span className={`text-4xl sm:text-5xl font-black tracking-tight ${martialBadge.scoreClass}`}>
+                    {submittedScore.score}
+                  </span>
+                  <span className="text-base font-extrabold opacity-90">分</span>
+                  <span className="ml-2 text-xs sm:text-sm font-bold opacity-90">
+                    （答對 {submittedScore.correctCount} / {submittedScore.total} 題）
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-semibold opacity-95 leading-relaxed">
+                  {martialBadge.comment}
+                </p>
               </div>
-              <div className="text-xl font-black text-amber-950">
-                {submittedScore.score} 分（答對 {submittedScore.correctCount} / {submittedScore.total} 題）
+
+              <div className="flex flex-col items-start md:items-end gap-1.5 rounded-xl bg-black/25 px-4 py-3 text-xs">
+                <div className="inline-flex items-center gap-1 font-extrabold text-amber-200">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>本場擂台戰績</span>
+                </div>
+                <div className="font-mono text-sm font-black text-white">
+                  耗時 {formatElapsedTime(submittedScore.secondsUsed)}
+                </div>
+                <div className="text-[11px] opacity-80">
+                  正確率 {Math.round((submittedScore.correctCount / (submittedScore.total || 1)) * 100)}%
+                </div>
               </div>
-            </div>
-            <div className="text-xs font-bold text-stone-700">
-              本場耗時：{formatElapsedTime(submittedScore.secondsUsed)}
             </div>
           </div>
         )}
