@@ -102,23 +102,15 @@ export default function PracticeScene({
     return ['全部年份', ...years];
   }, [subjectQuestions]);
 
-  const resetAnswersForIds = useCallback(
-    (idsToClear) => {
-      if (typeof setSelectedAnswers !== 'function') return;
-      if (!Array.isArray(idsToClear) || idsToClear.length === 0) {
-        setSelectedAnswers({});
-        return;
-      }
-      setSelectedAnswers((prev) => {
-        const next = { ...(prev || {}) };
-        idsToClear.forEach((id) => {
-          delete next[id];
-        });
-        return next;
-      });
-    },
-    [setSelectedAnswers]
-  );
+  const totalWrongAllSubjects = useMemo(() => {
+    return Object.keys(wrongRecords || {}).length;
+  }, [wrongRecords]);
+
+  const clearCurrentRoundAnswers = useCallback(() => {
+    if (typeof setSelectedAnswers === 'function') {
+      setSelectedAnswers({});
+    }
+  }, [setSelectedAnswers]);
 
   useEffect(() => {
     const nextIds = pickRandomIds(
@@ -131,8 +123,14 @@ export default function PracticeScene({
     setSessionIds(nextIds);
     setScoreResult(null);
     setWrongAiMap({});
-    resetAnswersForIds(nextIds);
-  }, [effectiveSubject, selectedYear, questionLimit, onlyWrongMode, resetAnswersForIds]);
+    clearCurrentRoundAnswers();
+  }, [
+    effectiveSubject,
+    selectedYear,
+    questionLimit,
+    onlyWrongMode,
+    clearCurrentRoundAnswers,
+  ]);
 
   const activeQuestions = useMemo(() => {
     const qMap = new Map(PRACTICE_QUESTIONS.map((q) => [q.id, q]));
@@ -146,7 +144,6 @@ export default function PracticeScene({
   }, [effectiveSubject, wrongRecords]);
 
   const handleReshuffleSubject = () => {
-    setSessionSeed((s) => s + 1);
     const nextIds = pickRandomIds(
       effectiveSubject,
       selectedYear,
@@ -154,10 +151,11 @@ export default function PracticeScene({
       onlyWrongMode,
       wrongRecords
     );
-    resetAnswersForIds([...sessionIds, ...nextIds]);
+    clearCurrentRoundAnswers();
     setSessionIds(nextIds);
     setScoreResult(null);
     setWrongAiMap({});
+    setSessionSeed((s) => s + 1);
   };
 
   const handleFetchWrongAi = async (q, forceRetry = false) => {
@@ -226,10 +224,15 @@ export default function PracticeScene({
       <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-4 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div>
-            <h2 className="text-base font-black text-amber-950">
-              演武練功場．四大專業考科實戰測驗
-            </h2>
-            <p className="text-xs text-stone-600">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-black text-amber-950">
+                演武練功場．四大專業考科實戰測驗
+              </h2>
+              <span className="rounded-full bg-orange-100 border border-orange-300 px-2.5 py-0.5 text-xs font-extrabold text-orange-900">
+                目前錯題總和：{totalWrongAllSubjects} 題
+              </span>
+            </div>
+            <p className="text-xs text-stone-600 mt-0.5">
               指定專業考科、年份與題數，單科大洗牌出題；交卷百分配分並由 AI 夫子逐題解析錯題
             </p>
           </div>
@@ -265,6 +268,9 @@ export default function PracticeScene({
             {CORE_SUBJECTS.map((subj) => {
               const active = effectiveSubject === subj;
               const totalInSubj = PRACTICE_QUESTIONS.filter((q) => q.subject === subj).length;
+              const wrongInSubj = PRACTICE_QUESTIONS.filter(
+                (q) => q.subject === subj && Boolean(wrongRecords && wrongRecords[q.id])
+              ).length;
               return (
                 <button
                   key={subj}
@@ -285,7 +291,7 @@ export default function PracticeScene({
                       active ? 'text-amber-200' : 'text-stone-500'
                     }`}
                   >
-                    題庫共 {totalInSubj} 題
+                    題庫 {totalInSubj} 題・錯題 {wrongInSubj} 題
                   </div>
                 </button>
               );
@@ -381,7 +387,7 @@ export default function PracticeScene({
 
         return (
           <div
-            key={`${q.id}-${sessionSeed}-${onlyWrongMode ? 'w' : 'a'}`}
+            key={`${q.id}-seed${sessionSeed}-${onlyWrongMode ? 'w' : 'a'}`}
             className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-800">
