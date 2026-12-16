@@ -93,6 +93,7 @@ function normalizeWrongRecords(rawWrongIds, rawWrongRecords) {
 
 export default function App() {
   useEffect(() => {
+    document.title = '菜鳥私塾．不動產經紀人練功房';
     const prodHost = 'real-estate-broker-swart.vercel.app';
     const { hostname, pathname, search, hash } = window.location;
     const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
@@ -522,7 +523,7 @@ export default function App() {
               <div className="flex items-center justify-between border-b border-amber-900/15 pb-3">
                 <div className="flex items-center gap-2">
                   <Scale className="h-5 w-5 text-amber-800" />
-                  <span className="text-base font-black text-amber-950">青雲私塾．側拉選單</span>
+                  <span className="text-base font-black text-amber-950">菜鳥私塾．園區導覽</span>
                 </div>
                 <button
                   type="button"
@@ -534,14 +535,14 @@ export default function App() {
               </div>
 
               <div className="space-y-1.5">
-                <div className="text-[11px] font-extrabold text-amber-800">練功大廳與工具</div>
+                <div className="text-[11px] font-extrabold text-amber-800">練功園區殿堂</div>
                 {[
-                  { key: 'hall', label: '🏮 私塾大廳' },
-                  { key: 'library', label: '📚 藏經書櫃' },
+                  { key: 'hall', label: '🏮 私塾園區地圖' },
+                  { key: 'library', label: '📚 藏經閣' },
                   { key: 'practice', label: '⚔️ 演武練功場' },
                   { key: 'essay', label: '✍️ 翰林申論閣' },
                   { key: 'wrongbook', label: `🔥 雪恥試煉場（錯題 ${wrongCount}）` },
-                  { key: 'abacus', label: '🧮 算盤帳房' },
+                  { key: 'abacus', label: '🧮 神算錢莊' },
                   { key: 'notes', label: '📜 隨身秘笈' },
                 ].map((item) => (
                   <button
@@ -595,7 +596,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
-                aria-label="開啟側拉選單"
+                aria-label="開啟園區導覽選單"
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50"
               >
                 <Menu className="h-5 w-5" />
@@ -612,10 +613,10 @@ export default function App() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="truncate text-sm sm:text-lg font-extrabold text-amber-950">
-                      青雲私塾．不動產經紀人練功房
+                      菜鳥私塾．不動產經紀人練功房
                     </span>
                     <span className="hidden md:inline-block rounded-full bg-amber-900/10 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                      卡通私塾版
+                      立體園區版
                     </span>
                   </div>
                   <p className="hidden sm:block truncate text-xs text-stone-600">
@@ -668,12 +669,12 @@ export default function App() {
 
           <nav className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
             {[
-              { key: 'hall', label: '私塾大廳' },
-              { key: 'library', label: '藏經書櫃' },
+              { key: 'hall', label: '私塾園區' },
+              { key: 'library', label: '藏經閣' },
               { key: 'practice', label: '演武練功場' },
               { key: 'essay', label: '翰林申論閣' },
               { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})` },
-              { key: 'abacus', label: '算盤帳房' },
+              { key: 'abacus', label: '神算錢莊' },
               { key: 'notes', label: '隨身秘笈' },
             ].map((tab) => (
               <button
