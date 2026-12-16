@@ -15,6 +15,9 @@ import {
   doc,
   getDoc,
   setDoc,
+  updateDoc,
+  collection,
+  getDocs,
   serverTimestamp,
 } from 'firebase/firestore';
 import {
@@ -24,6 +27,12 @@ import {
   Flame,
   Menu,
   X,
+  KeyRound,
+  ShieldCheck,
+  PlusCircle,
+  Ban,
+  CheckCircle,
+  Copy,
 } from 'lucide-react';
 import { askMasterGemini } from '../services/geminiService.js';
 import {
@@ -40,6 +49,9 @@ import EssayScene from './components/EssayScene.jsx';
 import WrongBookScene from './components/WrongBookScene.jsx';
 import AbacusScene from './components/AbacusScene.jsx';
 import NotesScene from './components/NotesScene.jsx';
+
+// 請將下方信箱改為你的管理者 Google 帳號信箱（可放多個）
+const ADMIN_EMAILS = ['leolover9313@gmail.com'];
 
 const firebaseConfig = {
   apiKey: 'AIzaSyCMVznz5Xe9Te2q53lUYpOV1109KlH8pOg',
@@ -91,6 +103,18 @@ function normalizeWrongRecords(rawWrongIds, rawWrongRecords) {
   return map;
 }
 
+function generateRandomKeyCode(prefix = 'QBRO') {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const randPart = (len) => {
+    let out = '';
+    for (let i = 0; i < len; i += 1) {
+      out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return out;
+  };
+  return `${prefix}-${randPart(4)}-${randPart(4)}`;
+}
+
 export default function App() {
   useEffect(() => {
     document.title = '菜鳥私塾．不動產經紀人練功房';
@@ -112,6 +136,21 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [loginBusy, setLoginBusy] = useState(false);
   const [inAppBrowser] = useState(() => isInAppWebView());
+
+  // 首次啟動金鑰鎖狀態
+  const [licenseChecking, setLicenseChecking] = useState(false);
+  const [isLicenseVerified, setIsLicenseVerified] = useState(false);
+  const [keyInput, setKeyInput] = useState('');
+  const [keySubmitting, setKeySubmitting] = useState(false);
+  const [keyError, setKeyError] = useState('');
+
+  // 管理者金鑰控管狀態
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [adminNoteInput, setAdminNoteInput] = useState('');
+  const [adminCreating, setAdminCreating] = useState(false);
+  const [adminKeysList, setAdminKeysList] = useState([]);
+  const [adminLoadingList, setAdminLoadingList] = useState(false);
+
   const [scene, setScene] = useState('hall');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeHallSubject, setActiveHallSubject] = useState('土地法及相關稅法概要');
@@ -181,6 +220,11 @@ export default function App() {
   const [devInterestRate, setDevInterestRate] = useState('0.04');
   const [devProfitRate, setDevProfitRate] = useState('0.15');
 
+  const isAdmin = useMemo(() => {
+    const em = (user?.email || '').trim().toLowerCase();
+    return Boolean(em) && ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(em);
+  }, [user]);
+
   const activeNotebook = useMemo(() => {
     return notebooks.find((nb) => nb.id === activeNotebookId) || notebooks[0];
   }, [notebooks, activeNotebookId]);
@@ -232,8 +276,10 @@ export default function App() {
       setAuthLoading(false);
       setLoginBusy(false);
       if (currentUser) {
-        await loadUserCloudData(currentUser.uid);
+        await loadUserCloudData(currentUser);
       } else {
+        setIsLicenseVerified(false);
+        setLicenseChecking(false);
         setNotebooks(DEFAULT_NOTEBOOKS);
         setActiveNotebookId(DEFAULT_NOTEBOOKS[0].id);
         setWrongRecords({});
@@ -243,12 +289,22 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  const loadUserCloudData = async (uid) => {
+  const loadUserCloudData = async (currentUser) => {
+    const uid = currentUser.uid;
+    const userIsAdmin =
+      Boolean(currentUser.email) &&
+      ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(
+        currentUser.email.trim().toLowerCase()
+      );
+
+    setLicenseChecking(true);
     try {
       setSyncStatus('讀取雲端中...');
       const snap = await getDoc(doc(db, 'users', uid));
       if (snap.exists()) {
         const data = snap.data();
+        setIsLicenseVerified(Boolean(data.licenseActivated) || userIsAdmin);
+
         const normalizedWrong = normalizeWrongRecords(data.wrongIds, data.wrongRecords);
         setWrongRecords(normalizedWrong);
 
@@ -262,11 +318,140 @@ export default function App() {
           setNotebooks(migrated);
           setActiveNotebookId(migrated[0].id);
         }
+      } else {
+        setIsLicenseVerified(userIsAdmin);
       }
       setSyncStatus('已同步至個人 Firebase 雲端');
     } catch (err) {
       console.error(err);
+      setIsLicenseVerified(userIsAdmin);
       setSyncStatus('雲端同步失敗（請確認 Firestore 規則）');
+    } finally {
+      setLicenseChecking(false);
+    }
+  };
+
+  // 使用者輸入金鑰啟用帳號
+  const handleActivateWithKey = async (e) => {
+    e.preventDefault();
+    if (!user) {
+      setKeyError('請先登入 Google 帳號再啟用金鑰。');
+      return;
+    }
+    const cleanCode = keyInput.trim().toUpperCase();
+    if (!cleanCode) {
+      setKeyError('請輸入有效的門派啟動金鑰。');
+      return;
+    }
+
+    setKeySubmitting(true);
+    setKeyError('');
+    try {
+      const keyRef = doc(db, 'activationKeys', cleanCode);
+      const keySnap = await getDoc(keyRef);
+
+      if (!keySnap.exists()) {
+        setKeyError('查無此啟動金鑰，請確認是否輸入正確。');
+        return;
+      }
+
+      const keyData = keySnap.data();
+      if (keyData.status === 'revoked') {
+        setKeyError('此啟動金鑰已停用，請聯繫管理員。');
+        return;
+      }
+
+      if (keyData.status === 'used' && keyData.boundUid && keyData.boundUid !== user.uid) {
+        setKeyError('此啟動金鑰已被其他 Google 帳號綁定使用。');
+        return;
+      }
+
+      if (keyData.status === 'unused') {
+        await updateDoc(keyRef, {
+          status: 'used',
+          boundUid: user.uid,
+          boundEmail: user.email || '',
+          usedAt: serverTimestamp(),
+        });
+      }
+
+      await setDoc(
+        doc(db, 'users', user.uid),
+        {
+          licenseActivated: true,
+          activatedKey: cleanCode,
+          activatedAt: serverTimestamp(),
+          email: user.email || '',
+        },
+        { merge: true }
+      );
+
+      setIsLicenseVerified(true);
+      setKeyInput('');
+    } catch (err) {
+      console.error(err);
+      setKeyError(`金鑰驗證失敗：${err?.message || '請確認 Firestore 規則與網路連線'}`);
+    } finally {
+      setKeySubmitting(false);
+    }
+  };
+
+  // 管理者讀取金鑰清單
+  const loadAdminKeys = async () => {
+    if (!isAdmin) return;
+    setAdminLoadingList(true);
+    try {
+      const snap = await getDocs(collection(db, 'activationKeys'));
+      const list = snap.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
+      }));
+      list.sort((a, b) => String(b.id).localeCompare(String(a.id)));
+      setAdminKeysList(list);
+    } catch (err) {
+      console.error(err);
+      alert(`讀取金鑰清單失敗：${err?.message || '請確認權限'}`);
+    } finally {
+      setAdminLoadingList(false);
+    }
+  };
+
+  // 管理者產生一組新金鑰並寫入 Firestore
+  const handleCreateAdminKey = async () => {
+    if (!isAdmin) return;
+    setAdminCreating(true);
+    try {
+      const code = generateRandomKeyCode('QBRO');
+      await setDoc(doc(db, 'activationKeys', code), {
+        code,
+        status: 'unused',
+        boundUid: null,
+        boundEmail: null,
+        note: adminNoteInput.trim() || '管理者產生金鑰',
+        createdAt: serverTimestamp(),
+      });
+      setAdminNoteInput('');
+      await loadAdminKeys();
+    } catch (err) {
+      console.error(err);
+      alert(`產生金鑰失敗：${err?.message || '請稍後再試'}`);
+    } finally {
+      setAdminCreating(false);
+    }
+  };
+
+  // 管理者切換金鑰狀態（unused / revoked）
+  const handleToggleKeyStatus = async (item) => {
+    if (!isAdmin || !item?.id) return;
+    const nextStatus = item.status === 'revoked' ? 'unused' : 'revoked';
+    try {
+      await updateDoc(doc(db, 'activationKeys', item.id), {
+        status: nextStatus,
+        ...(nextStatus === 'unused' ? { boundUid: null, boundEmail: null } : {}),
+      });
+      await loadAdminKeys();
+    } catch (err) {
+      alert(`更新狀態失敗：${err?.message || '請稍後再試'}`);
     }
   };
 
@@ -510,8 +695,138 @@ export default function App() {
 
   const wrongCount = Object.keys(wrongRecords).length;
 
+  // 若已登入但尚未啟用金鑰，顯示首次啟動金鑰鎖畫面
+  const showLicenseGate = Boolean(user) && !licenseChecking && !isLicenseVerified;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800">
+      {/* 管理者金鑰管理室彈窗 */}
+      {adminModalOpen && isAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-stone-950/50 backdrop-blur-[1px]"
+            onClick={() => setAdminModalOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl border-2 border-amber-900/30 bg-[#fffaf0] p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-amber-900/15 pb-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-amber-800" />
+                <h2 className="text-base sm:text-lg font-black text-amber-950">
+                  掌門金鑰管理室（管理者專屬）
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdminModalOpen(false)}
+                className="rounded-lg p-1.5 text-stone-600 hover:bg-amber-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={adminNoteInput}
+                onChange={(e) => setAdminNoteInput(e.target.value)}
+                placeholder="輸入學員或批次備註（選填，例如：12月團購學員）"
+                className="flex-1 rounded-xl border border-amber-900/25 bg-white px-3 py-2 text-xs focus:border-amber-700 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleCreateAdminKey}
+                disabled={adminCreating}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-extrabold text-amber-50 hover:bg-amber-950 disabled:opacity-50 cursor-pointer"
+              >
+                <PlusCircle className="h-4 w-4" />
+                <span>{adminCreating ? '產生中...' : '產生一組新金鑰'}</span>
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-stone-600">
+                <span>已建立金鑰清單（共 {adminKeysList.length} 組）</span>
+                <button
+                  type="button"
+                  onClick={loadAdminKeys}
+                  className="text-amber-800 underline hover:text-amber-950 cursor-pointer"
+                >
+                  {adminLoadingList ? '重新整理中...' : '重新整理清單'}
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {adminKeysList.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-amber-900/15 bg-white p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm font-black text-amber-950">
+                          {item.id}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                            item.status === 'unused'
+                              ? 'bg-emerald-100 text-emerald-900'
+                              : item.status === 'revoked'
+                              ? 'bg-rose-100 text-rose-900'
+                              : 'bg-amber-100 text-amber-950'
+                          }`}
+                        >
+                          {item.status === 'unused'
+                            ? '未使用'
+                            : item.status === 'revoked'
+                            ? '已停用'
+                            : '已綁定'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-stone-600">
+                        備註：{item.note || '—'}
+                        {item.boundEmail ? ` ｜ 綁定帳號：${item.boundEmail}` : ''}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(item.id);
+                          alert(`已複製金鑰：${item.id}`);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-100 cursor-pointer"
+                      >
+                        <Copy className="h-3 w-3" />
+                        <span>複製</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleKeyStatus(item)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-900/20 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-950 hover:bg-amber-100 cursor-pointer"
+                      >
+                        {item.status === 'revoked' ? (
+                          <>
+                            <CheckCircle className="h-3 w-3 text-emerald-700" />
+                            <span>恢復可用</span>
+                          </>
+                        ) : (
+                          <>
+                            <Ban className="h-3 w-3 text-rose-700" />
+                            <span>停用</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
           <div
@@ -627,6 +942,20 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminModalOpen(true);
+                    loadAdminKeys();
+                  }}
+                  className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-amber-700 bg-amber-100 px-2.5 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-amber-800" />
+                  <span className="hidden sm:inline">金鑰管理</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => navigateScene('wrongbook')}
@@ -695,159 +1024,210 @@ export default function App() {
       </header>
 
       <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 py-5 sm:py-6">
-        {scene === 'hall' && (
-          <HallScene
-            normalizedLawLibrary={normalizedLawLibrary}
-            lawsGroupedBySubject={lawsGroupedBySubject}
-            activeHallSubject={activeHallSubject}
-            setActiveHallSubject={setActiveHallSubject}
-            defaultLawId={defaultLaw.id}
-            syncStatus={syncStatus}
-            wrongCount={wrongCount}
-            onOpenLawDirectly={openLawDirectly}
-            onNavigateScene={navigateScene}
-            onOpenDrawer={() => setDrawerOpen(true)}
-            onGoToAppraisal={() => {
-              setAbacusTab('appraisal');
-              navigateScene('abacus');
-            }}
-          />
-        )}
+        {licenseChecking ? (
+          <div className="mx-auto max-w-md rounded-3xl border-2 border-amber-900/20 bg-white p-8 text-center shadow-sm">
+            <div className="text-sm font-extrabold text-amber-950">
+              正在確認帳號啟用狀態...
+            </div>
+          </div>
+        ) : showLicenseGate ? (
+          <div className="mx-auto max-w-lg rounded-3xl border-2 border-amber-900/30 bg-[#fffdf8] p-6 sm:p-8 shadow-lg space-y-4">
+            <div className="flex items-center gap-2.5 text-amber-950">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-100 border border-amber-900/20">
+                <KeyRound className="h-5 w-5 text-amber-800" />
+              </div>
+              <div>
+                <h1 className="text-lg font-black">菜鳥私塾．首次啟動金鑰驗證</h1>
+                <p className="text-xs text-stone-600">
+                  目前登入帳號：{user.email}（啟用一次後，未來登入免再輸入）
+                </p>
+              </div>
+            </div>
 
-        {scene === 'library' && (
-          <LibraryScene
-            normalizedLawLibrary={normalizedLawLibrary}
-            defaultLaw={defaultLaw}
-            selectedLawId={selectedLawId}
-            setSelectedLawId={setSelectedLawId}
-            selectedChapter={selectedChapter}
-            setSelectedChapter={setSelectedChapter}
-            searchTerm={searchTerm}
-            setSearchTerm={setSearchTerm}
-            activeArticleNum={activeArticleNum}
-            setActiveArticleNum={setActiveArticleNum}
-            aiCache={aiCache}
-            aiLoadingKey={aiLoadingKey}
-            aiError={aiError}
-            setAiError={setAiError}
-            drawnQuizByKey={drawnQuizByKey}
-            setDrawnQuizByKey={setDrawnQuizByKey}
-            drawnAnswerByKey={drawnAnswerByKey}
-            setDrawnAnswerByKey={setDrawnAnswerByKey}
-            onAskMaster={handleAskMaster}
-            onRedrawInstantQuiz={handleRedrawInstantQuiz}
-            onQuickSaveNote={handleQuickSaveNote}
-            onRecordWrongQuestion={handleRecordWrongQuestion}
-          />
-        )}
+            <form onSubmit={handleActivateWithKey} className="space-y-3">
+              <label className="block space-y-1 text-xs font-extrabold text-amber-950">
+                <span>請輸入你的專屬啟動金鑰</span>
+                <input
+                  type="text"
+                  value={keyInput}
+                  onChange={(e) => setKeyInput(e.target.value)}
+                  placeholder="例如：QBRO-TEST-8888"
+                  className="w-full rounded-xl border-2 border-amber-900/25 bg-white px-3.5 py-2.5 font-mono text-sm font-bold uppercase focus:border-amber-700 focus:outline-none"
+                />
+              </label>
 
-        {scene === 'practice' && (
-          <PracticeScene
-            selectedSubject={selectedSubject}
-            setSelectedSubject={setSelectedSubject}
-            onlyWrongMode={onlyWrongMode}
-            setOnlyWrongMode={setOnlyWrongMode}
-            selectedAnswers={selectedAnswers}
-            onClearAnswers={() => setSelectedAnswers({})}
-            wrongRecords={wrongRecords}
-            onSelectOption={handleSelectOption}
-          />
-        )}
+              {keyError && (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-900">
+                  {keyError}
+                </div>
+              )}
 
-        {scene === 'essay' && (
-          <EssayScene onQuickSaveNote={handleQuickSaveNote} />
-        )}
+              <button
+                type="submit"
+                disabled={keySubmitting}
+                className="w-full rounded-xl bg-amber-900 py-2.5 text-xs font-black text-amber-50 shadow hover:bg-amber-950 disabled:opacity-50 cursor-pointer"
+              >
+                {keySubmitting ? '驗證與綁定中...' : '驗證金鑰並進入菜鳥私塾'}
+              </button>
+            </form>
+          </div>
+        ) : (
+          <>
+            {scene === 'hall' && (
+              <HallScene
+                normalizedLawLibrary={normalizedLawLibrary}
+                lawsGroupedBySubject={lawsGroupedBySubject}
+                activeHallSubject={activeHallSubject}
+                setActiveHallSubject={setActiveHallSubject}
+                defaultLawId={defaultLaw.id}
+                syncStatus={syncStatus}
+                wrongCount={wrongCount}
+                onOpenLawDirectly={openLawDirectly}
+                onNavigateScene={navigateScene}
+                onOpenDrawer={() => setDrawerOpen(true)}
+                onGoToAppraisal={() => {
+                  setAbacusTab('appraisal');
+                  navigateScene('abacus');
+                }}
+              />
+            )}
 
-        {scene === 'wrongbook' && (
-          <WrongBookScene
-            wrongRecords={wrongRecords}
-            onSelectOption={handleSelectOption}
-            onRemoveWrongQuestion={handleRemoveWrongQuestion}
-            onQuickSaveNote={handleQuickSaveNote}
-          />
-        )}
+            {scene === 'library' && (
+              <LibraryScene
+                normalizedLawLibrary={normalizedLawLibrary}
+                defaultLaw={defaultLaw}
+                selectedLawId={selectedLawId}
+                setSelectedLawId={setSelectedLawId}
+                selectedChapter={selectedChapter}
+                setSelectedChapter={setSelectedChapter}
+                searchTerm={searchTerm}
+                setSearchTerm={setSearchTerm}
+                activeArticleNum={activeArticleNum}
+                setActiveArticleNum={setActiveArticleNum}
+                aiCache={aiCache}
+                aiLoadingKey={aiLoadingKey}
+                aiError={aiError}
+                setAiError={setAiError}
+                drawnQuizByKey={drawnQuizByKey}
+                setDrawnQuizByKey={setDrawnQuizByKey}
+                drawnAnswerByKey={drawnAnswerByKey}
+                setDrawnAnswerByKey={setDrawnAnswerByKey}
+                onAskMaster={handleAskMaster}
+                onRedrawInstantQuiz={handleRedrawInstantQuiz}
+                onQuickSaveNote={handleQuickSaveNote}
+                onRecordWrongQuestion={handleRecordWrongQuestion}
+              />
+            )}
 
-        {scene === 'abacus' && (
-          <AbacusScene
-            abacusTab={abacusTab}
-            setAbacusTab={setAbacusTab}
-            landTaxMode={landTaxMode}
-            setLandTaxMode={setLandTaxMode}
-            taxableLandValue={taxableLandValue}
-            setTaxableLandValue={setTaxableLandValue}
-            startingUnitValue={startingUnitValue}
-            setStartingUnitValue={setStartingUnitValue}
-            currentLandValue={currentLandValue}
-            setCurrentLandValue={setCurrentLandValue}
-            prevLandValue={prevLandValue}
-            setPrevLandValue={setPrevLandValue}
-            landValueTaxMode={landValueTaxMode}
-            setLandValueTaxMode={setLandValueTaxMode}
-            longHoldReduction={longHoldReduction}
-            setLongHoldReduction={setLongHoldReduction}
-            deedBaseValue={deedBaseValue}
-            setDeedBaseValue={setDeedBaseValue}
-            deedRate={deedRate}
-            setDeedRate={setDeedRate}
-            salePrice={salePrice}
-            setSalePrice={setSalePrice}
-            buyCost={buyCost}
-            setBuyCost={setBuyCost}
-            transferExpense={transferExpense}
-            setTransferExpense={setTransferExpense}
-            incomeTaxMode={incomeTaxMode}
-            setIncomeTaxMode={setIncomeTaxMode}
-            houseCurrentValue={houseCurrentValue}
-            setHouseCurrentValue={setHouseCurrentValue}
-            houseTaxRate={houseTaxRate}
-            setHouseTaxRate={setHouseTaxRate}
-            costNew={costNew}
-            setCostNew={setCostNew}
-            elapsedYears={elapsedYears}
-            setElapsedYears={setElapsedYears}
-            totalLifeYears={totalLifeYears}
-            setTotalLifeYears={setTotalLifeYears}
-            netIncome={netIncome}
-            setNetIncome={setNetIncome}
-            capRate={capRate}
-            setCapRate={setCapRate}
-            compPrice={compPrice}
-            setCompPrice={setCompPrice}
-            adjFactor={adjFactor}
-            setAdjFactor={setAdjFactor}
-            devTotalSales={devTotalSales}
-            setDevTotalSales={setDevTotalSales}
-            devDirectCost={devDirectCost}
-            setDevDirectCost={setDevDirectCost}
-            devIndirectCost={devIndirectCost}
-            setDevIndirectCost={setDevIndirectCost}
-            devInterestRate={devInterestRate}
-            setDevInterestRate={setDevInterestRate}
-            devProfitRate={devProfitRate}
-            setDevProfitRate={setDevProfitRate}
-          />
-        )}
+            {scene === 'practice' && (
+              <PracticeScene
+                selectedSubject={selectedSubject}
+                setSelectedSubject={setSelectedSubject}
+                onlyWrongMode={onlyWrongMode}
+                setOnlyWrongMode={setOnlyWrongMode}
+                selectedAnswers={selectedAnswers}
+                onClearAnswers={() => setSelectedAnswers({})}
+                wrongRecords={wrongRecords}
+                onSelectOption={handleSelectOption}
+              />
+            )}
 
-        {scene === 'notes' && (
-          <NotesScene
-            noteText={noteText}
-            setNoteText={setNoteText}
-            notebooks={notebooks}
-            activeNotebookId={activeNotebook?.id}
-            setActiveNotebookId={setActiveNotebookId}
-            onCreateNotebook={handleCreateNotebook}
-            onDeleteNotebook={handleDeleteNotebook}
-            wrongRecords={wrongRecords}
-            syncStatus={syncStatus}
-            onSaveNotes={handleManualSave}
-          />
+            {scene === 'essay' && (
+              <EssayScene onQuickSaveNote={handleQuickSaveNote} />
+            )}
+
+            {scene === 'wrongbook' && (
+              <WrongBookScene
+                wrongRecords={wrongRecords}
+                onSelectOption={handleSelectOption}
+                onRemoveWrongQuestion={handleRemoveWrongQuestion}
+                onQuickSaveNote={handleQuickSaveNote}
+              />
+            )}
+
+            {scene === 'abacus' && (
+              <AbacusScene
+                abacusTab={abacusTab}
+                setAbacusTab={setAbacusTab}
+                landTaxMode={landTaxMode}
+                setLandTaxMode={setLandTaxMode}
+                taxableLandValue={taxableLandValue}
+                setTaxableLandValue={setTaxableLandValue}
+                startingUnitValue={startingUnitValue}
+                setStartingUnitValue={setStartingUnitValue}
+                currentLandValue={currentLandValue}
+                setCurrentLandValue={setCurrentLandValue}
+                prevLandValue={prevLandValue}
+                setPrevLandValue={setPrevLandValue}
+                landValueTaxMode={landValueTaxMode}
+                setLandValueTaxMode={setLandValueTaxMode}
+                longHoldReduction={longHoldReduction}
+                setLongHoldReduction={setLongHoldReduction}
+                deedBaseValue={deedBaseValue}
+                setDeedBaseValue={setDeedBaseValue}
+                deedRate={deedRate}
+                setDeedRate={setDeedRate}
+                salePrice={salePrice}
+                setSalePrice={setSalePrice}
+                buyCost={buyCost}
+                setBuyCost={setBuyCost}
+                transferExpense={transferExpense}
+                setTransferExpense={setTransferExpense}
+                incomeTaxMode={incomeTaxMode}
+                setIncomeTaxMode={setIncomeTaxMode}
+                houseCurrentValue={houseCurrentValue}
+                setHouseCurrentValue={setHouseCurrentValue}
+                houseTaxRate={houseTaxRate}
+                setHouseTaxRate={setHouseTaxRate}
+                costNew={costNew}
+                setCostNew={setCostNew}
+                elapsedYears={elapsedYears}
+                setElapsedYears={setElapsedYears}
+                totalLifeYears={totalLifeYears}
+                setTotalLifeYears={setTotalLifeYears}
+                netIncome={netIncome}
+                setNetIncome={setNetIncome}
+                capRate={capRate}
+                setCapRate={setCapRate}
+                compPrice={compPrice}
+                setCompPrice={setCompPrice}
+                adjFactor={adjFactor}
+                setAdjFactor={setAdjFactor}
+                devTotalSales={devTotalSales}
+                setDevTotalSales={setDevTotalSales}
+                devDirectCost={devDirectCost}
+                setDevDirectCost={setDevDirectCost}
+                devIndirectCost={devIndirectCost}
+                setDevIndirectCost={setDevIndirectCost}
+                devInterestRate={devInterestRate}
+                setDevInterestRate={setDevInterestRate}
+                devProfitRate={devProfitRate}
+                setDevProfitRate={setDevProfitRate}
+              />
+            )}
+
+            {scene === 'notes' && (
+              <NotesScene
+                noteText={noteText}
+                setNoteText={setNoteText}
+                notebooks={notebooks}
+                activeNotebookId={activeNotebook?.id}
+                setActiveNotebookId={setActiveNotebookId}
+                onCreateNotebook={handleCreateNotebook}
+                onDeleteNotebook={handleDeleteNotebook}
+                wrongRecords={wrongRecords}
+                syncStatus={syncStatus}
+                onSaveNotes={handleManualSave}
+              />
+            )}
+          </>
         )}
       </main>
 
       <footer className="border-t-2 border-amber-900/20 bg-[#efe2c6] py-4 px-3 sm:px-4 text-center">
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-amber-950">
           <div className="font-black">
-            菜鳥私塾．不動產經紀人練功房 ｜ 作者：<span className="text-amber-800">見習菜鳥經紀人Q哥</span>
+            菜鳥私塾．不動產經紀人練功房 ｜ 作者：<span className="text-amber-800">見習菜鳥不動產經紀人Q哥</span>
           </div>
           <div className="font-bold text-rose-900 bg-rose-50/90 border border-rose-200 rounded-full px-3 py-1">
             © 版權所有・非經作者同意禁止翻錄重製或商用散布
