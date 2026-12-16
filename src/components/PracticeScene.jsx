@@ -1,503 +1,775 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
-  Shuffle,
-  Trophy,
-  RotateCcw,
-  GraduationCap,
-  CheckCircle2,
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  onAuthStateChanged,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import {
+  Scale,
+  LogIn,
+  LogOut,
   Flame,
-  RefreshCw,
+  Menu,
+  X,
 } from 'lucide-react';
-import { PRACTICE_QUESTIONS } from '../../data/questions/index.js';
-import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
-import { askMasterGemini } from '../../services/geminiService.js';
+import { askMasterGemini } from '../services/geminiService.js';
+import {
+  CORE_SUBJECTS,
+  isCorrectOption,
+  getDisplayArticleCount,
+  buildNormalizedLawLibrary,
+  pickRealPastExamQuiz,
+} from './utils/lawLibrary.js';
+import HallScene from './components/HallScene.jsx';
+import LibraryScene from './components/LibraryScene.jsx';
+import PracticeScene from './components/PracticeScene.jsx';
+import AbacusScene from './components/AbacusScene.jsx';
+import NotesScene from './components/NotesScene.jsx';
 
-const QUESTION_COUNTS = [10, 25, 50];
+const firebaseConfig = {
+  apiKey: 'AIzaSyCMVznz5Xe9Te2q53lUYpOV1109KlH8pOg',
+  authDomain: 'real-estate-broker-b8021.firebaseapp.com',
+  projectId: 'real-estate-broker-b8021',
+  storageBucket: 'real-estate-broker-b8021.firebasestorage.app',
+  messagingSenderId: '550602173239',
+  appId: '1:550602173239:web:667d55966a46f7f26988b2',
+  measurementId: 'G-XQXJ32LZ2W',
+};
 
-function getFlamboyantVerdict(score) {
-  if (score === 100) {
-    return {
-      badge: '👑 狀元及第．神機妙算百戰百勝',
-      headline: `滿分 ${score} 分！！太狂了吧！考場題庫在你眼底根本透明如玻璃！`,
-      sub: '這份精準度拿去考場直接橫著走，隔壁考生看你算題都會起立鼓掌！',
-      tone: 'from-amber-200 via-yellow-100 to-orange-200 border-amber-500 text-amber-950',
-    };
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const googleProvider = new GoogleAuthProvider();
+
+const normalizedLawLibrary = buildNormalizedLawLibrary();
+
+const DEFAULT_NOTEBOOKS = [
+  { id: 'nb-main', title: '總複習隨身筆記', subject: '土地法及相關稅法概要', content: '' },
+  { id: 'nb-civil', title: '民法物權與繼承重點', subject: '民法概要', content: '' },
+  { id: 'nb-broker', title: '經紀法規期限與罰則', subject: '不動產經紀相關法規概要', content: '' },
+  { id: 'nb-appraisal', title: '估價公式與折舊速記', subject: '不動產估價概要', content: '' },
+];
+
+function normalizeWrongRecords(rawWrongIds, rawWrongRecords) {
+  const map = {};
+  if (rawWrongRecords && typeof rawWrongRecords === 'object') {
+    Object.entries(rawWrongRecords).forEach(([id, val]) => {
+      if (val && typeof val === 'object') {
+        map[id] = { streak: Number(val.streak) || 0 };
+      }
+    });
   }
-  if (score >= 80) {
-    return {
-      badge: '🔥 榜眼之姿．功力大增氣勢如虹',
-      headline: `狂拿 ${score} 分！！實力已經穩穩踩在錄取線上方狂飆啦！`,
-      sub: '只差最後幾塊拼圖就能封神，把錯題交給 AI 夫子開光，下次直接衝破 95+！',
-      tone: 'from-emerald-100 via-teal-50 to-amber-100 border-emerald-500 text-emerald-950',
-    };
+  if (Array.isArray(rawWrongIds)) {
+    rawWrongIds.forEach((id) => {
+      if (id && !map[id]) {
+        map[id] = { streak: 0 };
+      }
+    });
   }
-  if (score >= 60) {
-    return {
-      badge: '⚔️ 俠客過關．穩紮穩打漸入佳境',
-      headline: `拿下 ${score} 分！！及格過關，練功房的內力正在高速灌注中！`,
-      sub: '考場最愛考的就是這幾個盲點，看一眼下方 AI 夫子教學，立刻把分數往上焊死！',
-      tone: 'from-sky-100 via-indigo-50 to-amber-100 border-indigo-400 text-indigo-950',
-    };
-  }
-  return {
-    badge: '💥 閉關破繭．越挫越勇逆轉勝預備',
-    headline: `本次 ${score} 分！！恭喜提前把地雷踩爆，考場上就不會再踩到啦！`,
-    sub: '每一次失手都是考前最賺的投資，讓 AI 夫子把這幾題拆得稀巴爛，下一回合直接翻盤！',
-    tone: 'from-rose-100 via-orange-50 to-amber-100 border-rose-400 text-rose-950',
-  };
+  return map;
 }
 
-export default function PracticeScene({
-  selectedSubject,
-  setSelectedSubject,
-  onlyWrongMode,
-  setOnlyWrongMode,
-  selectedAnswers,
-  setSelectedAnswers,
-  wrongRecords,
-  onSelectOption,
-}) {
-  const [selectedYear, setSelectedYear] = useState('全部年份');
-  const [questionLimit, setQuestionLimit] = useState(10);
-  const [sessionIds, setSessionIds] = useState([]);
-  const [sessionSeed, setSessionSeed] = useState(0);
-  const [scoreResult, setScoreResult] = useState(null);
-  const [wrongAiMap, setWrongAiMap] = useState({});
-  const [wrongAiLoadingId, setWrongAiLoadingId] = useState('');
-
-  const subjectQuestions = useMemo(() => {
-    return PRACTICE_QUESTIONS.filter((q) => q.subject === selectedSubject);
-  }, [selectedSubject]);
-
-  const availableYears = useMemo(() => {
-    const years = Array.from(new Set(subjectQuestions.map((q) => q.year).filter(Boolean)));
-    years.sort((a, b) => {
-      const na = parseInt(String(a).replace(/\D/g, ''), 10) || 0;
-      const nb = parseInt(String(b).replace(/\D/g, ''), 10) || 0;
-      return nb - na;
-    });
-    return ['全部年份', ...years];
-  }, [subjectQuestions]);
-
-  const buildExamSession = (subj, yr, limit, wrongOnly) => {
-    let pool = PRACTICE_QUESTIONS.filter((q) => q.subject === subj);
-    if (yr !== '全部年份') {
-      pool = pool.filter((q) => q.year === yr);
+export default function App() {
+  useEffect(() => {
+    const prodHost = 'real-estate-broker-swart.vercel.app';
+    const { hostname, pathname, search, hash } = window.location;
+    const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+    if (!isLocal && hostname !== prodHost && hostname.endsWith('.vercel.app')) {
+      window.location.replace(`https://${prodHost}${pathname}${search}${hash}`);
     }
-    if (wrongOnly) {
-      pool = pool.filter((q) => Boolean(wrongRecords[q.id]));
-    }
-    const copy = [...pool];
-    for (let i = copy.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    return copy.slice(0, limit).map((q) => q.id);
+  }, []);
+
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [scene, setScene] = useState('hall');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeHallSubject, setActiveHallSubject] = useState('土地法及相關稅法概要');
+
+  const defaultLaw = normalizedLawLibrary[0] || {
+    id: 'fallback-law',
+    category: '土地法及相關稅法概要',
+    name: '法規資料庫',
+    mojUrl: 'https://law.moj.gov.tw/Index.aspx',
+    description: '依全國法規資料庫基準整理。',
+    articles: [],
+  };
+  const [selectedLawId, setSelectedLawId] = useState(defaultLaw.id);
+  const [selectedChapter, setSelectedChapter] = useState('全部');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [activeArticleNum, setActiveArticleNum] = useState(
+    defaultLaw.articles[0]?.num || ''
+  );
+
+  const [aiCache, setAiCache] = useState({});
+  const [aiLoadingKey, setAiLoadingKey] = useState('');
+  const [aiError, setAiError] = useState('');
+
+  const [drawnQuizByKey, setDrawnQuizByKey] = useState({});
+  const [drawnAnswerByKey, setDrawnAnswerByKey] = useState({});
+  const [drawSeedByKey, setDrawSeedByKey] = useState({});
+
+  const [selectedSubject, setSelectedSubject] = useState('土地法及相關稅法概要');
+  const [onlyWrongMode, setOnlyWrongMode] = useState(false);
+  const [selectedAnswers, setSelectedAnswers] = useState({});
+  const [wrongRecords, setWrongRecords] = useState({});
+  const [notebooks, setNotebooks] = useState(DEFAULT_NOTEBOOKS);
+  const [activeNotebookId, setActiveNotebookId] = useState(DEFAULT_NOTEBOOKS[0].id);
+  const [syncStatus, setSyncStatus] = useState('尚未同步');
+
+  const [abacusTab, setAbacusTab] = useState('landTax');
+  const [landTaxMode, setLandTaxMode] = useState('progressive');
+  const [taxableLandValue, setTaxableLandValue] = useState('10000000');
+  const [startingUnitValue, setStartingUnitValue] = useState('1000000');
+
+  const [currentLandValue, setCurrentLandValue] = useState('15000000');
+  const [prevLandValue, setPrevLandValue] = useState('10000000');
+  const [landValueTaxMode, setLandValueTaxMode] = useState('onceLife10');
+  const [longHoldReduction, setLongHoldReduction] = useState('0');
+
+  const [deedBaseValue, setDeedBaseValue] = useState('5000000');
+  const [deedRate, setDeedRate] = useState('0.06');
+
+  const [salePrice, setSalePrice] = useState('18000000');
+  const [buyCost, setBuyCost] = useState('12000000');
+  const [transferExpense, setTransferExpense] = useState('800000');
+  const [incomeTaxMode, setIncomeTaxMode] = useState('0.35');
+
+  const [houseCurrentValue, setHouseCurrentValue] = useState('2000000');
+  const [houseTaxRate, setHouseTaxRate] = useState('0.032');
+
+  const [costNew, setCostNew] = useState('8000000');
+  const [elapsedYears, setElapsedYears] = useState('10');
+  const [totalLifeYears, setTotalLifeYears] = useState('50');
+  const [netIncome, setNetIncome] = useState('600000');
+  const [capRate, setCapRate] = useState('0.025');
+  const [compPrice, setCompPrice] = useState('12000000');
+  const [adjFactor, setAdjFactor] = useState('1.05');
+  const [devTotalSales, setDevTotalSales] = useState('100000000');
+  const [devDirectCost, setDevDirectCost] = useState('45000000');
+  const [devIndirectCost, setDevIndirectCost] = useState('8000000');
+  const [devInterestRate, setDevInterestRate] = useState('0.04');
+  const [devProfitRate, setDevProfitRate] = useState('0.15');
+
+  const activeNotebook = useMemo(() => {
+    return notebooks.find((nb) => nb.id === activeNotebookId) || notebooks[0];
+  }, [notebooks, activeNotebookId]);
+
+  const noteText = activeNotebook?.content || '';
+
+  const setNoteText = (nextContent) => {
+    setNotebooks((prev) =>
+      prev.map((nb) =>
+        nb.id === activeNotebook?.id ? { ...nb, content: nextContent } : nb
+      )
+    );
   };
 
-  const clearSessionAnswers = (idsToClear) => {
-    if (!Array.isArray(idsToClear) || idsToClear.length === 0) return;
-    setSelectedAnswers((prev) => {
+  const navigateScene = (nextScene) => {
+    setScene(nextScene);
+    setDrawerOpen(false);
+  };
+
+  const handleJumpToWrongBook = () => {
+    setScene('notes');
+    setDrawerOpen(false);
+    setTimeout(() => {
+      const el = document.getElementById('wrong-book-section');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleStartWrongPracticeBySubject = (subj) => {
+    if (CORE_SUBJECTS.includes(subj)) {
+      setSelectedSubject(subj);
+    }
+    setOnlyWrongMode(true);
+    setScene('practice');
+    setDrawerOpen(false);
+  };
+
+  const openLawDirectly = (lawId) => {
+    const targetLaw =
+      normalizedLawLibrary.find((l) => l.id === lawId) || defaultLaw;
+    setSelectedLawId(targetLaw.id);
+    setSelectedChapter('全部');
+    setSearchTerm('');
+    setActiveArticleNum(targetLaw.articles[0]?.num || '');
+    setAiError('');
+    setScene('library');
+    setDrawerOpen(false);
+  };
+
+  const lawsGroupedBySubject = useMemo(() => {
+    const map = {};
+    CORE_SUBJECTS.forEach((subj) => {
+      map[subj] = [];
+    });
+    normalizedLawLibrary.forEach((law) => {
+      const subj = CORE_SUBJECTS.includes(law.category)
+        ? law.category
+        : '土地法及相關稅法概要';
+      map[subj].push(law);
+    });
+    return map;
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (currentUser) => {
+      setUser(currentUser);
+      setAuthLoading(false);
+      if (currentUser) {
+        await loadUserCloudData(currentUser.uid);
+      } else {
+        setNotebooks(DEFAULT_NOTEBOOKS);
+        setActiveNotebookId(DEFAULT_NOTEBOOKS[0].id);
+        setWrongRecords({});
+        setSyncStatus('未登入（登入後可同步至雲端）');
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  const loadUserCloudData = async (uid) => {
+    try {
+      setSyncStatus('讀取雲端中...');
+      const snap = await getDoc(doc(db, 'users', uid));
+      if (snap.exists()) {
+        const data = snap.data();
+        const normalizedWrong = normalizeWrongRecords(data.wrongIds, data.wrongRecords);
+        setWrongRecords(normalizedWrong);
+
+        if (Array.isArray(data.notebooks) && data.notebooks.length > 0) {
+          setNotebooks(data.notebooks);
+          setActiveNotebookId(data.activeNotebookId || data.notebooks[0].id);
+        } else if (typeof data.note === 'string') {
+          const migrated = DEFAULT_NOTEBOOKS.map((nb, i) =>
+            i === 0 ? { ...nb, content: data.note } : nb
+          );
+          setNotebooks(migrated);
+          setActiveNotebookId(migrated[0].id);
+        }
+      }
+      setSyncStatus('已同步至個人 Firebase 雲端');
+    } catch (err) {
+      console.error(err);
+      setSyncStatus('雲端同步失敗（請確認 Firestore 規則）');
+    }
+  };
+
+  const saveUserCloudData = async (
+    nextNotebooks = notebooks,
+    nextWrongRecords = wrongRecords,
+    nextActiveId = activeNotebook?.id || DEFAULT_NOTEBOOKS[0].id
+  ) => {
+    const currentNb =
+      nextNotebooks.find((n) => n.id === nextActiveId) || nextNotebooks[0];
+    const wrongIdsArr = Object.keys(nextWrongRecords);
+
+    if (!user) {
+      setSyncStatus('已更新本機暫存（登入後可同步至雲端）');
+      return;
+    }
+    try {
+      setSyncStatus('儲存至雲端中...');
+      await setDoc(
+        doc(db, 'users', user.uid),
+        {
+          note: currentNb?.content || '',
+          notebooks: nextNotebooks,
+          activeNotebookId: nextActiveId,
+          wrongIds: wrongIdsArr,
+          wrongRecords: nextWrongRecords,
+          updatedAt: serverTimestamp(),
+          email: user.email || '',
+        },
+        { merge: true }
+      );
+      setSyncStatus('已同步至個人 Firebase 雲端');
+    } catch (err) {
+      console.error(err);
+      setSyncStatus('雲端同步失敗（請確認 Firestore 規則）');
+    }
+  };
+
+  const handleManualSave = async (nextNote, nextWrong) => {
+    if (!user) {
+      alert('請先點擊右上角「Google 登入存雲端」再儲存！');
+      return;
+    }
+    await saveUserCloudData(notebooks, nextWrong || wrongRecords, activeNotebook?.id);
+  };
+
+  const handleQuickSaveNote = async (snippet, meta = {}) => {
+    const updatedNotebooks = notebooks.map((nb) => {
+      if (nb.id !== activeNotebook?.id) return nb;
+      const prev = nb.content ? `${nb.content}\n\n` : '';
+      return {
+        ...nb,
+        subject: meta.subject || nb.subject,
+        content: `${prev}${snippet}`,
+      };
+    });
+    setNotebooks(updatedNotebooks);
+    await saveUserCloudData(updatedNotebooks, wrongRecords, activeNotebook?.id);
+  };
+
+  const handleCreateNotebook = async ({ title, subject }) => {
+    const newId = `nb-${Date.now()}`;
+    const created = { id: newId, title, subject, content: '' };
+    const nextList = [created, ...notebooks];
+    setNotebooks(nextList);
+    setActiveNotebookId(newId);
+    await saveUserCloudData(nextList, wrongRecords, newId);
+  };
+
+  const handleDeleteNotebook = async (targetId) => {
+    if (notebooks.length <= 1) return;
+    const filtered = notebooks.filter((n) => n.id !== targetId);
+    const nextActive =
+      activeNotebookId === targetId ? filtered[0].id : activeNotebookId;
+    setNotebooks(filtered);
+    setActiveNotebookId(nextActive);
+    await saveUserCloudData(filtered, wrongRecords, nextActive);
+  };
+
+  const handleGoogleLogin = async () => {
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/network-request-failed') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirErr) {
+          alert(`Google 登入未完成：${redirErr.message}`);
+          return;
+        }
+      }
+      alert(`Google 登入未完成：${err.message}`);
+    }
+  };
+
+  const handleGoogleLogout = async () => {
+    await signOut(auth);
+  };
+
+  const handleAskMaster = async (lawObj, article, forceRefresh = false) => {
+    if (!article) return;
+    const targetLaw = lawObj || defaultLaw;
+    const cacheKey = `${targetLaw.id}_${article.num}`;
+    setAiError('');
+
+    const nextSeed = (drawSeedByKey[cacheKey] || 0) + 1;
+    setDrawSeedByKey((prev) => ({ ...prev, [cacheKey]: nextSeed }));
+    const realQ = pickRealPastExamQuiz({
+      lawName: targetLaw.name,
+      articleNum: article.num,
+      seed: nextSeed,
+    });
+    setDrawnQuizByKey((prev) => ({ ...prev, [cacheKey]: realQ }));
+    setDrawnAnswerByKey((prev) => {
       const next = { ...prev };
-      idsToClear.forEach((id) => {
-        delete next[id];
+      delete next[cacheKey];
+      return next;
+    });
+
+    if (aiCache[cacheKey] && !forceRefresh) return;
+
+    setAiLoadingKey(cacheKey);
+    try {
+      const aiResult = await askMasterGemini({
+        lawName: targetLaw.name,
+        articleNum: article.num,
+        articleText: article.text,
       });
+      setAiCache((prev) => ({ ...prev, [cacheKey]: aiResult }));
+    } catch (err) {
+      setAiError(err?.message || 'AI 夫子目前無法連線，請確認 VITE_GEMINI_API_KEY 後再試。');
+    } finally {
+      setAiLoadingKey('');
+    }
+  };
+
+  const handleRedrawInstantQuiz = (cacheKey, lawObj, article) => {
+    if (!cacheKey || !article) return;
+    const targetLaw = lawObj || defaultLaw;
+    const prevSeed = drawSeedByKey[cacheKey] || 0;
+    const nextSeed = prevSeed + 1;
+    setDrawSeedByKey((prev) => ({ ...prev, [cacheKey]: nextSeed }));
+    const nextQ = pickRealPastExamQuiz({
+      lawName: targetLaw.name,
+      articleNum: article.num,
+      seed: nextSeed,
+    });
+    setDrawnQuizByKey((prev) => ({ ...prev, [cacheKey]: nextQ }));
+    setDrawnAnswerByKey((prev) => {
+      const next = { ...prev };
+      delete next[cacheKey];
       return next;
     });
   };
 
-  useEffect(() => {
-    if (!CORE_SUBJECTS.includes(selectedSubject)) {
-      setSelectedSubject(CORE_SUBJECTS[0]);
-      return;
-    }
-    const nextIds = buildExamSession(
-      selectedSubject,
-      selectedYear,
-      questionLimit,
-      onlyWrongMode
-    );
-    clearSessionAnswers([...sessionIds, ...nextIds]);
-    setSessionIds(nextIds);
-    setScoreResult(null);
-    setWrongAiMap({});
-  }, [selectedSubject, selectedYear, questionLimit, onlyWrongMode]);
-
-  const activeQuestions = useMemo(() => {
-    const qMap = new Map(PRACTICE_QUESTIONS.map((q) => [q.id, q]));
-    return sessionIds.map((id) => qMap.get(id)).filter(Boolean);
-  }, [sessionIds]);
-
-  const subjectWrongCount = useMemo(() => {
-    return PRACTICE_QUESTIONS.filter(
-      (q) => q.subject === selectedSubject && Boolean(wrongRecords[q.id])
-    ).length;
-  }, [selectedSubject, wrongRecords]);
-
-  const handleReshuffleSubject = () => {
-    setSessionSeed((s) => s + 1);
-    const nextIds = buildExamSession(
-      selectedSubject,
-      selectedYear,
-      questionLimit,
-      onlyWrongMode
-    );
-    clearSessionAnswers([...sessionIds, ...nextIds]);
-    setSessionIds(nextIds);
-    setScoreResult(null);
-    setWrongAiMap({});
+  const handleRecordWrongQuestion = async (questionId) => {
+    if (!questionId) return;
+    const nextWrong = {
+      ...wrongRecords,
+      [questionId]: { streak: 0 },
+    };
+    setWrongRecords(nextWrong);
+    await saveUserCloudData(notebooks, nextWrong, activeNotebook?.id);
   };
 
-  const handleFetchWrongAi = async (q, forceRetry = false) => {
-    if (!q) return;
-    if (wrongAiMap[q.id]?.data && !forceRetry) return;
-    setWrongAiLoadingId(q.id);
-    try {
-      const pickedIdx = selectedAnswers[q.id];
-      const wrongOptText =
-        pickedIdx !== undefined && q.options[pickedIdx] ? q.options[pickedIdx] : '未作答';
-      const rightOptText = q.options[q.answerIndex] || '';
-      const res = await askMasterGemini({
-        lawName: `${q.lawName}（${q.year} ${q.subject} 錯題教學）`,
-        articleNum: q.articleKey || '',
-        articleText: [
-          `題目：${q.question}`,
-          `作答選擇：${wrongOptText}`,
-          `標準答案：${rightOptText}`,
-          `考點解析：${q.explanation}`,
-        ].join('\n'),
-      });
-      setWrongAiMap((prev) => ({ ...prev, [q.id]: { data: res } }));
-    } catch (err) {
-      setWrongAiMap((prev) => ({
-        ...prev,
-        [q.id]: { error: err?.message || 'AI 教學解析暫時無法連線' },
-      }));
-    } finally {
-      setWrongAiLoadingId('');
-    }
+  const handleRemoveWrongQuestion = async (questionId) => {
+    if (!questionId) return;
+    const nextWrong = { ...wrongRecords };
+    delete nextWrong[questionId];
+    setWrongRecords(nextWrong);
+    await saveUserCloudData(notebooks, nextWrong, activeNotebook?.id);
   };
 
-  const handleGradeExam = async () => {
-    if (activeQuestions.length === 0) return;
-    let correctCount = 0;
-    const wrongList = [];
+  const handleSelectOption = async (question, optIdx) => {
+    setSelectedAnswers((prev) => ({ ...prev, [question.id]: optIdx }));
+    const correct = isCorrectOption(question, optIdx);
+    const existing = wrongRecords[question.id];
+    const nextWrong = { ...wrongRecords };
 
-    activeQuestions.forEach((q) => {
-      const picked = selectedAnswers[q.id];
-      if (picked !== undefined && isCorrectOption(q, picked)) {
-        correctCount += 1;
-      } else {
-        wrongList.push(q);
+    if (correct) {
+      if (existing) {
+        const nextStreak = (existing.streak || 0) + 1;
+        if (onlyWrongMode && nextStreak >= 3) {
+          delete nextWrong[question.id];
+        } else {
+          nextWrong[question.id] = { streak: nextStreak };
+        }
       }
-    });
-
-    const score = Math.round((correctCount / activeQuestions.length) * 100);
-    setScoreResult({
-      score,
-      correctCount,
-      totalCount: activeQuestions.length,
-      wrongCount: wrongList.length,
-    });
-
-    for (const wq of wrongList) {
-      if (!wrongAiMap[wq.id]?.data) {
-        await handleFetchWrongAi(wq, false);
-      }
+    } else {
+      nextWrong[question.id] = { streak: 0 };
     }
+
+    setWrongRecords(nextWrong);
+    await saveUserCloudData(notebooks, nextWrong, activeNotebook?.id);
   };
 
-  const verdict = scoreResult ? getFlamboyantVerdict(scoreResult.score) : null;
+  const wrongCount = Object.keys(wrongRecords).length;
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-4 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
-          <div>
-            <h2 className="text-base font-black text-amber-950">
-              演武練功場．四大專業考科實戰測驗
-            </h2>
-            <p className="text-xs text-stone-600">
-              指定專業考科、年份與題數，單科大洗牌出題；交卷百分配分並由 AI 夫子逐題解析錯題
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setOnlyWrongMode((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                onlyWrongMode
-                  ? 'border-orange-500 bg-orange-100 text-orange-950'
-                  : 'border-stone-300 bg-stone-50 text-stone-700 hover:bg-stone-100'
-              }`}
-            >
-              <Flame className="h-3.5 w-3.5" />
-              {onlyWrongMode
-                ? `本科錯題模式（${subjectWrongCount} 題・連對3題畢業）`
-                : `本科錯題（${subjectWrongCount}）`}
-            </button>
-            <button
-              type="button"
-              onClick={handleReshuffleSubject}
-              className="inline-flex items-center gap-1 rounded-xl bg-amber-800 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-amber-900"
-            >
-              <Shuffle className="h-3.5 w-3.5" />
-              單科大洗牌重抽
-            </button>
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-extrabold text-amber-900">1. 選擇四大專業考科</div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {CORE_SUBJECTS.map((subj) => {
-              const active = selectedSubject === subj;
-              const totalInSubj = PRACTICE_QUESTIONS.filter((q) => q.subject === subj).length;
-              return (
+    <div className="min-h-screen bg-[#fbf6ea] text-stone-800">
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-stone-950/40 backdrop-blur-[1px]"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col justify-between border-r-2 border-amber-900/25 bg-[#fffaf0] p-5 shadow-2xl overflow-y-auto">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between border-b border-amber-900/15 pb-3">
+                <div className="flex items-center gap-2">
+                  <Scale className="h-5 w-5 text-amber-800" />
+                  <span className="text-base font-black text-amber-950">青雲私塾．側拉選單</span>
+                </div>
                 <button
-                  key={subj}
                   type="button"
-                  onClick={() => {
-                    setSelectedSubject(subj);
-                    setSelectedYear('全部年份');
-                  }}
-                  className={`rounded-xl border-2 px-3 py-2.5 text-left transition ${
-                    active
-                      ? 'border-amber-900 bg-amber-900 text-amber-50 shadow-sm'
-                      : 'border-amber-900/15 bg-[#fffcf5] text-stone-900 hover:border-amber-700 hover:bg-amber-50'
-                  }`}
+                  onClick={() => setDrawerOpen(false)}
+                  className="rounded-lg p-1.5 text-stone-600 hover:bg-amber-100"
                 >
-                  <div className="text-xs font-black">{subj}</div>
-                  <div
-                    className={`text-[11px] mt-0.5 ${
-                      active ? 'text-amber-200' : 'text-stone-500'
-                    }`}
-                  >
-                    題庫共 {totalInSubj} 題
-                  </div>
+                  <X className="h-4 w-4" />
                 </button>
-              );
-            })}
-          </div>
-        </div>
+              </div>
 
-        <div className="grid gap-3 md:grid-cols-2 pt-1">
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-extrabold text-amber-900">2. 選擇考試年份</div>
-            <div className="flex flex-wrap gap-1.5">
-              {availableYears.map((yr) => (
-                <button
-                  key={yr}
-                  type="button"
-                  onClick={() => setSelectedYear(yr)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                    selectedYear === yr
-                      ? 'bg-amber-800 text-white'
-                      : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                  }`}
-                >
-                  {yr}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-extrabold text-amber-900">3. 選擇測驗題數</div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex gap-1.5">
-                {QUESTION_COUNTS.map((cnt) => (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-extrabold text-amber-800">練功大廳與工具</div>
+                {[
+                  { key: 'hall', label: '🏮 私塾大廳' },
+                  { key: 'library', label: '📚 藏經書櫃' },
+                  { key: 'practice', label: '⚔️ 演武練功場' },
+                  { key: 'abacus', label: '🧮 算盤帳房' },
+                  { key: 'notes', label: '📝 隨身書笈' },
+                ].map((item) => (
                   <button
-                    key={cnt}
+                    key={item.key}
                     type="button"
-                    onClick={() => setQuestionLimit(cnt)}
-                    className={`rounded-lg px-3 py-1 text-xs font-extrabold transition ${
-                      questionLimit === cnt
+                    onClick={() => navigateScene(item.key)}
+                    className={`w-full rounded-xl px-3.5 py-2 text-left text-xs font-extrabold transition ${
+                      scene === item.key
                         ? 'bg-amber-900 text-amber-50'
-                        : 'bg-amber-50 text-amber-950 border border-amber-900/15 hover:bg-amber-100'
+                        : 'bg-white text-stone-800 hover:bg-amber-100/70 border border-amber-900/10'
                     }`}
                   >
-                    {cnt} 題
+                    {item.label}
                   </button>
                 ))}
               </div>
-              <span className="text-xs font-bold text-stone-600">
-                本輪出題：{activeQuestions.length} 題（洗牌 #{sessionSeed}）
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {scoreResult && verdict && (
-        <div
-          className={`rounded-3xl border-2 bg-gradient-to-r p-6 shadow-lg space-y-2 ${verdict.tone}`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-black shadow-sm">
-              <Trophy className="h-4 w-4 text-amber-600" />
-              {verdict.badge}
-            </span>
-            <span className="text-3xl font-black tracking-tight">
-              {scoreResult.score} / 100 分
-            </span>
-          </div>
-          <h3 className="text-lg md:text-xl font-black leading-snug">{verdict.headline}</h3>
-          <p className="text-xs md:text-sm font-semibold opacity-90">{verdict.sub}</p>
-          <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-            <span>
-              答對 {scoreResult.correctCount} 題／共 {scoreResult.totalCount} 題（錯題{' '}
-              {scoreResult.wrongCount} 題）
-            </span>
+              <div className="space-y-2">
+                <div className="text-[11px] font-extrabold text-amber-800">
+                  直達典籍（共 {normalizedLawLibrary.length} 部）
+                </div>
+                <div className="space-y-1">
+                  {normalizedLawLibrary.map((law) => (
+                    <button
+                      key={law.id}
+                      type="button"
+                      onClick={() => openLawDirectly(law.id)}
+                      className="flex w-full items-center justify-between rounded-xl border border-amber-900/10 bg-white px-3 py-2 text-left text-xs hover:border-amber-700 hover:bg-amber-50"
+                    >
+                      <span className="font-bold text-stone-900">{law.name}</span>
+                      <span className="text-[11px] font-bold text-amber-800">
+                        {getDisplayArticleCount(law)} 條
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-amber-900/15 text-[11px] text-stone-500">
+              {syncStatus}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <header className="sticky top-0 z-30 border-b-2 border-amber-900/20 bg-[#f5ebd6]/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={handleReshuffleSubject}
-              className="inline-flex items-center gap-1 rounded-xl bg-stone-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-stone-800"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="開啟側拉選單"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              再戰一輪
+              <Menu className="h-5 w-5" />
+            </button>
+
+            <button onClick={() => navigateScene('hall')} className="flex items-center gap-3 text-left">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
+                <Scale className="h-6 w-6" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-lg font-extrabold text-amber-950">
+                    青雲私塾．不動產經紀人練功房
+                  </span>
+                  <span className="rounded-full bg-amber-900/10 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                    卡通私塾版
+                  </span>
+                </div>
+                <p className="text-xs text-stone-600">
+                  全國法規資料庫逐條原文 × 隔壁專業房仲夫子解說 × 雲端錯題筆記
+                </p>
+              </div>
             </button>
           </div>
-        </div>
-      )}
 
-      {activeQuestions.map((q, qIdx) => {
-        const chosen = selectedAnswers[q.id];
-        const streak = wrongRecords[q.id]?.streak || 0;
-        const isWrong =
-          Boolean(wrongAiMap[q.id]) || (chosen !== undefined && !isCorrectOption(q, chosen));
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 rounded-xl bg-amber-900/5 p-1">
+              {[
+                { key: 'hall', label: '私塾大廳' },
+                { key: 'library', label: '藏經書櫃' },
+                { key: 'practice', label: '演武練功場' },
+                { key: 'abacus', label: '算盤帳房' },
+                { key: 'notes', label: '隨身書笈' },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => navigateScene(tab.key)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                    scene === tab.key
+                      ? 'bg-amber-800 text-amber-50 shadow-sm'
+                      : 'text-amber-950/80 hover:bg-amber-900/10'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
 
-        return (
-          <div
-            key={`${q.id}-${sessionSeed}-${onlyWrongMode ? 'w' : 'a'}`}
-            className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-800">
-              <span>
-                第 {qIdx + 1} 題 • {q.year} • {q.subject}
-              </span>
-              <div className="flex items-center gap-1.5">
-                {wrongRecords[q.id] && (
-                  <span className="rounded-md bg-orange-100 px-2 py-0.5 text-[11px] font-extrabold text-orange-900">
-                    連對進度：{streak} / 3
-                  </span>
-                )}
-                <span className="rounded-md bg-amber-100 px-2 py-0.5 text-amber-950">
-                  {q.lawName}・{q.articleKey}
+            <button
+              type="button"
+              onClick={handleJumpToWrongBook}
+              title="點擊直接跳轉至錯題本"
+              className="inline-flex items-center gap-1 rounded-xl border border-orange-300 bg-orange-50 px-2.5 py-1.5 text-xs font-bold text-orange-800 hover:bg-orange-100 transition cursor-pointer"
+            >
+              <Flame className="h-3.5 w-3.5" />
+              錯題：{wrongCount}
+            </button>
+
+            {authLoading ? (
+              <span className="text-xs text-stone-500">驗證中...</span>
+            ) : user ? (
+              <div className="flex items-center gap-2">
+                <span className="rounded-xl border border-amber-900/20 bg-white px-3 py-1.5 text-xs font-bold text-amber-950">
+                  {user.displayName || user.email}
                 </span>
+                <button
+                  onClick={handleGoogleLogout}
+                  className="inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  登出
+                </button>
               </div>
-            </div>
-
-            <h3 className="text-sm font-extrabold text-stone-900 leading-relaxed">
-              {q.question}
-            </h3>
-
-            <div className="grid gap-2 sm:grid-cols-2">
-              {q.options.map((opt, idx) => {
-                const isPicked = chosen === idx;
-                const isRight = isCorrectOption(q, idx);
-                let style =
-                  'border-stone-200 bg-stone-50 text-stone-800 hover:bg-amber-50';
-                if (chosen !== undefined) {
-                  if (isRight) {
-                    style = 'border-emerald-500 bg-emerald-50 text-emerald-900 font-bold';
-                  } else if (isPicked) {
-                    style = 'border-rose-400 bg-rose-50 text-rose-900';
-                  }
-                }
-                return (
-                  <button
-                    type="button"
-                    key={idx}
-                    onClick={() => onSelectOption(q, idx)}
-                    className={`rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${style}`}
-                  >
-                    {opt}
-                  </button>
-                );
-              })}
-            </div>
-
-            {chosen !== undefined && (
-              <div className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-stone-700 space-y-1">
-                <div className="flex items-center gap-1 font-bold text-amber-950">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
-                  <span>解析：</span>
-                </div>
-                <div>{q.explanation}</div>
-              </div>
-            )}
-
-            {isWrong && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 text-xs font-black text-rose-950">
-                    <GraduationCap className="h-4 w-4 text-rose-700" />
-                    AI 夫子錯題教學解析
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleFetchWrongAi(q, true)}
-                    disabled={wrongAiLoadingId === q.id}
-                    className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-800 disabled:opacity-50"
-                  >
-                    <RefreshCw className="h-3 w-3" />
-                    {wrongAiLoadingId === q.id
-                      ? '解析生成中...'
-                      : wrongAiMap[q.id]?.data
-                      ? '重新解析'
-                      : '呼叫／重試 AI 教學'}
-                  </button>
-                </div>
-
-                {wrongAiLoadingId === q.id && (
-                  <p className="text-xs text-rose-800">AI 夫子正在拆解本題考點與陷阱...</p>
-                )}
-
-                {wrongAiMap[q.id]?.error && (
-                  <p className="text-xs font-semibold text-rose-900">
-                    {wrongAiMap[q.id].error}（請點右上角「呼叫／重試 AI 教學」再試一次）
-                  </p>
-                )}
-
-                {wrongAiMap[q.id]?.data?.plainSegments?.length > 0 && (
-                  <div className="space-y-2 rounded-lg bg-white p-3 border border-rose-200">
-                    {wrongAiMap[q.id].data.plainSegments.map((seg, sIdx) => (
-                      <div key={sIdx} className="space-y-1">
-                        <div className="text-xs font-black text-rose-950">【{seg.title}】</div>
-                        {seg.paragraphs.map((p, pIdx) => (
-                          <p key={pIdx} className="text-xs leading-relaxed text-stone-800">
-                            {p}
-                          </p>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+            ) : (
+              <button
+                onClick={handleGoogleLogin}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-800 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-900"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Google 登入存雲端
+              </button>
             )}
           </div>
-        );
-      })}
-
-      {activeQuestions.length > 0 && (
-        <div className="flex justify-end pt-2">
-          <button
-            type="button"
-            onClick={handleGradeExam}
-            className="inline-flex items-center gap-2 rounded-2xl bg-amber-900 px-6 py-3 text-sm font-black text-amber-50 shadow-md hover:bg-amber-950 transition cursor-pointer"
-          >
-            <Trophy className="h-4 w-4 text-amber-300" />
-            交卷浮誇打分（100分制）＋ 錯題 AI 解析
-          </button>
         </div>
-      )}
+      </header>
 
-      {activeQuestions.length === 0 && (
-        <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-8 text-center text-xs text-stone-600">
-          目前篩選條件下沒有題目（若在本科錯題模式，表示此考科目前無待複習錯題）。
-        </div>
-      )}
+      <main className="mx-auto max-w-7xl px-4 py-6">
+        {scene === 'hall' && (
+          <HallScene
+            normalizedLawLibrary={normalizedLawLibrary}
+            lawsGroupedBySubject={lawsGroupedBySubject}
+            activeHallSubject={activeHallSubject}
+            setActiveHallSubject={setActiveHallSubject}
+            defaultLawId={defaultLaw.id}
+            syncStatus={syncStatus}
+            onOpenLawDirectly={openLawDirectly}
+            onNavigateScene={navigateScene}
+            onOpenDrawer={() => setDrawerOpen(true)}
+            onGoToAppraisal={() => {
+              setAbacusTab('appraisal');
+              navigateScene('abacus');
+            }}
+          />
+        )}
+
+        {scene === 'library' && (
+          <LibraryScene
+            normalizedLawLibrary={normalizedLawLibrary}
+            defaultLaw={defaultLaw}
+            selectedLawId={selectedLawId}
+            setSelectedLawId={setSelectedLawId}
+            selectedChapter={selectedChapter}
+            setSelectedChapter={setSelectedChapter}
+            searchTerm={searchTerm}
+            setSearchTerm={setSearchTerm}
+            activeArticleNum={activeArticleNum}
+            setActiveArticleNum={setActiveArticleNum}
+            aiCache={aiCache}
+            aiLoadingKey={aiLoadingKey}
+            aiError={aiError}
+            setAiError={setAiError}
+            drawnQuizByKey={drawnQuizByKey}
+            setDrawnQuizByKey={setDrawnQuizByKey}
+            drawnAnswerByKey={drawnAnswerByKey}
+            setDrawnAnswerByKey={setDrawnAnswerByKey}
+            onAskMaster={handleAskMaster}
+            onRedrawInstantQuiz={handleRedrawInstantQuiz}
+            onQuickSaveNote={handleQuickSaveNote}
+            onRecordWrongQuestion={handleRecordWrongQuestion}
+          />
+        )}
+
+        {scene === 'practice' && (
+          <PracticeScene
+            selectedSubject={selectedSubject}
+            setSelectedSubject={setSelectedSubject}
+            onlyWrongMode={onlyWrongMode}
+            setOnlyWrongMode={setOnlyWrongMode}
+            selectedAnswers={selectedAnswers}
+            setSelectedAnswers={setSelectedAnswers}
+            wrongRecords={wrongRecords}
+            onSelectOption={handleSelectOption}
+          />
+        )}
+
+        {scene === 'abacus' && (
+          <AbacusScene
+            abacusTab={abacusTab}
+            setAbacusTab={setAbacusTab}
+            landTaxMode={landTaxMode}
+            setLandTaxMode={setLandTaxMode}
+            taxableLandValue={taxableLandValue}
+            setTaxableLandValue={setTaxableLandValue}
+            startingUnitValue={startingUnitValue}
+            setStartingUnitValue={setStartingUnitValue}
+            currentLandValue={currentLandValue}
+            setCurrentLandValue={setCurrentLandValue}
+            prevLandValue={prevLandValue}
+            setPrevLandValue={setPrevLandValue}
+            landValueTaxMode={landValueTaxMode}
+            setLandValueTaxMode={setLandValueTaxMode}
+            longHoldReduction={longHoldReduction}
+            setLongHoldReduction={setLongHoldReduction}
+            deedBaseValue={deedBaseValue}
+            setDeedBaseValue={setDeedBaseValue}
+            deedRate={deedRate}
+            setDeedRate={setDeedRate}
+            salePrice={salePrice}
+            setSalePrice={setSalePrice}
+            buyCost={buyCost}
+            setBuyCost={setBuyCost}
+            transferExpense={transferExpense}
+            setTransferExpense={setTransferExpense}
+            incomeTaxMode={incomeTaxMode}
+            setIncomeTaxMode={setIncomeTaxMode}
+            houseCurrentValue={houseCurrentValue}
+            setHouseCurrentValue={setHouseCurrentValue}
+            houseTaxRate={houseTaxRate}
+            setHouseTaxRate={setHouseTaxRate}
+            costNew={costNew}
+            setCostNew={setCostNew}
+            elapsedYears={elapsedYears}
+            setElapsedYears={setElapsedYears}
+            totalLifeYears={totalLifeYears}
+            setTotalLifeYears={setTotalLifeYears}
+            netIncome={netIncome}
+            setNetIncome={setNetIncome}
+            capRate={capRate}
+            setCapRate={setCapRate}
+            compPrice={compPrice}
+            setCompPrice={setCompPrice}
+            adjFactor={adjFactor}
+            setAdjFactor={setAdjFactor}
+            devTotalSales={devTotalSales}
+            setDevTotalSales={setDevTotalSales}
+            devDirectCost={devDirectCost}
+            setDevDirectCost={setDevDirectCost}
+            devIndirectCost={devIndirectCost}
+            setDevIndirectCost={setDevIndirectCost}
+            devInterestRate={devInterestRate}
+            setDevInterestRate={setDevInterestRate}
+            devProfitRate={devProfitRate}
+            setDevProfitRate={setDevProfitRate}
+          />
+        )}
+
+        {scene === 'notes' && (
+          <NotesScene
+            noteText={noteText}
+            setNoteText={setNoteText}
+            notebooks={notebooks}
+            activeNotebookId={activeNotebook?.id}
+            setActiveNotebookId={setActiveNotebookId}
+            onCreateNotebook={handleCreateNotebook}
+            onDeleteNotebook={handleDeleteNotebook}
+            wrongRecords={wrongRecords}
+            onRemoveWrongQuestion={handleRemoveWrongQuestion}
+            onStartWrongPracticeBySubject={handleStartWrongPracticeBySubject}
+            syncStatus={syncStatus}
+            onSaveNotes={handleManualSave}
+          />
+        )}
+      </main>
     </div>
   );
 }
