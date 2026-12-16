@@ -34,6 +34,7 @@ import {
 import HallScene from './components/HallScene.jsx';
 import LibraryScene from './components/LibraryScene.jsx';
 import PracticeScene from './components/PracticeScene.jsx';
+import WrongBookScene from './components/WrongBookScene.jsx';
 import AbacusScene from './components/AbacusScene.jsx';
 import NotesScene from './components/NotesScene.jsx';
 
@@ -55,10 +56,10 @@ const googleProvider = new GoogleAuthProvider();
 const normalizedLawLibrary = buildNormalizedLawLibrary();
 
 const DEFAULT_NOTEBOOKS = [
-  { id: 'nb-main', title: '總複習隨身筆記', subject: '土地法及相關稅法概要', content: '' },
-  { id: 'nb-civil', title: '民法物權與繼承重點', subject: '民法概要', content: '' },
-  { id: 'nb-broker', title: '經紀法規期限與罰則', subject: '不動產經紀相關法規概要', content: '' },
-  { id: 'nb-appraisal', title: '估價公式與折舊速記', subject: '不動產估價概要', content: '' },
+  { id: 'nb-land', title: '土地法及相關稅法概要', subject: '土地法及相關稅法概要', content: '' },
+  { id: 'nb-civil', title: '民法概要', subject: '民法概要', content: '' },
+  { id: 'nb-broker', title: '不動產經紀相關法規概要', subject: '不動產經紀相關法規概要', content: '' },
+  { id: 'nb-appraisal', title: '不動產估價概要', subject: '不動產估價概要', content: '' },
 ];
 
 function normalizeWrongRecords(rawWrongIds, rawWrongRecords) {
@@ -180,25 +181,6 @@ export default function App() {
     setDrawerOpen(false);
   };
 
-  const handleJumpToWrongBook = () => {
-    setScene('notes');
-    setDrawerOpen(false);
-    setTimeout(() => {
-      const el = document.getElementById('wrong-book-section');
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 100);
-  };
-
-  const handleStartWrongPracticeBySubject = (subj) => {
-    if (CORE_SUBJECTS.includes(subj)) {
-      setSelectedSubject(subj);
-    }
-    setSelectedAnswers({});
-    setOnlyWrongMode(true);
-    setScene('practice');
-    setDrawerOpen(false);
-  };
-
   const openLawDirectly = (lawId) => {
     const targetLaw =
       normalizedLawLibrary.find((l) => l.id === lawId) || defaultLaw;
@@ -312,17 +294,21 @@ export default function App() {
   };
 
   const handleQuickSaveNote = async (snippet, meta = {}) => {
+    const targetNb =
+      (meta.subject && notebooks.find((n) => n.subject === meta.subject)) ||
+      activeNotebook ||
+      notebooks[0];
+
     const updatedNotebooks = notebooks.map((nb) => {
-      if (nb.id !== activeNotebook?.id) return nb;
+      if (nb.id !== targetNb?.id) return nb;
       const prev = nb.content ? `${nb.content}\n\n` : '';
       return {
         ...nb,
-        subject: meta.subject || nb.subject,
         content: `${prev}${snippet}`,
       };
     });
     setNotebooks(updatedNotebooks);
-    await saveUserCloudData(updatedNotebooks, wrongRecords, activeNotebook?.id);
+    await saveUserCloudData(updatedNotebooks, wrongRecords, targetNb?.id);
   };
 
   const handleCreateNotebook = async ({ title, subject }) => {
@@ -494,8 +480,9 @@ export default function App() {
                   { key: 'hall', label: '🏮 私塾大廳' },
                   { key: 'library', label: '📚 藏經書櫃' },
                   { key: 'practice', label: '⚔️ 演武練功場' },
+                  { key: 'wrongbook', label: `🔥 雪恥試煉場（錯題 ${wrongCount}）` },
                   { key: 'abacus', label: '🧮 算盤帳房' },
-                  { key: 'notes', label: '📝 隨身書笈' },
+                  { key: 'notes', label: '📜 隨身秘笈' },
                 ].map((item) => (
                   <button
                     key={item.key}
@@ -581,8 +568,8 @@ export default function App() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={handleJumpToWrongBook}
-                title="點擊直接連動至錯題本"
+                onClick={() => navigateScene('wrongbook')}
+                title="點擊進入雪恥試煉場（錯題本）"
                 className="pointer-events-auto min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-orange-400 bg-orange-50 px-2.5 py-1.5 text-xs font-extrabold text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer"
               >
                 <Flame className="h-3.5 w-3.5" />
@@ -623,8 +610,9 @@ export default function App() {
               { key: 'hall', label: '私塾大廳' },
               { key: 'library', label: '藏經書櫃' },
               { key: 'practice', label: '演武練功場' },
+              { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})` },
               { key: 'abacus', label: '算盤帳房' },
-              { key: 'notes', label: '隨身書笈' },
+              { key: 'notes', label: '隨身秘笈' },
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -652,6 +640,7 @@ export default function App() {
             setActiveHallSubject={setActiveHallSubject}
             defaultLawId={defaultLaw.id}
             syncStatus={syncStatus}
+            wrongCount={wrongCount}
             onOpenLawDirectly={openLawDirectly}
             onNavigateScene={navigateScene}
             onOpenDrawer={() => setDrawerOpen(true)}
@@ -699,6 +688,15 @@ export default function App() {
             onClearAnswers={() => setSelectedAnswers({})}
             wrongRecords={wrongRecords}
             onSelectOption={handleSelectOption}
+          />
+        )}
+
+        {scene === 'wrongbook' && (
+          <WrongBookScene
+            wrongRecords={wrongRecords}
+            onSelectOption={handleSelectOption}
+            onRemoveWrongQuestion={handleRemoveWrongQuestion}
+            onQuickSaveNote={handleQuickSaveNote}
           />
         )}
 
@@ -773,8 +771,6 @@ export default function App() {
             onCreateNotebook={handleCreateNotebook}
             onDeleteNotebook={handleDeleteNotebook}
             wrongRecords={wrongRecords}
-            onRemoveWrongQuestion={handleRemoveWrongQuestion}
-            onStartWrongPracticeBySubject={handleStartWrongPracticeBySubject}
             syncStatus={syncStatus}
             onSaveNotes={handleManualSave}
           />
