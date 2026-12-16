@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   Shuffle,
   Trophy,
@@ -70,7 +70,7 @@ export default function PracticeScene({
   onlyWrongMode,
   setOnlyWrongMode,
   selectedAnswers,
-  setSelectedAnswers,
+  onClearAnswers,
   wrongRecords,
   onSelectOption,
 }) {
@@ -78,6 +78,7 @@ export default function PracticeScene({
   const [questionLimit, setQuestionLimit] = useState(10);
   const [sessionIds, setSessionIds] = useState([]);
   const [sessionSeed, setSessionSeed] = useState(0);
+  const [roundKey, setRoundKey] = useState(0);
   const [scoreResult, setScoreResult] = useState(null);
   const [wrongAiMap, setWrongAiMap] = useState({});
   const [wrongAiLoadingId, setWrongAiLoadingId] = useState('');
@@ -106,12 +107,6 @@ export default function PracticeScene({
     return Object.keys(wrongRecords || {}).length;
   }, [wrongRecords]);
 
-  const clearCurrentRoundAnswers = useCallback(() => {
-    if (typeof setSelectedAnswers === 'function') {
-      setSelectedAnswers({});
-    }
-  }, [setSelectedAnswers]);
-
   useEffect(() => {
     const nextIds = pickRandomIds(
       effectiveSubject,
@@ -123,14 +118,11 @@ export default function PracticeScene({
     setSessionIds(nextIds);
     setScoreResult(null);
     setWrongAiMap({});
-    clearCurrentRoundAnswers();
-  }, [
-    effectiveSubject,
-    selectedYear,
-    questionLimit,
-    onlyWrongMode,
-    clearCurrentRoundAnswers,
-  ]);
+    setRoundKey((k) => k + 1);
+    if (typeof onClearAnswers === 'function') {
+      onClearAnswers();
+    }
+  }, [effectiveSubject, selectedYear, questionLimit, onlyWrongMode]);
 
   const activeQuestions = useMemo(() => {
     const qMap = new Map(PRACTICE_QUESTIONS.map((q) => [q.id, q]));
@@ -144,6 +136,9 @@ export default function PracticeScene({
   }, [effectiveSubject, wrongRecords]);
 
   const handleReshuffleSubject = () => {
+    if (typeof onClearAnswers === 'function') {
+      onClearAnswers();
+    }
     const nextIds = pickRandomIds(
       effectiveSubject,
       selectedYear,
@@ -151,11 +146,11 @@ export default function PracticeScene({
       onlyWrongMode,
       wrongRecords
     );
-    clearCurrentRoundAnswers();
     setSessionIds(nextIds);
     setScoreResult(null);
     setWrongAiMap({});
     setSessionSeed((s) => s + 1);
+    setRoundKey((k) => k + 1);
   };
 
   const handleFetchWrongAi = async (q, forceRetry = false) => {
@@ -387,7 +382,7 @@ export default function PracticeScene({
 
         return (
           <div
-            key={`${q.id}-seed${sessionSeed}-${onlyWrongMode ? 'w' : 'a'}`}
+            key={`${q.id}-round${roundKey}`}
             className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-800">
