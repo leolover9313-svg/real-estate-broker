@@ -4,9 +4,11 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   onAuthStateChanged,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
 } from 'firebase/auth';
 import {
   getFirestore,
@@ -52,6 +54,7 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 const normalizedLawLibrary = buildNormalizedLawLibrary();
 
@@ -89,6 +92,12 @@ export default function App() {
     if (!isLocal && hostname !== prodHost && hostname.endsWith('.vercel.app')) {
       window.location.replace(`https://${prodHost}${pathname}${search}${hash}`);
     }
+  }, []);
+
+  useEffect(() => {
+    setPersistence(auth, browserLocalPersistence).catch(() => {
+      setPersistence(auth, browserSessionPersistence).catch(() => {});
+    });
   }, []);
 
   const [user, setUser] = useState(null);
@@ -287,7 +296,7 @@ export default function App() {
 
   const handleManualSave = async (nextNote, nextWrong) => {
     if (!user) {
-      alert('請先點擊右上角「Google 登入存雲端」再儲存！');
+      alert('請先點擊右上角「登入」再儲存！');
       return;
     }
     await saveUserCloudData(notebooks, nextWrong || wrongRecords, activeNotebook?.id);
@@ -332,18 +341,19 @@ export default function App() {
 
   const handleGoogleLogin = async () => {
     try {
+      await setPersistence(auth, browserLocalPersistence);
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/network-request-failed') {
-        try {
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        } catch (redirErr) {
-          alert(`Google 登入未完成：${redirErr.message}`);
-          return;
-        }
+      if (err?.code === 'auth/popup-blocked') {
+        alert(
+          '瀏覽器已阻擋登入彈窗。請在瀏覽器網址列或設定中允許彈窗，或改用外部瀏覽器（Chrome / Safari）開啟本頁後再登入。'
+        );
+        return;
       }
-      alert(`Google 登入未完成：${err.message}`);
+      if (err?.code === 'auth/popup-closed-by-user') {
+        return;
+      }
+      alert(`Google 登入未完成：${err?.message || '請稍後再試'}`);
     }
   };
 
