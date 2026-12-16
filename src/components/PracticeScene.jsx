@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import {
+import { PRACTICE_QUESTIONS } from '../../data/questions/index.js';
+import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
+import { askMasterGemini } from '../../services/geminiService.js';
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
