@@ -1,619 +1,477 @@
 import React, { useMemo, useState } from 'react';
 import {
-  FileText,
+  Feather,
   Sparkles,
-  RefreshCw,
   GraduationCap,
   BookmarkPlus,
-  Send,
-  PenTool,
+  RefreshCw,
+  CheckCircle2,
+  AlertTriangle,
+  BookOpen,
   Lightbulb,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { ESSAY_QUESTIONS } from '../../data/essayQuestions.js';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
-import { askEssayMasterGemini, askMasterGemini } from '../../services/geminiService.js';
-
-function cleanHeadingPrefix(line) {
-  return String(line || '')
-    .replace(/^#{1,6}\s*/, '')
-    .replace(/^(?:第二部分|第一部分)[：:]\s*(?:AI\s*夫子考點教學解析|國家考試申論結構式擬答)\s*/i, '')
-    .trim();
-}
-
-function renderInlineBold(text, accentClass = 'text-amber-950 font-extrabold') {
-  const raw = String(text || '');
-  if (!raw) return null;
-
-  const parts = raw.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, idx) => {
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return (
-        <strong key={idx} className={`${accentClass} font-black`}>
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-
-    const cleanPart = part.replace(/\*\*/g, '');
-    // 將「xxx：」或「xxx:」冒號前的短詞自動加粗（排除網址 http/https）
-    const colonMatch = cleanPart.match(/^([^：:\s]{2,18}(?:[（(][^）)]+[）)])?[：:])(.*)$/);
-    if (colonMatch && !/^https?:/i.test(cleanPart)) {
-      return (
-        <React.Fragment key={idx}>
-          <strong className={`${accentClass} font-extrabold`}>{colonMatch[1]}</strong>
-          <span>{colonMatch[2]}</span>
-        </React.Fragment>
-      );
-    }
-
-    return <React.Fragment key={idx}>{cleanPart}</React.Fragment>;
-  });
-}
-
-function StructuredEssayBlock({ content, variant = 'answer' }) {
-  const sections = useMemo(() => {
-    const cleaned = String(content || '')
-      .replace(/\r\n/g, '\n')
-      .trim();
-    if (!cleaned) return [];
-
-    const rawLines = cleaned
-      .split(/\n+/)
-      .map((l) => cleanHeadingPrefix(l))
-      .filter(Boolean);
-
-    const parsed = [];
-    let currentCard = null;
-    let dingningLines = [];
-
-    const flushCard = () => {
-      if (currentCard) {
-        parsed.push(currentCard);
-        currentCard = null;
-      }
-    };
-
-    for (const line of rawLines) {
-      const plain = line.replace(/\*\*/g, '').trim();
-
-      if (/^夫子叮嚀[：:]/.test(plain)) {
-        flushCard();
-        const rest = line.replace(/^\*{0,2}夫子叮嚀[：:]\*{0,2}\s*/, '').trim();
-        if (rest) dingningLines.push(rest);
-        continue;
-      }
-
-      if (dingningLines.length > 0 && !/^(?:[一二三四五六七八九十]+、|（[一二三四五六七八九十]+）|\d+[.、]|【[^】]+】)/.test(plain)) {
-        dingningLines.push(line);
-        continue;
-      }
-
-      // 一級大標：一、... / 二、... / 1. 【核心考點定位】 / 【...】
-      const isMajor =
-        /^(?:[一二三四五六七八九十]+、|第[一二三四五六七八九十]+部分)/.test(plain) ||
-        /^\d+[.、]\s*【[^】]+】/.test(plain) ||
-        (/^【[^】]+】/.test(plain) && variant === 'analysis');
-
-      if (isMajor) {
-        flushCard();
-        currentCard = {
-          title: line,
-          items: [],
-        };
-        continue;
-      }
-
-      // 項目符號：* ... 或 - ...
-      const bulletMatch = line.match(/^(?:\*|-)\s+(.*)$/);
-      if (bulletMatch) {
-        if (!currentCard) {
-          currentCard = { title: '', items: [] };
-        }
-        currentCard.items.push({ kind: 'bullet', text: bulletMatch[1].trim() });
-        continue;
-      }
-
-      // 二級小標：（一）...
-      if (/^（[一二三四五六七八九十]+）/.test(plain)) {
-        if (!currentCard) {
-          currentCard = { title: '', items: [] };
-        }
-        currentCard.items.push({ kind: 'sub', text: line });
-        continue;
-      }
-
-      // 一般編號或段落
-      if (!currentCard) {
-        currentCard = { title: '', items: [] };
-      }
-      currentCard.items.push({ kind: 'para', text: line });
-    }
-
-    flushCard();
-
-    return { cards: parsed, dingning: dingningLines };
-  }, [content, variant]);
-
-  if (!sections || (!sections.cards?.length && !sections.dingning?.length)) {
-    return null;
-  }
-
-  const isAnswer = variant === 'answer';
-
-  return (
-    <div className="space-y-3.5">
-      {sections.cards.map((card, cIdx) => (
-        <div
-          key={cIdx}
-          className={`rounded-xl border p-3.5 sm:p-4 space-y-2.5 ${
-            isAnswer
-              ? 'border-amber-900/15 bg-white'
-              : 'border-indigo-200/80 bg-white'
-          }`}
-        >
-          {card.title && (
-            <div
-              className={`flex items-center gap-2 border-b pb-1.5 text-xs sm:text-sm font-black ${
-                isAnswer
-                  ? 'border-amber-100 text-amber-950'
-                  : 'border-indigo-100 text-indigo-950'
-              }`}
-            >
-              <span
-                className={`inline-block h-2.5 w-2.5 rounded-full ${
-                  isAnswer ? 'bg-amber-700' : 'bg-indigo-600'
-                }`}
-              />
-              <span>
-                {renderInlineBold(
-                  card.title,
-                  isAnswer ? 'text-amber-950' : 'text-indigo-950'
-                )}
-              </span>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            {card.items.map((it, idx) => {
-              if (it.kind === 'bullet') {
-                return (
-                  <div
-                    key={idx}
-                    className="flex items-start gap-2 pl-1 sm:pl-2 text-xs sm:text-sm leading-relaxed text-stone-800"
-                  >
-                    <span
-                      className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${
-                        isAnswer ? 'bg-amber-700' : 'bg-indigo-600'
-                      }`}
-                    />
-                    <div className="flex-1">
-                      {renderInlineBold(
-                        it.text,
-                        isAnswer ? 'text-amber-950' : 'text-indigo-950'
-                      )}
-                    </div>
-                  </div>
-                );
-              }
-
-              if (it.kind === 'sub') {
-                return (
-                  <div
-                    key={idx}
-                    className={`pt-1 text-xs sm:text-sm font-extrabold ${
-                      isAnswer ? 'text-amber-900' : 'text-indigo-900'
-                    }`}
-                  >
-                    {renderInlineBold(
-                      it.text,
-                      isAnswer ? 'text-amber-950' : 'text-indigo-950'
-                    )}
-                  </div>
-                );
-              }
-
-              return (
-                <p
-                  key={idx}
-                  className="text-xs sm:text-sm leading-[1.8] text-stone-800"
-                >
-                  {renderInlineBold(
-                    it.text,
-                    isAnswer ? 'text-amber-950' : 'text-indigo-950'
-                  )}
-                </p>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-
-      {sections.dingning && sections.dingning.length > 0 && (
-        <div className="rounded-xl border-2 border-amber-400 bg-gradient-to-r from-amber-100/90 to-yellow-50 p-3.5 sm:p-4 space-y-1.5">
-          <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-amber-950">
-            <Lightbulb className="h-4 w-4 text-amber-700" />
-            <span>夫子叮嚀</span>
-          </div>
-          {sections.dingning.map((dLine, dIdx) => (
-            <p
-              key={dIdx}
-              className="text-xs sm:text-sm leading-relaxed text-amber-950/90"
-            >
-              {renderInlineBold(dLine, 'text-amber-950')}
-            </p>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
+import {
+  generateStructuredEssayAnswer,
+  generateEssayTutorAnalysis,
+} from '../../services/geminiService.js';
 
 export default function EssayScene({ onQuickSaveNote }) {
-  const [selectedSubject, setSelectedSubject] = useState(CORE_SUBJECTS[0]);
+  const [selectedSubject, setSelectedSubject] = useState('全部考科');
   const [selectedYear, setSelectedYear] = useState('全部年份');
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [expandedQuestionId, setExpandedQuestionId] = useState(
+    ESSAY_QUESTIONS[0]?.id || ''
+  );
 
-  const [draftMap, setDraftMap] = useState({});
-  const [essayAiMap, setEssayAiMap] = useState({});
-  const [loadingId, setLoadingId] = useState('');
+  // 結構化擬答快取與狀態
+  const [structuredAnswers, setStructuredAnswers] = useState({});
+  const [answerLoadingId, setAnswerLoadingId] = useState('');
+  const [answerErrorById, setAnswerErrorById] = useState({});
 
-  const [followUpId, setFollowUpId] = useState('');
-  const [followUpText, setFollowUpText] = useState('');
-  const [followUpResultMap, setFollowUpResultMap] = useState({});
-  const [followUpLoadingId, setFollowUpLoadingId] = useState('');
+  // AI 夫子教學解析快取與狀態
+  const [tutorAnalyses, setTutorAnalyses] = useState({});
+  const [tutorLoadingId, setTutorLoadingId] = useState('');
+  const [tutorErrorById, setTutorErrorById] = useState({});
 
-  const subjectEssays = useMemo(() => {
-    return ESSAY_QUESTIONS.filter((q) => q.subject === selectedSubject);
-  }, [selectedSubject]);
+  const [savedNoticeId, setSavedNoticeId] = useState('');
 
   const availableYears = useMemo(() => {
-    const yrs = Array.from(new Set(subjectEssays.map((q) => q.year).filter(Boolean)));
+    const yrs = Array.from(
+      new Set(ESSAY_QUESTIONS.map((q) => q.year).filter(Boolean))
+    );
     yrs.sort((a, b) => {
       const na = parseInt(String(a).replace(/\D/g, ''), 10) || 0;
       const nb = parseInt(String(b).replace(/\D/g, ''), 10) || 0;
       return nb - na;
     });
     return ['全部年份', ...yrs];
-  }, [subjectEssays]);
+  }, []);
 
-  const visibleEssays = useMemo(() => {
-    if (selectedYear === '全部年份') return subjectEssays;
-    return subjectEssays.filter((q) => q.year === selectedYear);
-  }, [subjectEssays, selectedYear]);
+  const filteredQuestions = useMemo(() => {
+    const kw = searchKeyword.trim().toLowerCase();
+    return ESSAY_QUESTIONS.filter((q) => {
+      if (selectedSubject !== '全部考科' && q.subject !== selectedSubject) {
+        return false;
+      }
+      if (selectedYear !== '全部年份' && q.year !== selectedYear) {
+        return false;
+      }
+      if (kw) {
+        const hay = `${q.subject || ''} ${q.year || ''} ${q.question || ''} ${q.answer || ''}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+  }, [selectedSubject, selectedYear, searchKeyword]);
 
-  const handleGenerateEssaySolution = async (q, forceRetry = false) => {
-    if (!q) return;
-    if (essayAiMap[q.id]?.data && !forceRetry) return;
+  const handleGenerateStructuredAnswer = async (q, force = false) => {
+    if (!q?.id) return;
+    if (structuredAnswers[q.id] && !force) return;
 
-    setLoadingId(q.id);
+    setAnswerLoadingId(q.id);
+    setAnswerErrorById((prev) => ({ ...prev, [q.id]: '' }));
     try {
-      const res = await askEssayMasterGemini({
-        year: q.year,
+      const res = await generateStructuredEssayAnswer({
         subject: q.subject,
-        questionNum: q.questionNum,
-        questionText: q.question,
-        userDraft: draftMap[q.id] || '',
+        year: q.year,
+        question: q.question,
+        referencePoints: q.answer || q.keyPoints || '',
       });
-      setEssayAiMap((prev) => ({ ...prev, [q.id]: { data: res } }));
+      setStructuredAnswers((prev) => ({ ...prev, [q.id]: res }));
     } catch (err) {
-      setEssayAiMap((prev) => ({
+      setAnswerErrorById((prev) => ({
         ...prev,
-        [q.id]: { error: err?.message || 'AI 夫子暫時無法連線，請稍後再試。' },
+        [q.id]: err?.message || 'AI 擬答產生失敗，請稍後再試。',
       }));
     } finally {
-      setLoadingId('');
+      setAnswerLoadingId('');
     }
   };
 
-  const handleFollowUp = async (e, q) => {
-    e.preventDefault();
-    const query = followUpText.trim();
-    if (!q || !query) return;
+  const handleGenerateTutorAnalysis = async (q, force = false) => {
+    if (!q?.id) return;
+    if (tutorAnalyses[q.id] && !force) return;
 
-    setFollowUpLoadingId(q.id);
+    setTutorLoadingId(q.id);
+    setTutorErrorById((prev) => ({ ...prev, [q.id]: '' }));
     try {
-      const prevAns = essayAiMap[q.id]?.data?.structuredAnswer || '';
-      const res = await askMasterGemini({
-        lawName: `${q.year} ${q.subject} ${q.questionNum}（申論追問）`,
-        articleNum: '申論深究',
-        articleText: [
-          `申論題目：${q.question}`,
-          prevAns ? `已生成擬答摘要：${prevAns.slice(0, 800)}` : '',
-          `考生追問問題：${query}`,
-        ].join('\n'),
+      const existing = structuredAnswers[q.id]
+        ? `${structuredAnswers[q.id].issue}\n${structuredAnswers[q.id].legalBasis}`
+        : q.answer || '';
+      const res = await generateEssayTutorAnalysis({
+        subject: q.subject,
+        year: q.year,
+        question: q.question,
+        existingAnswer: existing,
       });
-      setFollowUpResultMap((prev) => ({
-        ...prev,
-        [q.id]: { question: query, data: res },
-      }));
-      setFollowUpText('');
+      setTutorAnalyses((prev) => ({ ...prev, [q.id]: res }));
     } catch (err) {
-      setFollowUpResultMap((prev) => ({
+      setTutorErrorById((prev) => ({
         ...prev,
-        [q.id]: { question: query, error: err?.message || '追問失敗，請稍後再試' },
+        [q.id]: err?.message || 'AI 夫子教學解析失敗，請稍後再試。',
       }));
     } finally {
-      setFollowUpLoadingId('');
+      setTutorLoadingId('');
     }
   };
 
-  const handleSaveEssayToSecretBook = async (q) => {
-    const aiData = essayAiMap[q.id]?.data;
-    if (!aiData || typeof onQuickSaveNote !== 'function') return;
+  const handleSaveToNotes = async (q) => {
+    if (!onQuickSaveNote) return;
+    const ans = structuredAnswers[q.id];
+    const tutor = tutorAnalyses[q.id];
 
-    const cleanAnswer = String(aiData.structuredAnswer || '').replace(/\*\*/g, '');
-    const cleanAnalysis = String(aiData.teachingAnalysis || '').replace(/\*\*/g, '');
-
-    const snippet = [
-      `【翰林申論擬答｜${q.year} ${q.subject} ${q.questionNum}】`,
+    const parts = [
+      `【申論題｜${q.year || '歷屆'}｜${q.subject}】`,
       `題目：${q.question}`,
-      `\n▼ 國考結構式擬答：\n${cleanAnswer}`,
-      `\n▼ 夫子教學解析：\n${cleanAnalysis}`,
-    ].join('\n');
+    ];
 
-    await onQuickSaveNote(snippet, { subject: q.subject });
-    alert(`已收錄至「${q.subject}」隨身秘笈！`);
+    if (ans) {
+      parts.push(
+        `〔國考結構式擬答〕\n${ans.issue}\n\n${ans.legalBasis}\n\n${ans.analysis}\n\n${ans.conclusion}`
+      );
+    } else if (q.answer) {
+      parts.push(`〔參考擬答〕\n${q.answer}`);
+    }
+
+    if (tutor) {
+      parts.push(
+        `〔房仲夫子教學解析〕\n${tutor.thinkingSteps}\n\n${tutor.scoringKeywords}\n\n${tutor.commonTraps}\n\n${tutor.memoryFramework}`
+      );
+    }
+
+    await onQuickSaveNote(parts.join('\n\n'), { subject: q.subject });
+    setSavedNoticeId(q.id);
+    setTimeout(() => setSavedNoticeId(''), 2500);
   };
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-4 sm:p-5 shadow-sm space-y-4">
-        <div className="border-b border-amber-900/10 pb-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base sm:text-lg font-black text-amber-950">
-              翰林申論閣．國家考試結構式申論演練
-            </h2>
-            <span className="rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-xs font-extrabold text-amber-950">
-              三段論法擬答 ＋ 夫子獨立教學解析
-            </span>
+      {/* 頂部篩選與說明區（手機版優化間距與換行） */}
+      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-3">
+          <div className="flex items-center gap-2">
+            <Feather className="h-5 w-5 shrink-0 text-amber-800" />
+            <h1 className="text-base sm:text-xl font-black text-amber-950 leading-snug">
+              翰林申論閣．歷屆申論與國考結構式詳解
+            </h1>
           </div>
-          <p className="text-xs text-stone-600 mt-0.5">
-            申論題庫採「破題結論 → 法條要件 → 涵攝說理 → 綜整結論」國考標準架構生成詳解，並在詳解下方另設獨立教學解析區
-          </p>
+          <span className="text-xs font-bold text-stone-500">
+            共篩選出 {filteredQuestions.length} 題申論題
+          </span>
         </div>
 
+        {/* 考科按鈕（手機版雙欄、桌面版橫排） */}
         <div className="space-y-1.5">
-          <div className="text-[11px] font-extrabold text-amber-900">1. 選擇四大專業考科</div>
-          <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-            {CORE_SUBJECTS.map((subj) => {
+          <div className="text-[11px] font-extrabold text-amber-900">1. 篩選專業考科</div>
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2">
+            {['全部考科', ...CORE_SUBJECTS].map((subj) => {
               const active = selectedSubject === subj;
-              const cnt = ESSAY_QUESTIONS.filter((q) => q.subject === subj).length;
               return (
                 <button
                   key={subj}
                   type="button"
-                  onClick={() => {
-                    setSelectedSubject(subj);
-                    setSelectedYear('全部年份');
-                  }}
-                  className={`rounded-xl border-2 px-3 py-2.5 text-left transition ${
+                  onClick={() => setSelectedSubject(subj)}
+                  className={`min-h-[38px] rounded-xl px-3 py-2 text-left sm:text-center text-xs font-extrabold leading-tight transition cursor-pointer ${
                     active
-                      ? 'border-amber-900 bg-amber-900 text-amber-50 shadow-sm'
-                      : 'border-amber-900/15 bg-[#fffcf5] text-stone-900 hover:border-amber-700 hover:bg-amber-50'
+                      ? 'bg-amber-900 text-amber-50 shadow-sm'
+                      : 'border border-amber-900/15 bg-[#fffcf5] text-stone-800 hover:bg-amber-50'
                   }`}
                 >
-                  <div className="text-xs font-black">{subj}</div>
-                  <div
-                    className={`text-[11px] mt-0.5 ${
-                      active ? 'text-amber-200' : 'text-stone-500'
-                    }`}
-                  >
-                    收錄申論 {cnt} 題
-                  </div>
+                  {subj}
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-extrabold text-amber-900">2. 選擇考試年份</div>
-          <div className="flex flex-wrap gap-1.5">
-            {availableYears.map((yr) => (
-              <button
-                key={yr}
-                type="button"
-                onClick={() => setSelectedYear(yr)}
-                className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                  selectedYear === yr
-                    ? 'bg-amber-800 text-white'
-                    : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                }`}
-              >
-                {yr}
-              </button>
-            ))}
+        {/* 年份與關鍵字 */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-extrabold text-amber-900">2. 篩選年份</div>
+            <div className="flex flex-wrap gap-1.5">
+              {availableYears.map((yr) => (
+                <button
+                  key={yr}
+                  type="button"
+                  onClick={() => setSelectedYear(yr)}
+                  className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                    selectedYear === yr
+                      ? 'bg-amber-800 text-white'
+                      : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                  }`}
+                >
+                  {yr}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-extrabold text-amber-900">3. 題目關鍵字搜尋</div>
+            <input
+              type="text"
+              value={searchKeyword}
+              onChange={(e) => setSearchKeyword(e.target.value)}
+              placeholder="輸入法條或關鍵字（如：優先購買權、房地合一）"
+              className="w-full min-h-[38px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm focus:border-amber-700 focus:outline-none"
+            />
           </div>
         </div>
-      </div>
+      </section>
 
-      {visibleEssays.length === 0 ? (
+      {/* 申論題卡片列表 */}
+      {filteredQuestions.length === 0 ? (
         <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-8 text-center text-xs text-stone-600">
-          此篩選條件下尚無申論題，可於 data/essayQuestions.js 繼續新增歷屆申論題目。
+          目前篩選條件下沒有符合的申論題。
         </div>
       ) : (
-        visibleEssays.map((q) => {
-          const state = essayAiMap[q.id];
-          const isLoading = loadingId === q.id;
-          const isAsking = followUpId === q.id;
-          const fState = followUpResultMap[q.id];
+        <div className="space-y-4">
+          {filteredQuestions.map((q, idx) => {
+            const isExpanded = expandedQuestionId === q.id;
+            const ans = structuredAnswers[q.id];
+            const ansLoading = answerLoadingId === q.id;
+            const ansErr = answerErrorById[q.id];
 
-          return (
-            <div
-              key={q.id}
-              className="rounded-2xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4"
-            >
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-900">
-                  <span>
-                    {q.year} • {q.subject} • {q.questionNum}
-                  </span>
-                  {state?.data?.usedModel && (
-                    <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] text-amber-950">
-                      解題模型：{state.data.usedModel}
+            const tutor = tutorAnalyses[q.id];
+            const tutorLoading = tutorLoadingId === q.id;
+            const tutorErr = tutorErrorById[q.id];
+
+            return (
+              <article
+                key={q.id}
+                className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/15 bg-white p-4 sm:p-6 shadow-sm space-y-4"
+              >
+                {/* 題目標籤列 */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-lg bg-amber-900 px-2.5 py-1 text-[11px] font-black text-amber-50">
+                      第 {idx + 1} 題
                     </span>
-                  )}
-                </div>
-                <div className="rounded-xl bg-[#fffaf0] border border-amber-900/15 p-4 text-sm font-extrabold text-stone-950 leading-relaxed">
-                  {q.question}
-                </div>
-              </div>
+                    <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-950">
+                      {q.year || '歷屆'}
+                    </span>
+                    <span className="rounded-lg border border-amber-900/15 bg-[#fffaf0] px-2.5 py-1 text-[11px] font-bold text-stone-700">
+                      {q.subject}
+                    </span>
+                  </div>
 
-              <div className="space-y-1.5">
-                <label className="inline-flex items-center gap-1.5 text-xs font-extrabold text-stone-700">
-                  <PenTool className="h-3.5 w-3.5 text-amber-800" />
-                  <span>考生擬答草稿區（選填：寫下大綱或法條，AI 會一併幫你診斷批改）</span>
-                </label>
-                <textarea
-                  rows={4}
-                  value={draftMap[q.id] || ''}
-                  onChange={(e) =>
-                    setDraftMap((prev) => ({ ...prev, [q.id]: e.target.value }))
-                  }
-                  placeholder="可先試寫破題方向、法條條號或結論，也可直接留白點擊下方呼出國考結構式詳解..."
-                  className="w-full rounded-xl border border-stone-300 p-3 text-xs leading-relaxed focus:border-amber-700 focus:outline-none"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleGenerateEssaySolution(q, Boolean(state?.data || state?.error))
-                  }
-                  disabled={isLoading}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-extrabold text-amber-50 shadow-sm hover:bg-amber-950 disabled:opacity-50 cursor-pointer"
-                >
-                  {state?.data ? (
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  ) : (
-                    <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                  )}
-                  {isLoading
-                    ? 'AI 夫子撰寫國考結構式詳解中...'
-                    : state?.data
-                    ? '重新生成國考結構式詳解'
-                    : '呼出 AI 國考結構式詳解'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFollowUpId(isAsking ? '' : q.id);
-                    setFollowUpText('');
-                  }}
-                  className="min-h-[40px] inline-flex items-center gap-1 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-950 hover:bg-indigo-100"
-                >
-                  <Send className="h-3.5 w-3.5 text-indigo-700" />
-                  {isAsking ? '收起追問框' : '針對此題追問 AI'}
-                </button>
-
-                {state?.data && (
                   <button
                     type="button"
-                    onClick={() => handleSaveEssayToSecretBook(q)}
-                    className="min-h-[40px] inline-flex items-center gap-1 rounded-xl border border-amber-400 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-950 hover:bg-amber-100"
+                    onClick={() =>
+                      setExpandedQuestionId(isExpanded ? '' : q.id)
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-700 hover:bg-stone-200 cursor-pointer"
                   >
-                    <BookmarkPlus className="h-3.5 w-3.5" />
-                    收錄隨身秘笈
+                    <span>{isExpanded ? '收合' : '展開作答'}</span>
+                    {isExpanded ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
                   </button>
+                </div>
+
+                {/* 題幹文字（確保手機長句好讀不擠壓） */}
+                <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf8] p-3.5 sm:p-4 text-sm sm:text-[15px] font-extrabold text-stone-950 leading-7 break-words whitespace-pre-line">
+                  {q.question}
+                </div>
+
+                {isExpanded && (
+                  <div className="space-y-4 pt-1">
+                    {/* 三大功能操作按鈕（手機版滿寬直排、平板以上橫排） */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleGenerateStructuredAnswer(q, Boolean(ans))}
+                        disabled={ansLoading}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-900 to-amber-800 px-3.5 py-2.5 text-xs font-black text-amber-50 shadow-sm hover:brightness-110 disabled:opacity-60 cursor-pointer"
+                      >
+                        {ansLoading ? (
+                          <>
+                            <RefreshCw className="h-4 w-4 animate-spin" />
+                            <span>國考四段擬答生成中...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-4 w-4 text-amber-300" />
+                            <span>
+                              {ans ? '重新生成國考結構式詳解' : '呼出 AI 國考結構式詳解'}
+                            </span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleGenerateTutorAnalysis(q, Boolean(tutor))}
+                        disabled={tutorLoading}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-sky-800/30 bg-sky-50 px-3.5 py-2.5 text-xs font-black text-sky-950 hover:bg-sky-100 disabled:opacity-60 cursor-pointer"
+                      >
+                        {tutorLoading ? (
+                          <>
+                            <RefreshCw className="h-4 w-4 animate-spin text-sky-700" />
+                            <span>夫子拆解考點中...</span>
+                          </>
+                        ) : (
+                          <>
+                            <GraduationCap className="h-4 w-4 text-sky-800" />
+                            <span>
+                              {tutor ? '重新請教 AI 夫子解析' : 'AI 夫子深度教學解析'}
+                            </span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSaveToNotes(q)}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-900/25 bg-[#fffaf0] px-3.5 py-2.5 text-xs font-extrabold text-amber-950 hover:bg-amber-100 cursor-pointer"
+                      >
+                        {savedNoticeId === q.id ? (
+                          <>
+                            <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+                            <span className="text-emerald-900">已存入隨身秘笈！</span>
+                          </>
+                        ) : (
+                          <>
+                            <BookmarkPlus className="h-4 w-4 text-amber-800" />
+                            <span>收錄至隨身秘笈</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* 錯誤訊息提示 */}
+                    {ansErr && (
+                      <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-900">
+                        {ansErr}
+                      </div>
+                    )}
+                    {tutorErr && (
+                      <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-900">
+                        {tutorErr}
+                      </div>
+                    )}
+
+                    {/* 區塊 A：AI 國考四段論法結構式擬答 */}
+                    {ans && (
+                      <div className="rounded-2xl border-2 border-amber-800/25 bg-gradient-to-b from-[#fffdf7] to-[#fbf2de] p-4 sm:p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/15 pb-2.5">
+                          <div className="flex items-center gap-1.5 text-sm font-black text-amber-950">
+                            <BookOpen className="h-4 w-4 text-amber-800" />
+                            <span>國考高分結構式擬答（四段論法完整範本）</span>
+                          </div>
+                          {Array.isArray(ans.keyCitations) && ans.keyCitations.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {ans.keyCitations.map((cite, cIdx) => (
+                                <span
+                                  key={cIdx}
+                                  className="rounded-md bg-amber-900/10 px-2 py-0.5 text-[11px] font-bold text-amber-950"
+                                >
+                                  {cite}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="space-y-3 text-xs sm:text-sm leading-7 text-stone-800 break-words whitespace-pre-line">
+                          <div className="rounded-xl bg-white/90 border border-amber-900/10 p-3.5">
+                            <div className="font-black text-amber-950 mb-1">
+                              一、破題與核心爭點
+                            </div>
+                            <div>{ans.issue}</div>
+                          </div>
+
+                          <div className="rounded-xl bg-white/90 border border-amber-900/10 p-3.5">
+                            <div className="font-black text-amber-950 mb-1">
+                              二、法條依據與學理基礎
+                            </div>
+                            <div>{ans.legalBasis}</div>
+                          </div>
+
+                          <div className="rounded-xl bg-white/90 border border-amber-900/10 p-3.5">
+                            <div className="font-black text-amber-950 mb-1">
+                              三、涵攝分析與實務見解
+                            </div>
+                            <div>{ans.analysis}</div>
+                          </div>
+
+                          <div className="rounded-xl bg-white/90 border border-amber-900/10 p-3.5">
+                            <div className="font-black text-amber-950 mb-1">
+                              四、結論與答題檢核
+                            </div>
+                            <div>{ans.conclusion}</div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 區塊 B：AI 夫子深度教學解析 */}
+                    {tutor && (
+                      <div className="rounded-2xl border-2 border-sky-800/25 bg-gradient-to-b from-sky-50/90 to-white p-4 sm:p-5 space-y-3.5">
+                        <div className="flex items-center gap-1.5 border-b border-sky-900/15 pb-2.5 text-sm font-black text-sky-950">
+                          <GraduationCap className="h-4 w-4 text-sky-800" />
+                          <span>房仲夫子手把手教學解析（破題思維 × 給分點 × 避雷針）</span>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2 text-xs sm:text-sm leading-7 text-stone-800 break-words whitespace-pre-line">
+                          <div className="rounded-xl bg-white border border-sky-900/15 p-3.5">
+                            <div className="flex items-center gap-1 font-black text-sky-950 mb-1">
+                              <Lightbulb className="h-3.5 w-3.5 text-amber-600" />
+                              <span>夫子破題三步驟</span>
+                            </div>
+                            <div>{tutor.thinkingSteps}</div>
+                          </div>
+
+                          <div className="rounded-xl bg-white border border-sky-900/15 p-3.5">
+                            <div className="flex items-center gap-1 font-black text-emerald-900 mb-1">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                              <span>閱卷給分關鍵字與配分</span>
+                            </div>
+                            <div>{tutor.scoringKeywords}</div>
+                          </div>
+
+                          <div className="rounded-xl bg-white border border-rose-900/15 p-3.5">
+                            <div className="flex items-center gap-1 font-black text-rose-900 mb-1">
+                              <AlertTriangle className="h-3.5 w-3.5 text-rose-700" />
+                              <span>考生常見扣分地雷</span>
+                            </div>
+                            <div>{tutor.commonTraps}</div>
+                          </div>
+
+                          <div className="rounded-xl bg-white border border-amber-900/15 p-3.5">
+                            <div className="flex items-center gap-1 font-black text-amber-950 mb-1">
+                              <Sparkles className="h-3.5 w-3.5 text-amber-700" />
+                              <span>考前 30 秒速記骨架</span>
+                            </div>
+                            <div>{tutor.memoryFramework}</div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 題庫內建參考擬答（未呼出 AI 前也可先看基礎重點） */}
+                    {!ans && q.answer && (
+                      <details className="rounded-xl border border-stone-200 bg-stone-50/80 p-3 text-xs leading-relaxed text-stone-700">
+                        <summary className="cursor-pointer font-extrabold text-stone-800">
+                          檢視題庫內建基礎參考要點（建議點擊上方「呼出 AI 國考結構式詳解」取得完整四段論法範本）
+                        </summary>
+                        <div className="mt-2 pt-2 border-t border-stone-200 whitespace-pre-line break-words leading-6">
+                          {q.answer}
+                        </div>
+                      </details>
+                    )}
+                  </div>
                 )}
-              </div>
-
-              {state?.error && (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-semibold text-rose-900">
-                  {state.error}
-                </div>
-              )}
-
-              {/* 區塊一：國家考試申論結構式擬答詳解 */}
-              {state?.data?.structuredAnswer && (
-                <div className="rounded-2xl border-2 border-amber-800/25 bg-[#fffcf5] p-4 sm:p-5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/15 pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <FileText className="h-4 w-4 text-amber-900" />
-                      <h3 className="text-sm font-black text-amber-950">
-                        📜 國家考試申論結構式擬答詳解
-                      </h3>
-                    </div>
-                    <span className="rounded-full bg-amber-900/10 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
-                      {q.year} {q.subject}（{q.questionNum}）
-                    </span>
-                  </div>
-                  <StructuredEssayBlock content={state.data.structuredAnswer} variant="answer" />
-                </div>
-              )}
-
-              {/* 區塊二：獨立另設的「AI 夫子教學解析」區塊 */}
-              {state?.data?.teachingAnalysis && (
-                <div className="rounded-2xl border-2 border-indigo-300 bg-indigo-50/70 p-4 sm:p-5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <GraduationCap className="h-4 w-4 text-indigo-800" />
-                      <h3 className="text-sm font-black text-indigo-950">
-                        🎓 AI 夫子教學解析（考點定位・給分關鍵字・失分陷阱）
-                      </h3>
-                    </div>
-                    <span className="rounded-full bg-indigo-200/80 px-2.5 py-0.5 text-[11px] font-bold text-indigo-950">
-                      夫子重點拆解
-                    </span>
-                  </div>
-                  <StructuredEssayBlock content={state.data.teachingAnalysis} variant="analysis" />
-                </div>
-              )}
-
-              {isAsking && (
-                <form
-                  onSubmit={(e) => handleFollowUp(e, q)}
-                  className="rounded-xl border border-indigo-200 bg-white p-3 space-y-2"
-                >
-                  <div className="text-xs font-extrabold text-indigo-950">
-                    對這題的法條要件或申論寫法有疑問？直接向 AI 夫子追問：
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={followUpText}
-                      onChange={(e) => setFollowUpText(e.target.value)}
-                      placeholder="例如：如果題目改成丙是善意不知情，結論會怎麼變？"
-                      className="min-h-[38px] flex-1 rounded-lg border border-indigo-200 px-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={followUpLoadingId === q.id || !followUpText.trim()}
-                      className="min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg bg-indigo-700 px-4 py-1.5 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      {followUpLoadingId === q.id ? '解答中...' : '送出追問'}
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {fState?.error && (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-semibold text-rose-900">
-                  {fState.error}
-                </div>
-              )}
-
-              {fState?.data?.plainSegments?.length > 0 && (
-                <div className="rounded-xl border border-indigo-200 bg-white p-4 space-y-2">
-                  <div className="text-xs font-black text-indigo-950">
-                    💬 針對「{fState.question}」的補充解答：
-                  </div>
-                  {fState.data.plainSegments.map((seg, sIdx) => (
-                    <div key={sIdx} className="space-y-1">
-                      {seg.paragraphs.map((p, pIdx) => (
-                        <p key={pIdx} className="text-xs leading-relaxed text-stone-800">
-                          {renderInlineBold(p, 'text-indigo-950')}
-                        </p>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })
+              </article>
+            );
+          })}
+        </div>
       )}
     </div>
   );
