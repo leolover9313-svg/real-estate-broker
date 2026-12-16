@@ -451,14 +451,14 @@ export default function AbacusScene(props) {
           </div>
         )}
 
-        {/* 3. 契稅 */}
+       {/* 3. 契稅 */}
         {abacusTab === 'deedTax' && (
           <div className="space-y-4">
             <FormulaBlueprint
               formulaText="應納契稅額 ＝ 契價（核定契價） × 契稅稅率"
               symbols={[
                 { symbol: '契價', meaning: '不動產評價委員會評定之房屋標準價格（元）；但依法領買或標購公產及向法院標購拍賣之不動產者，以領買、標購價為準' },
-                { symbol: '契稅稅率', meaning: '買賣、贈與、占有契稅為 6%；典權契稅為 4%；交換、分割契稅為 6%' },
+                { symbol: '契稅稅率', meaning: '買賣、贈與、占有契稅為 6%；典權契稅為 4%；交換、分割契稅為 2%（交換有差額價款者，差額部分按買賣 6% 課徵）' },
               ]}
               note="契稅僅針對「建築改良物（房屋）」課徵（已開徵土地增值稅之土地免徵契稅）。"
             />
@@ -480,8 +480,9 @@ export default function AbacusScene(props) {
                   onChange={(e) => setDeedRate(e.target.value)}
                   className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
                 >
-                  <option value="0.06">買賣／贈與／交換／分割／占有（6%）</option>
+                  <option value="0.06">買賣／贈與／占有（6%）</option>
                   <option value="0.04">典權（4%）</option>
+                  <option value="0.02">交換／分割（2%）</option>
                 </select>
               </label>
             </div>
