@@ -19,7 +19,7 @@ const EXCLUDED_MODEL_PATTERN =
 let cachedOrderedModels = null;
 let lastSuccessfulModel = null;
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -43,7 +43,7 @@ async function resolveAvailableModels(apiKey) {
         apiKey
       )}`,
       { method: 'GET' },
-      5000
+      8000
     );
     if (res.ok) {
       const data = await res.json();
@@ -144,7 +144,7 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
     '你是一位台灣不動產經紀人考試的專業房仲夫子，請用繁體中文、白話且精準的方式解說以下內容：',
     `法規／題源：${lawName || ''} ${articleNum || ''}`,
     articleText || '',
-    '請簡潔分成兩段：1. 核心法條與考點邏輯；2. 考場易錯陷阱與速記口訣。',
+    '請清楚分成兩段：1. 核心法條與考點邏輯；2. 考場易錯陷阱與速記口訣。',
   ].join('\n');
 
   const available = await resolveAvailableModels(apiKey);
@@ -169,7 +169,7 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
             contents: [{ parts: [{ text: prompt }] }],
           }),
         },
-        10000
+        15000
       );
 
       const data = await res.json();
@@ -195,7 +195,7 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
     } catch (err) {
       const reason =
         err?.name === 'AbortError'
-          ? '連線逾時（10秒）'
+          ? '連線逾時（15秒）'
           : err?.message || '網路連線異常';
       errors.push(`${model}: ${reason}`);
     }
@@ -228,28 +228,41 @@ function parseEssaySections(rawText) {
 }
 
 /**
- * 申論題專用 SSE 串流呼叫：首字 12 秒內抵達即不斷線，總生成上限 45 秒，並即時回傳進度文字
+ * 申論題專用 SSE 串流呼叫：
+ * - 只要持續有新內容串流進來，就重設閒置計時器（每次有新字元給足 25 秒），不會因為寫得仔細、字數多而中途被掐斷
+ * - 單一模型總上限給足 90 秒，讓完整擬答＋完整教學解析得以從容寫完
  */
 async function streamGeminiContent({
   apiKey,
   model,
   prompt,
   onProgress,
-  firstByteTimeoutMs = 12000,
-  totalTimeoutMs = 45000,
+  idleTimeoutMs = 25000,
+  totalTimeoutMs = 90000,
 }) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(
     apiKey
   )}`;
 
   const controller = new AbortController();
-  let gotFirstChunk = false;
+  let gotAnyChunk = false;
+  let timedOutReason = '';
 
-  const firstByteTimer = setTimeout(() => {
-    if (!gotFirstChunk) controller.abort();
-  }, firstByteTimeoutMs);
+  const resetIdleTimer = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      timedOutReason = gotAnyChunk
+        ? `串流中斷超過 ${Math.round(idleTimeoutMs / 1000)} 秒未收到新字元`
+        : `首字回應等待超過 ${Math.round(idleTimeoutMs / 1000)} 秒`;
+      controller.abort();
+    }, idleTimeoutMs);
+  };
+
+  let idleTimer = null;
+  resetIdleTimer();
 
   const totalTimer = setTimeout(() => {
+    timedOutReason = `單次生成超過 ${Math.round(totalTimeoutMs / 1000)} 秒上限`;
     controller.abort();
   }, totalTimeoutMs);
 
@@ -287,10 +300,8 @@ async function streamGeminiContent({
       const { value, done } = await reader.read();
       if (done) break;
 
-      if (!gotFirstChunk) {
-        gotFirstChunk = true;
-        clearTimeout(firstByteTimer);
-      }
+      gotAnyChunk = true;
+      resetIdleTimer();
 
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
@@ -327,15 +338,11 @@ async function streamGeminiContent({
     return accumulated.trim();
   } catch (err) {
     if (err?.name === 'AbortError') {
-      throw new Error(
-        gotFirstChunk
-          ? '生成總時間超過 45 秒上限'
-          : `首字回應逾時（${Math.round(firstByteTimeoutMs / 1000)}秒）`
-      );
+      throw new Error(timedOutReason || '連線逾時');
     }
     throw err;
   } finally {
-    clearTimeout(firstByteTimer);
+    if (idleTimer) clearTimeout(idleTimer);
     clearTimeout(totalTimer);
   }
 }
@@ -357,28 +364,29 @@ export async function askEssayMasterGemini({
 
   const prompt = [
     '你是一位台灣考選部「不動產經紀人」國家考試的閱卷級專業房仲夫子。',
-    '請針對以下申論題，嚴格按照「國家考試申論結構式解題法」撰寫精煉高分擬答，並在擬答之後，另起一個獨立區塊撰寫「教學解析」。',
+    '請針對以下申論題，嚴格按照「國家考試申論結構式解題法」撰寫完整、清晰、有層次的高分擬答，並在擬答之後，另起一個獨立區塊撰寫完整「教學解析」。',
     '',
     '【輸出格式嚴格要求】',
-    '1. 總字數請精煉控制在 750～1050 字之間，條理分明、直擊得分點，避免冗長贅字。',
-    '2. 請務必使用標記 `===教學解析分隔線===` 將兩大區塊分開，不要省略該分隔線：',
+    '請務必使用標記 `===教學解析分隔線===` 將兩大區塊分開，不要省略該分隔線：',
     '',
     '第一部分（放在分隔線之前）：國家考試申論結構式擬答',
-    '一、破題與結論摘要（開門見山直接回答題目各小題結論）',
-    '二、法規依據與要件分析（逐一列出適用法條名稱、條號與構成要件）',
-    '三、本題涵攝與分項詳解（針對題目情境與各小問逐項邏輯推演）',
-    '四、結論綜整（簡潔收尾，呼應題旨）',
+    '請依下列國考標準架構分層書寫，條理分明、法條名稱與條號精準，並適度使用 **粗體** 標註關鍵詞彙：',
+    '一、破題與結論摘要',
+    '二、法規依據與要件分析',
+    '三、本題涵攝與分項詳解',
+    '四、結論綜整',
     '',
     '===教學解析分隔線===',
     '',
-    '第二部分（放在分隔線之後）：AI 夫子考點教學解析（請直接列出以下四點，不要加井字號 ###）',
-    '1. 【核心考點定位】：說明這題在考哪部法規的哪個核心觀念。',
-    '2. 【閱卷給分關鍵字】：條列批改老師看到哪幾個專有名詞或法條要件就會給高分。',
-    '3. 【常見失分陷阱】：條列考生最容易寫錯、漏寫或混淆的盲點。',
+    '第二部分（放在分隔線之後）：AI 夫子考點教學解析',
+    '請以清楚的項目與粗體標註完整拆解，包含：',
+    '1. 【核心考點定位】：說明這題涉及哪部法規、哪些核心觀念與法條關係。',
+    '2. 【閱卷給分關鍵字】：逐點列出批改老師看重哪些專有名詞、法條要件或數字門檻。',
+    '3. 【常見失分陷阱】：逐點說明考生最容易混淆、漏寫或寫錯的盲點與原因。',
     userDraft.trim()
-      ? '4. 【考生草稿診斷】：針對下方考生自己寫的草稿給予具體補充或修正建議。'
-      : '4. 【速記口訣與答題時間分配】：提供考場 15～20 分鐘內的下筆節奏與口訣。',
-    '夫子叮嚀：用兩句話給考生最實用的考前提醒。',
+      ? '4. 【考生草稿診斷與速記口訣】：針對下方考生草稿逐一指出亮點與可補強處，並附上速記口訣與答題時間分配。'
+      : '4. 【速記口訣與答題時間分配】：提供好記的口訣與考場作答時間分配建議。',
+    '夫子叮嚀：用一段溫馨且精準的考前叮嚀作結。',
     '',
     `考試年度與科目：${year || ''} ${subject || ''}（${questionNum || '申論題'}）`,
     `申論題目：\n${questionText || ''}`,
@@ -408,8 +416,8 @@ export async function askEssayMasterGemini({
             });
           }
         },
-        firstByteTimeoutMs: 12000,
-        totalTimeoutMs: 45000,
+        idleTimeoutMs: 25000,
+        totalTimeoutMs: 90000,
       });
 
       lastSuccessfulModel = model;
