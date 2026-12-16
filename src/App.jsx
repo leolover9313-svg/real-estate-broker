@@ -40,7 +40,7 @@ import {
   buildNormalizedLawLibrary,
   parseSmartLawBlocks,
   pickRealPastExamQuiz,
-} from '../utils/lawLibrary.js';
+} from './utils/lawLibrary.js';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyCMVznz5Xe9Te2q53lUYpOV1109KlH8pOg',
