@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { PRACTICE_QUESTIONS } from '../../data/questions/index.js';
 import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
-import { askMasterGemini } from '../services/geminiService.js';
+import { askMasterGemini } from '../../services/geminiService.js';
 
 const QUESTION_COUNTS = [10, 25, 50];
 
