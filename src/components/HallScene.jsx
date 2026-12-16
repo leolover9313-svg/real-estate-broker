@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Compass, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Compass, Sparkles, Clock } from 'lucide-react';
 import { PRACTICE_QUESTIONS } from '../../data/questions/index.js';
 import { ESSAY_QUESTIONS } from '../../data/essayQuestions.js';
 
@@ -84,6 +84,16 @@ const BUILDINGS = [
   },
 ];
 
+function formatYearMonthDayHourMin(dateObj) {
+  const d = dateObj instanceof Date ? dateObj : new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${y}年${m}月${day}日 ${hh}:${mm}`;
+}
+
 function BuildingArtwork({ building }) {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -121,6 +131,17 @@ export default function HallScene({
   onOpenDrawer,
 }) {
   const [selectedPreview, setSelectedPreview] = useState('library');
+  const [nowFormatted, setNowFormatted] = useState(() =>
+    formatYearMonthDayHourMin(new Date())
+  );
+
+  useEffect(() => {
+    setNowFormatted(formatYearMonthDayHourMin(new Date()));
+    const timer = setInterval(() => {
+      setNowFormatted(formatYearMonthDayHourMin(new Date()));
+    }, 15000);
+    return () => clearInterval(timer);
+  }, []);
 
   const handleBuildingClick = (key) => {
     setSelectedPreview(key);
@@ -180,12 +201,20 @@ export default function HallScene({
 
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3 border-b border-amber-900/15 pb-4">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-amber-900/20 bg-white/85 px-3 py-1 text-xs font-extrabold text-amber-900">
-            <Compass className="h-3.5 w-3.5 text-amber-700" />
-            <span>🏮 菜鳥私塾．武林練功園區</span>
-            <span>•</span>
-            <span>點選建築圖卡直接進入各功能分頁</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-2 rounded-full border border-amber-900/20 bg-white/85 px-3 py-1 text-xs font-extrabold text-amber-900">
+              <Compass className="h-3.5 w-3.5 text-amber-700" />
+              <span>🏮 菜鳥私塾．武林練功園區</span>
+              <span>•</span>
+              <span>點選建築圖卡直接進入各功能分頁</span>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-800/25 bg-amber-900/90 px-3 py-1 text-xs font-bold text-amber-50 shadow-sm">
+              <Clock className="h-3.5 w-3.5 text-amber-300" />
+              <span>{nowFormatted}</span>
+            </div>
           </div>
+
           <h1 className="text-2xl sm:text-3xl font-black text-amber-950 tracking-tight">
             菜鳥入門先登塔，擂台試劍成經紀
           </h1>
@@ -223,13 +252,12 @@ export default function HallScene({
           >
             <div>
               <div className="relative mb-3 flex h-60 w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-[#faf2e1] to-[#efe0c2] border border-amber-900/10">
-                {/* 建築主題動態光環 */}
                 <div
                   style={{ animationDelay: b.floatDelay }}
                   className={`q-aura-pulse pointer-events-none absolute h-40 w-40 rounded-full blur-2xl bg-gradient-to-tr ${b.glowClass}`}
                 />
                 <div
-                  className={`pointer-events-none absolute h-44 w-44 rounded-full border border-amber-900/10 transition-transform duration-500 group-hover:scale-110`}
+                  className="pointer-events-none absolute h-44 w-44 rounded-full border border-amber-900/10 transition-transform duration-500 group-hover:scale-110"
                 />
                 <BuildingArtwork building={b} />
                 <span
