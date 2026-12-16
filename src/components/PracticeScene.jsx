@@ -23,7 +23,7 @@ import {
   Menu,
   X,
 } from 'lucide-react';
-import { askMasterGemini } from '../services/geminiService.js';
+import { askMasterGemini } from '../../services/geminiService.js';
 import {
   CORE_SUBJECTS,
   isCorrectOption,
