@@ -511,7 +511,7 @@ export default function App() {
   const wrongCount = Object.keys(wrongRecords).length;
 
   return (
-    <div className="min-h-screen bg-[#fbf6ea] text-stone-800">
+    <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800">
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
           <div
@@ -694,7 +694,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-3 sm:px-4 py-5 sm:py-6">
+      <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 py-5 sm:py-6">
         {scene === 'hall' && (
           <HallScene
             normalizedLawLibrary={normalizedLawLibrary}
@@ -843,6 +843,17 @@ export default function App() {
           />
         )}
       </main>
+
+      <footer className="border-t-2 border-amber-900/20 bg-[#efe2c6] py-4 px-3 sm:px-4 text-center">
+        <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-amber-950">
+          <div className="font-black">
+            菜鳥私塾．不動產經紀人練功房 ｜ 作者：<span className="text-amber-800">見習菜鳥經紀人Q哥</span>
+          </div>
+          <div className="font-bold text-rose-900 bg-rose-50/90 border border-rose-200 rounded-full px-3 py-1">
+            © 版權所有・非經作者同意禁止翻錄重製或商用散布
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
