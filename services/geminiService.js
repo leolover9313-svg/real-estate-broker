@@ -1,6 +1,43 @@
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+const CANDIDATE_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+  'gemini-1.5-flash',
+  'gemini-1.5-pro',
+];
 
-function formatAiResponse(rawText, lawName, articleNum) {
+const API_VERSIONS = ['v1beta', 'v1'];
+
+let preferredModel = null;
+let preferredVersion = 'v1beta';
+
+function getOrderedTargets() {
+  const targets = [];
+  const seen = new Set();
+
+  const addTarget = (version, model) => {
+    const key = `${version}:${model}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      targets.push({ version, model });
+    }
+  };
+
+  if (preferredModel) {
+    addTarget(preferredVersion, preferredModel);
+  }
+
+  for (const model of CANDIDATE_MODELS) {
+    for (const version of API_VERSIONS) {
+      addTarget(version, model);
+    }
+  }
+
+  return targets;
+}
+
+function formatAiResponse(rawText, lawName, articleNum, usedModel) {
   const clean = String(rawText || '').trim();
   const lines = clean
     .split('\n')
@@ -10,9 +47,10 @@ function formatAiResponse(rawText, lawName, articleNum) {
   const paragraphs = lines.length > 0 ? lines : [clean || '夫子已整理本題重點。'];
 
   return {
+    usedModel,
     plainSegments: [
       {
-        badge: '核心考點',
+        badge: `核心考點（${usedModel}）`,
         badgeClass: 'bg-amber-100 text-amber-950 border-amber-300',
         title: `${lawName || '法規'} ${articleNum || ''} 關鍵拆解`,
         paragraphs: paragraphs.slice(0, 3),
@@ -35,7 +73,9 @@ function formatAiResponse(rawText, lawName, articleNum) {
 export async function askMasterGemini({ lawName, articleNum, articleText }) {
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error('尚未設定 VITE_GEMINI_API_KEY 環境變數，請至 Vercel 設定後重新部署。');
+    throw new Error(
+      '尚未設定 VITE_GEMINI_API_KEY 環境變數，請至 Vercel 設定後重新部署。'
+    );
   }
 
   const prompt = [
@@ -45,10 +85,11 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
     '請分成兩段說明：1. 核心法條與考點邏輯；2. 考場易錯陷阱與速記口訣。',
   ].join('\n');
 
-  let lastError = null;
+  const targets = getOrderedTargets();
+  const errors = [];
 
-  for (const model of GEMINI_MODELS) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+  for (const { version, model } of targets) {
+    const endpoint = `https://generativelanguage.googleapis.com/${version}/models/${model}:generateContent?key=${encodeURIComponent(
       apiKey
     )}`;
 
@@ -63,7 +104,8 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
 
       const data = await res.json();
       if (!res.ok) {
-        lastError = new Error(data?.error?.message || `Gemini API 錯誤 (${res.status})`);
+        const msg = data?.error?.message || `HTTP ${res.status}`;
+        errors.push(`${model} (${version}): ${msg}`);
         continue;
       }
 
@@ -74,15 +116,20 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
           .trim() || '';
 
       if (!text) {
-        lastError = new Error('AI 回傳內容為空，請再試一次。');
+        errors.push(`${model} (${version}): 回傳內容為空`);
         continue;
       }
 
-      return formatAiResponse(text, lawName, articleNum);
+      preferredModel = model;
+      preferredVersion = version;
+      return formatAiResponse(text, lawName, articleNum, model);
     } catch (err) {
-      lastError = err;
+      errors.push(`${model} (${version}): ${err?.message || '網路連線異常'}`);
     }
   }
 
-  throw lastError || new Error('AI 夫子目前無法連線，請稍後再試。');
+  const summary = errors.slice(0, 3).join(' ｜ ');
+  throw new Error(
+    `已嘗試多組模型皆未成功。${summary ? `（${summary}）` : '請稍後再試。'}`
+  );
 }
