@@ -12,6 +12,132 @@ import { ESSAY_QUESTIONS } from '../../data/essayQuestions.js';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
 import { askEssayMasterGemini, askMasterGemini } from '../../services/geminiService.js';
 
+/**
+ * 將字串中的 **粗體** 轉為真正的 <strong> 元素，並支援「關鍵字：」自動強調
+ */
+function renderInlineBold(text, accentClass = 'text-amber-950 font-extrabold') {
+  const raw = String(text || '');
+  if (!raw) return null;
+
+  const parts = raw.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      const inner = part.slice(2, -2);
+      return (
+        <strong key={idx} className={`${accentClass} font-black`}>
+          {inner}
+        </strong>
+      );
+    }
+
+    const cleanPart = part.replace(/\*\*/g, '');
+    // 若開頭是「xxx：」或「xxx:」且長度適中，順便做輕量標註
+    const colonMatch = cleanPart.match(/^([^：:]{2,14}[：:])(.*)$/);
+    if (colonMatch && idx === 0 && !raw.includes('**')) {
+      return (
+        <React.Fragment key={idx}>
+          <span className={`${accentClass} font-bold`}>{colonMatch[1]}</span>
+          <span>{colonMatch[2]}</span>
+        </React.Fragment>
+      );
+    }
+
+    return <React.Fragment key={idx}>{cleanPart}</React.Fragment>;
+  });
+}
+
+/**
+ * 將申論擬答或教學解析文字拆分為明確段落，依層級加上明顯標註與粗細體
+ */
+function StructuredEssayBlock({ content, variant = 'answer' }) {
+  const blocks = useMemo(() => {
+    const cleaned = String(content || '')
+      .replace(/\r\n/g, '\n')
+      .trim();
+    if (!cleaned) return [];
+
+    return cleaned
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const plainForMatch = line.replace(/\*\*/g, '').trim();
+
+        // 一級大標：一、... 二、... 三、... 四、... 或 第X部分...
+        if (/^(?:[一二三四五六七八九十]+、|第[一二三四五六七八九十]+部分)/.test(plainForMatch)) {
+          return { type: 'major', line };
+        }
+        // 二級小標：（一）... （二）...
+        if (/^（[一二三四五六七八九十]+）/.test(plainForMatch)) {
+          return { type: 'sub', line };
+        }
+        // 三級要點／編號：1. ... 2. ... 或 【...】
+        if (/^(?:\d+[.、]|【[^】]+】)/.test(plainForMatch)) {
+          return { type: 'point', line };
+        }
+        return { type: 'body', line };
+      });
+  }, [content]);
+
+  if (blocks.length === 0) return null;
+
+  const isAnswer = variant === 'answer';
+
+  return (
+    <div className="space-y-3">
+      {blocks.map((b, i) => {
+        if (b.type === 'major') {
+          return (
+            <div
+              key={i}
+              className={`mt-3 first:mt-0 flex items-center gap-2 rounded-xl border-l-4 px-3.5 py-2 text-sm font-black ${
+                isAnswer
+                  ? 'border-amber-800 bg-amber-100/80 text-amber-950'
+                  : 'border-indigo-700 bg-indigo-100/80 text-indigo-950'
+              }`}
+            >
+              <span>{renderInlineBold(b.line, isAnswer ? 'text-amber-950' : 'text-indigo-950')}</span>
+            </div>
+          );
+        }
+
+        if (b.type === 'sub') {
+          return (
+            <div
+              key={i}
+              className={`pl-2 sm:pl-3 pt-1 text-xs sm:text-sm font-extrabold ${
+                isAnswer ? 'text-amber-900' : 'text-indigo-900'
+              }`}
+            >
+              {renderInlineBold(b.line, isAnswer ? 'text-amber-950' : 'text-indigo-950')}
+            </div>
+          );
+        }
+
+        if (b.type === 'point') {
+          return (
+            <div
+              key={i}
+              className="pl-3 sm:pl-5 text-xs sm:text-sm leading-relaxed text-stone-800"
+            >
+              {renderInlineBold(b.line, isAnswer ? 'text-amber-950' : 'text-indigo-950')}
+            </div>
+          );
+        }
+
+        return (
+          <p
+            key={i}
+            className="pl-1 sm:pl-2 text-xs sm:text-sm leading-[1.85] text-stone-800"
+          >
+            {renderInlineBold(b.line, isAnswer ? 'text-amber-950' : 'text-indigo-950')}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function EssayScene({ onQuickSaveNote }) {
   const [selectedSubject, setSelectedSubject] = useState(CORE_SUBJECTS[0]);
   const [selectedYear, setSelectedYear] = useState('全部年份');
@@ -104,11 +230,14 @@ export default function EssayScene({ onQuickSaveNote }) {
     const aiData = essayAiMap[q.id]?.data;
     if (!aiData || typeof onQuickSaveNote !== 'function') return;
 
+    const cleanAnswer = String(aiData.structuredAnswer || '').replace(/\*\*/g, '');
+    const cleanAnalysis = String(aiData.teachingAnalysis || '').replace(/\*\*/g, '');
+
     const snippet = [
       `【翰林申論擬答｜${q.year} ${q.subject} ${q.questionNum}】`,
       `題目：${q.question}`,
-      `\n▼ 國考結構式擬答：\n${aiData.structuredAnswer}`,
-      `\n▼ 夫子教學解析：\n${aiData.teachingAnalysis}`,
+      `\n▼ 國考結構式擬答：\n${cleanAnswer}`,
+      `\n▼ 夫子教學解析：\n${cleanAnalysis}`,
     ].join('\n');
 
     await onQuickSaveNote(snippet, { subject: q.subject });
@@ -286,31 +415,39 @@ export default function EssayScene({ onQuickSaveNote }) {
                 </div>
               )}
 
+              {/* 區塊一：國家考試申論結構式擬答詳解 */}
               {state?.data?.structuredAnswer && (
-                <div className="rounded-2xl border-2 border-amber-800/25 bg-[#fffcf5] p-4 sm:p-5 space-y-2.5">
-                  <div className="flex items-center gap-2 border-b border-amber-900/15 pb-2">
-                    <FileText className="h-4 w-4 text-amber-900" />
-                    <h3 className="text-sm font-black text-amber-950">
-                      📜 國家考試申論結構式擬答詳解
-                    </h3>
+                <div className="rounded-2xl border-2 border-amber-800/25 bg-[#fffcf5] p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/15 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-amber-900" />
+                      <h3 className="text-sm font-black text-amber-950">
+                        📜 國家考試申論結構式擬答詳解
+                      </h3>
+                    </div>
+                    <span className="rounded-full bg-amber-900/10 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                      {q.year} {q.subject}（{q.questionNum}）
+                    </span>
                   </div>
-                  <div className="whitespace-pre-line text-xs sm:text-sm leading-relaxed text-stone-900">
-                    {state.data.structuredAnswer}
-                  </div>
+                  <StructuredEssayBlock content={state.data.structuredAnswer} variant="answer" />
                 </div>
               )}
 
+              {/* 區塊二：獨立另設的「AI 夫子教學解析」區塊 */}
               {state?.data?.teachingAnalysis && (
-                <div className="rounded-2xl border-2 border-indigo-300 bg-indigo-50/70 p-4 sm:p-5 space-y-2.5">
-                  <div className="flex items-center gap-2 border-b border-indigo-200 pb-2">
-                    <GraduationCap className="h-4 w-4 text-indigo-800" />
-                    <h3 className="text-sm font-black text-indigo-950">
-                      🎓 AI 夫子教學解析（考點定位・給分關鍵字・失分陷阱）
-                    </h3>
+                <div className="rounded-2xl border-2 border-indigo-300 bg-indigo-50/70 p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <GraduationCap className="h-4 w-4 text-indigo-800" />
+                      <h3 className="text-sm font-black text-indigo-950">
+                        🎓 AI 夫子教學解析（考點定位・給分關鍵字・失分陷阱）
+                      </h3>
+                    </div>
+                    <span className="rounded-full bg-indigo-200/80 px-2.5 py-0.5 text-[11px] font-bold text-indigo-950">
+                      夫子重點拆解
+                    </span>
                   </div>
-                  <div className="whitespace-pre-line text-xs sm:text-sm leading-relaxed text-stone-800">
-                    {state.data.teachingAnalysis}
-                  </div>
+                  <StructuredEssayBlock content={state.data.teachingAnalysis} variant="analysis" />
                 </div>
               )}
 
@@ -357,7 +494,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                     <div key={sIdx} className="space-y-1">
                       {seg.paragraphs.map((p, pIdx) => (
                         <p key={pIdx} className="text-xs leading-relaxed text-stone-800">
-                          {p}
+                          {renderInlineBold(p, 'text-indigo-950')}
                         </p>
                       ))}
                     </div>
