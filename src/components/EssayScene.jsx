@@ -7,14 +7,19 @@ import {
   BookmarkPlus,
   Send,
   PenTool,
+  Lightbulb,
 } from 'lucide-react';
 import { ESSAY_QUESTIONS } from '../../data/essayQuestions.js';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
 import { askEssayMasterGemini, askMasterGemini } from '../../services/geminiService.js';
 
-/**
- * 將字串中的 **粗體** 轉為真正的 <strong> 元素，並支援「關鍵字：」自動強調
- */
+function cleanHeadingPrefix(line) {
+  return String(line || '')
+    .replace(/^#{1,6}\s*/, '')
+    .replace(/^(?:第二部分|第一部分)[：:]\s*(?:AI\s*夫子考點教學解析|國家考試申論結構式擬答)\s*/i, '')
+    .trim();
+}
+
 function renderInlineBold(text, accentClass = 'text-amber-950 font-extrabold') {
   const raw = String(text || '');
   if (!raw) return null;
@@ -22,21 +27,20 @@ function renderInlineBold(text, accentClass = 'text-amber-950 font-extrabold') {
   const parts = raw.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      const inner = part.slice(2, -2);
       return (
         <strong key={idx} className={`${accentClass} font-black`}>
-          {inner}
+          {part.slice(2, -2)}
         </strong>
       );
     }
 
     const cleanPart = part.replace(/\*\*/g, '');
-    // 若開頭是「xxx：」或「xxx:」且長度適中，順便做輕量標註
-    const colonMatch = cleanPart.match(/^([^：:]{2,14}[：:])(.*)$/);
-    if (colonMatch && idx === 0 && !raw.includes('**')) {
+    // 將「xxx：」或「xxx:」冒號前的短詞自動加粗（排除網址 http/https）
+    const colonMatch = cleanPart.match(/^([^：:\s]{2,18}(?:[（(][^）)]+[）)])?[：:])(.*)$/);
+    if (colonMatch && !/^https?:/i.test(cleanPart)) {
       return (
         <React.Fragment key={idx}>
-          <span className={`${accentClass} font-bold`}>{colonMatch[1]}</span>
+          <strong className={`${accentClass} font-extrabold`}>{colonMatch[1]}</strong>
           <span>{colonMatch[2]}</span>
         </React.Fragment>
       );
@@ -46,94 +50,200 @@ function renderInlineBold(text, accentClass = 'text-amber-950 font-extrabold') {
   });
 }
 
-/**
- * 將申論擬答或教學解析文字拆分為明確段落，依層級加上明顯標註與粗細體
- */
 function StructuredEssayBlock({ content, variant = 'answer' }) {
-  const blocks = useMemo(() => {
+  const sections = useMemo(() => {
     const cleaned = String(content || '')
       .replace(/\r\n/g, '\n')
       .trim();
     if (!cleaned) return [];
 
-    return cleaned
+    const rawLines = cleaned
       .split(/\n+/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const plainForMatch = line.replace(/\*\*/g, '').trim();
+      .map((l) => cleanHeadingPrefix(l))
+      .filter(Boolean);
 
-        // 一級大標：一、... 二、... 三、... 四、... 或 第X部分...
-        if (/^(?:[一二三四五六七八九十]+、|第[一二三四五六七八九十]+部分)/.test(plainForMatch)) {
-          return { type: 'major', line };
-        }
-        // 二級小標：（一）... （二）...
-        if (/^（[一二三四五六七八九十]+）/.test(plainForMatch)) {
-          return { type: 'sub', line };
-        }
-        // 三級要點／編號：1. ... 2. ... 或 【...】
-        if (/^(?:\d+[.、]|【[^】]+】)/.test(plainForMatch)) {
-          return { type: 'point', line };
-        }
-        return { type: 'body', line };
-      });
-  }, [content]);
+    const parsed = [];
+    let currentCard = null;
+    let dingningLines = [];
 
-  if (blocks.length === 0) return null;
+    const flushCard = () => {
+      if (currentCard) {
+        parsed.push(currentCard);
+        currentCard = null;
+      }
+    };
+
+    for (const line of rawLines) {
+      const plain = line.replace(/\*\*/g, '').trim();
+
+      if (/^夫子叮嚀[：:]/.test(plain)) {
+        flushCard();
+        const rest = line.replace(/^\*{0,2}夫子叮嚀[：:]\*{0,2}\s*/, '').trim();
+        if (rest) dingningLines.push(rest);
+        continue;
+      }
+
+      if (dingningLines.length > 0 && !/^(?:[一二三四五六七八九十]+、|（[一二三四五六七八九十]+）|\d+[.、]|【[^】]+】)/.test(plain)) {
+        dingningLines.push(line);
+        continue;
+      }
+
+      // 一級大標：一、... / 二、... / 1. 【核心考點定位】 / 【...】
+      const isMajor =
+        /^(?:[一二三四五六七八九十]+、|第[一二三四五六七八九十]+部分)/.test(plain) ||
+        /^\d+[.、]\s*【[^】]+】/.test(plain) ||
+        (/^【[^】]+】/.test(plain) && variant === 'analysis');
+
+      if (isMajor) {
+        flushCard();
+        currentCard = {
+          title: line,
+          items: [],
+        };
+        continue;
+      }
+
+      // 項目符號：* ... 或 - ...
+      const bulletMatch = line.match(/^(?:\*|-)\s+(.*)$/);
+      if (bulletMatch) {
+        if (!currentCard) {
+          currentCard = { title: '', items: [] };
+        }
+        currentCard.items.push({ kind: 'bullet', text: bulletMatch[1].trim() });
+        continue;
+      }
+
+      // 二級小標：（一）...
+      if (/^（[一二三四五六七八九十]+）/.test(plain)) {
+        if (!currentCard) {
+          currentCard = { title: '', items: [] };
+        }
+        currentCard.items.push({ kind: 'sub', text: line });
+        continue;
+      }
+
+      // 一般編號或段落
+      if (!currentCard) {
+        currentCard = { title: '', items: [] };
+      }
+      currentCard.items.push({ kind: 'para', text: line });
+    }
+
+    flushCard();
+
+    return { cards: parsed, dingning: dingningLines };
+  }, [content, variant]);
+
+  if (!sections || (!sections.cards?.length && !sections.dingning?.length)) {
+    return null;
+  }
 
   const isAnswer = variant === 'answer';
 
   return (
-    <div className="space-y-3">
-      {blocks.map((b, i) => {
-        if (b.type === 'major') {
-          return (
+    <div className="space-y-3.5">
+      {sections.cards.map((card, cIdx) => (
+        <div
+          key={cIdx}
+          className={`rounded-xl border p-3.5 sm:p-4 space-y-2.5 ${
+            isAnswer
+              ? 'border-amber-900/15 bg-white'
+              : 'border-indigo-200/80 bg-white'
+          }`}
+        >
+          {card.title && (
             <div
-              key={i}
-              className={`mt-3 first:mt-0 flex items-center gap-2 rounded-xl border-l-4 px-3.5 py-2 text-sm font-black ${
+              className={`flex items-center gap-2 border-b pb-1.5 text-xs sm:text-sm font-black ${
                 isAnswer
-                  ? 'border-amber-800 bg-amber-100/80 text-amber-950'
-                  : 'border-indigo-700 bg-indigo-100/80 text-indigo-950'
+                  ? 'border-amber-100 text-amber-950'
+                  : 'border-indigo-100 text-indigo-950'
               }`}
             >
-              <span>{renderInlineBold(b.line, isAnswer ? 'text-amber-950' : 'text-indigo-950')}</span>
+              <span
+                className={`inline-block h-2.5 w-2.5 rounded-full ${
+                  isAnswer ? 'bg-amber-700' : 'bg-indigo-600'
+                }`}
+              />
+              <span>
+                {renderInlineBold(
+                  card.title,
+                  isAnswer ? 'text-amber-950' : 'text-indigo-950'
+                )}
+              </span>
             </div>
-          );
-        }
+          )}
 
-        if (b.type === 'sub') {
-          return (
-            <div
-              key={i}
-              className={`pl-2 sm:pl-3 pt-1 text-xs sm:text-sm font-extrabold ${
-                isAnswer ? 'text-amber-900' : 'text-indigo-900'
-              }`}
+          <div className="space-y-2">
+            {card.items.map((it, idx) => {
+              if (it.kind === 'bullet') {
+                return (
+                  <div
+                    key={idx}
+                    className="flex items-start gap-2 pl-1 sm:pl-2 text-xs sm:text-sm leading-relaxed text-stone-800"
+                  >
+                    <span
+                      className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${
+                        isAnswer ? 'bg-amber-700' : 'bg-indigo-600'
+                      }`}
+                    />
+                    <div className="flex-1">
+                      {renderInlineBold(
+                        it.text,
+                        isAnswer ? 'text-amber-950' : 'text-indigo-950'
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (it.kind === 'sub') {
+                return (
+                  <div
+                    key={idx}
+                    className={`pt-1 text-xs sm:text-sm font-extrabold ${
+                      isAnswer ? 'text-amber-900' : 'text-indigo-900'
+                    }`}
+                  >
+                    {renderInlineBold(
+                      it.text,
+                      isAnswer ? 'text-amber-950' : 'text-indigo-950'
+                    )}
+                  </div>
+                );
+              }
+
+              return (
+                <p
+                  key={idx}
+                  className="text-xs sm:text-sm leading-[1.8] text-stone-800"
+                >
+                  {renderInlineBold(
+                    it.text,
+                    isAnswer ? 'text-amber-950' : 'text-indigo-950'
+                  )}
+                </p>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      {sections.dingning && sections.dingning.length > 0 && (
+        <div className="rounded-xl border-2 border-amber-400 bg-gradient-to-r from-amber-100/90 to-yellow-50 p-3.5 sm:p-4 space-y-1.5">
+          <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-amber-950">
+            <Lightbulb className="h-4 w-4 text-amber-700" />
+            <span>夫子叮嚀</span>
+          </div>
+          {sections.dingning.map((dLine, dIdx) => (
+            <p
+              key={dIdx}
+              className="text-xs sm:text-sm leading-relaxed text-amber-950/90"
             >
-              {renderInlineBold(b.line, isAnswer ? 'text-amber-950' : 'text-indigo-950')}
-            </div>
-          );
-        }
-
-        if (b.type === 'point') {
-          return (
-            <div
-              key={i}
-              className="pl-3 sm:pl-5 text-xs sm:text-sm leading-relaxed text-stone-800"
-            >
-              {renderInlineBold(b.line, isAnswer ? 'text-amber-950' : 'text-indigo-950')}
-            </div>
-          );
-        }
-
-        return (
-          <p
-            key={i}
-            className="pl-1 sm:pl-2 text-xs sm:text-sm leading-[1.85] text-stone-800"
-          >
-            {renderInlineBold(b.line, isAnswer ? 'text-amber-950' : 'text-indigo-950')}
-          </p>
-        );
-      })}
+              {renderInlineBold(dLine, 'text-amber-950')}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
