@@ -223,8 +223,14 @@ function parseEssaySections(rawText) {
       structuredAnswer || 'AI 夫子已完成擬答整理，請參考下方重點說明。',
     teachingAnalysis:
       teachingAnalysis ||
-      '【核心考點定位】申論作答請把握「結論破題 → 法條要件 → 涵攝結論」三段論法，並寫出關鍵法條名稱與數字門檻。',
+      '【1. 審題破題引導】申論作答請先抓出題目爭點與請求/法律效果，再依「法條要件 → 涵攝推演 → 結論」展開。',
   };
+}
+
+function isEssayOutputTooShallow(parsed) {
+  const ansLen = String(parsed?.structuredAnswer || '').trim().length;
+  const teachLen = String(parsed?.teachingAnalysis || '').trim().length;
+  return ansLen < 350 || teachLen < 220;
 }
 
 /**
@@ -248,6 +254,7 @@ async function streamGeminiContent({
   let gotAnyChunk = false;
   let timedOutReason = '';
 
+  let idleTimer = null;
   const resetIdleTimer = () => {
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
@@ -258,7 +265,6 @@ async function streamGeminiContent({
     }, idleTimeoutMs);
   };
 
-  let idleTimer = null;
   resetIdleTimer();
 
   const totalTimer = setTimeout(() => {
@@ -272,6 +278,10 @@ async function streamGeminiContent({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 8192,
+        },
       }),
       signal: controller.signal,
     });
@@ -363,30 +373,35 @@ export async function askEssayMasterGemini({
   }
 
   const prompt = [
-    '你是一位台灣考選部「不動產經紀人」國家考試的閱卷級專業房仲夫子。',
-    '請針對以下申論題，嚴格按照「國家考試申論結構式解題法」撰寫完整、清晰、有層次的高分擬答，並在擬答之後，另起一個獨立區塊撰寫完整「教學解析」。',
+    '你是一位台灣考選部「不動產經紀人」國家考試的閱卷級名師，同時也是擅長帶領非本科系考生逐步拆解申論題的「房仲夫子」。',
+    '請針對以下申論題，提供**完整、穩定、具引導性且不偷懶簡略**的「國家考試申論結構式擬答」，並在分隔線之後，提供有深度教學引導的「AI 夫子教學解析」。',
+    '',
+    '【最低內容深度與引導規範（務必遵守，嚴禁敷衍或只列幾行大綱）】',
+    '- 第一部分「國家考試申論結構式擬答」總字數建議至少 750～1,200 字，必須逐段完整展開，不可只寫一句話帶過或跳過子題。',
+    '- 第二部分「AI 夫子教學解析」總字數建議至少 600～1,000 字，必須以循序漸進的教學口吻引導考生「怎麼審題、怎麼抓法條、怎麼寫出給分點、怎麼避開扣分地雷」。',
     '',
     '【輸出格式嚴格要求】',
     '請務必使用標記 `===教學解析分隔線===` 將兩大區塊分開，不要省略該分隔線：',
     '',
     '第一部分（放在分隔線之前）：國家考試申論結構式擬答',
-    '請依下列國考標準架構分層書寫，條理分明、法條名稱與條號精準，並適度使用 **粗體** 標註關鍵詞彙：',
-    '一、破題與結論摘要',
-    '二、法規依據與要件分析',
-    '三、本題涵攝與分項詳解',
-    '四、結論綜整',
+    '請依下列國考標準架構分層書寫，每段都要有具體引導說明與完整論述，法條名稱與條號精準，並適度使用 **粗體** 標註關鍵詞彙：',
+    '一、破題與結論摘要（先點出核心爭點與法律關係，並給出明確答題方向與核心結論）',
+    '二、法規依據與要件分析（引導考生對齊相關法規與條號，逐一拆解構成要件、定義、期間／比例／計算基準或例外規定）',
+    '三、本題涵攝與分項詳解（針對題目情境與各子題逐項進行法條涵攝與論理推演，說明為何成立或不成立、如何計算或如何處理）',
+    '四、結論綜整（將各子題結論整合成考場可直接抄寫的收尾段落，並點出核心爭點摘要）',
     '',
     '===教學解析分隔線===',
     '',
-    '第二部分（放在分隔線之後）：AI 夫子考點教學解析',
-    '請以清楚的項目與粗體標註完整拆解，包含：',
-    '1. 【核心考點定位】：說明這題涉及哪部法規、哪些核心觀念與法條關係。',
-    '2. 【閱卷給分關鍵字】：逐點列出批改老師看重哪些專有名詞、法條要件或數字門檻。',
-    '3. 【常見失分陷阱】：逐點說明考生最容易混淆、漏寫或寫錯的盲點與原因。',
+    '第二部分（放在分隔線之後）：AI 夫子教學解析',
+    '請以清楚的項目與粗體標註完整引導拆解，包含：',
+    '1. 【審題破題引導】：教考生看到題目時，如何從題幹關鍵字、當事人身分或數字條件拆解出命題意圖與答題架構。',
+    '2. 【核心法條與要件地圖】：整理本題牽涉的法規條號與要件關聯，引導考生建立「看到某個關鍵字就聯想到哪條法規」的反射能力。',
+    '3. 【閱卷給分關鍵字與高分加分點】：逐點列出批改老師最看重的專有名詞、法定要件、期限／稅率／比例或實務見解，並說明如何寫出層次。',
+    '4. 【常見扣分地雷與易混觀念對比】：逐點說明考生最容易混淆、漏寫或寫錯的盲點（例如原則與例外顛倒、請求權與效力混為一談、計算公式漏項等），並做清楚對比。',
     userDraft.trim()
-      ? '4. 【考生草稿診斷與速記口訣】：針對下方考生草稿逐一指出亮點與可補強處，並附上速記口訣與答題時間分配。'
-      : '4. 【速記口訣與答題時間分配】：提供好記的口訣與考場作答時間分配建議。',
-    '夫子叮嚀：用一段溫馨且精準的考前叮嚀作結。',
+      ? '5. 【考生草稿診斷與考場時間分配】：針對下方考生草稿逐一指出已掌握的亮點、缺漏的法條或論理斷點，並提供具體修改建議與答題時間分配。'
+      : '5. 【自我練習引導與考場時間分配】：引導考生先不看擬答試寫 3 分鐘大綱再對照修正，並提供本題在考場上的建議作答時間分配與速記口訣。',
+    '夫子叮嚀：用一段溫暖且精準的考前叮嚀作結，鼓勵考生穩紮穩打。',
     '',
     `考試年度與科目：${year || ''} ${subject || ''}（${questionNum || '申論題'}）`,
     `申論題目：\n${questionText || ''}`,
@@ -399,6 +414,7 @@ export async function askEssayMasterGemini({
     : available;
 
   const errors = [];
+  let bestShallowResult = null;
 
   for (const model of queue.slice(0, 6)) {
     try {
@@ -420,16 +436,28 @@ export async function askEssayMasterGemini({
         totalTimeoutMs: 90000,
       });
 
-      lastSuccessfulModel = model;
       const parsed = parseEssaySections(rawText);
-      return {
+      const candidateResult = {
         usedModel: model,
         streaming: false,
         ...parsed,
       };
+
+      if (isEssayOutputTooShallow(parsed)) {
+        bestShallowResult = candidateResult;
+        errors.push(`${model}: 內容過簡，嘗試下一個模型`);
+        continue;
+      }
+
+      lastSuccessfulModel = model;
+      return candidateResult;
     } catch (err) {
       errors.push(`${model}: ${err?.message || '連線異常'}`);
     }
+  }
+
+  if (bestShallowResult) {
+    return bestShallowResult;
   }
 
   const summary = errors.slice(0, 3).join(' ｜ ');
