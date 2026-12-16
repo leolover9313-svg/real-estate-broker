@@ -1,6 +1,7 @@
 import React from 'react';
 import { BookOpen } from 'lucide-react';
 import { PRACTICE_QUESTIONS } from '../../data/questions/index.js';
+import { ESSAY_QUESTIONS } from '../../data/essayQuestions.js';
 import { CORE_SUBJECTS, getDisplayArticleCount } from '../utils/lawLibrary.js';
 
 export default function HallScene({
@@ -10,6 +11,7 @@ export default function HallScene({
   setActiveHallSubject,
   defaultLawId,
   syncStatus,
+  wrongCount = 0,
   onOpenLawDirectly,
   onNavigateScene,
   onOpenDrawer,
@@ -143,9 +145,23 @@ export default function HallScene({
           {
             key: 'practice',
             badge: '演武場',
-            title: `演武練功場（分科考古題 ＋ 隨機洗牌 ＋ 雲端錯題，已收錄 ${PRACTICE_QUESTIONS.length} 題）`,
-            desc: '依考科篩選歷屆考古題，支援隨機出題與錯題複習，答錯自動記錄至個人雲端。',
+            title: `演武練功場（四大專業考科選擇題測驗 ＋ 100分制打分，已收錄 ${PRACTICE_QUESTIONS.length} 題）`,
+            desc: '依專業考科、年份與題數出題，交卷立即百分配分並由 AI 夫子拆解錯題。',
             cta: '開始練功 →',
+          },
+          {
+            key: 'essay',
+            badge: '申論閣',
+            title: `翰林申論閣（國家考試申論結構式詳解 ＋ 夫子獨立教學解析，已收錄 ${ESSAY_QUESTIONS.length} 題）`,
+            desc: '依四大專業考科演練申論題，AI 以國考三段論法撰寫高分擬答，並在下方另設獨立教學解析區。',
+            cta: '進入申論閣 →',
+          },
+          {
+            key: 'wrongbook',
+            badge: '試煉場',
+            title: `雪恥試煉場（獨立錯題複習專區・目前累積 ${wrongCount} 題）`,
+            desc: '集中重練歷次答錯考題，連對 3 次自動畢業移出；支援隨時呼出 AI 夫子追問。',
+            cta: '前往雪恥 →',
           },
           {
             key: 'abacus',
@@ -156,10 +172,10 @@ export default function HallScene({
           },
           {
             key: 'notes',
-            badge: '書笈閣',
-            title: '隨身書笈（個人考前筆記）',
-            desc: `雲端狀態：${syncStatus}。隨時寫下易混淆法條、口訣與考前叮嚀。`,
-            cta: '打開書笈 →',
+            badge: '秘笈閣',
+            title: '隨身秘笈（個人考前筆記 ＋ 隨問 AI 解答）',
+            desc: `雲端狀態：${syncStatus}。隨時寫下易混淆法條口訣，並可一鍵提問呼出 AI 夫子解答。`,
+            cta: '打開秘笈 →',
           },
         ].map((bar) => (
           <div
