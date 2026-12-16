@@ -65,6 +65,12 @@ const DEFAULT_NOTEBOOKS = [
   { id: 'nb-appraisal', title: '不動產估價概要', subject: '不動產估價概要', content: '' },
 ];
 
+function isInAppWebView() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /Line\/|FBAN|FBAV|Instagram|MicroMessenger|wv\b|WebView/i.test(ua);
+}
+
 function normalizeWrongRecords(rawWrongIds, rawWrongRecords) {
   const map = {};
   if (rawWrongRecords && typeof rawWrongRecords === 'object') {
@@ -102,6 +108,8 @@ export default function App() {
 
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [inAppBrowser] = useState(() => isInAppWebView());
   const [scene, setScene] = useState('hall');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeHallSubject, setActiveHallSubject] = useState('土地法及相關稅法概要');
@@ -220,6 +228,7 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       setAuthLoading(false);
+      setLoginBusy(false);
       if (currentUser) {
         await loadUserCloudData(currentUser.uid);
       } else {
@@ -339,21 +348,60 @@ export default function App() {
     await saveUserCloudData(filtered, wrongRecords, nextActive);
   };
 
-  const handleGoogleLogin = async () => {
+  const copyCurrentUrlGuide = async () => {
+    const url = window.location.href;
     try {
-      await setPersistence(auth, browserLocalPersistence);
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      if (err?.code === 'auth/popup-blocked') {
-        alert(
-          '瀏覽器已阻擋登入彈窗。請在瀏覽器網址列或設定中允許彈窗，或改用外部瀏覽器（Chrome / Safari）開啟本頁後再登入。'
-        );
+      await navigator.clipboard?.writeText(url);
+      alert(
+        `已複製網址：\n${url}\n\n請貼到手機 Chrome 或 Safari 瀏覽器開啟並完成 Google 登入。`
+      );
+    } catch {
+      alert(
+        `請手動複製此網址到手機 Chrome 或 Safari 開啟：\n${url}`
+      );
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    if (inAppBrowser) {
+      const proceed = window.confirm(
+        '偵測到你目前使用的是 App 內建瀏覽器，Google 登入選完帳號後容易卡住。\n\n建議改用手機 Chrome 或 Safari 開啟（按「確定」可複製網址）。仍要嘗試在目前視窗登入請按「取消」。'
+      );
+      if (proceed) {
+        await copyCurrentUrlGuide();
         return;
       }
+    }
+
+    setLoginBusy(true);
+    let timeoutId = null;
+    try {
+      await setPersistence(auth, browserLocalPersistence).catch(() => {});
+      const popupPromise = signInWithPopup(auth, googleProvider);
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => {
+          reject(
+            new Error(
+              '登入視窗回應逾時。若你已選完帳號仍卡住，請改用手機 Chrome 或 Safari 開啟本網址登入。'
+            )
+          );
+        }, 25000);
+      });
+      await Promise.race([popupPromise, timeoutPromise]);
+    } catch (err) {
       if (err?.code === 'auth/popup-closed-by-user') {
         return;
       }
-      alert(`Google 登入未完成：${err?.message || '請稍後再試'}`);
+      if (err?.code === 'auth/popup-blocked') {
+        alert(
+          '瀏覽器已阻擋登入彈窗。請在設定中允許彈窗，或改用手機 Chrome / Safari 開啟本網址。'
+        );
+        return;
+      }
+      alert(`Google 登入未完成：${err?.message || '請改用外部瀏覽器再試一次'}`);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      setLoginBusy(false);
     }
   };
 
@@ -606,10 +654,11 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleGoogleLogin}
-                  className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-amber-800 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-900"
+                  disabled={loginBusy}
+                  className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-amber-800 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60"
                 >
                   <LogIn className="h-3.5 w-3.5" />
-                  <span>登入</span>
+                  <span>{loginBusy ? '登入中...' : '登入'}</span>
                 </button>
               )}
             </div>
