@@ -14,7 +14,7 @@ import {
   parseSmartLawBlocks,
   isCorrectOption,
 } from '../utils/lawLibrary.js';
-import { askMasterGemini } from '../services/geminiService.js';
+import { askMasterGemini } from '../../services/geminiService.js';
 
 export default function LibraryScene({
   normalizedLawLibrary,
