@@ -6,6 +6,7 @@ import {
   GraduationCap,
   CheckCircle2,
   Flame,
+  RefreshCw,
 } from 'lucide-react';
 import { PRACTICE_QUESTIONS } from '../../data/questions/index.js';
 import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
@@ -52,6 +53,7 @@ export default function PracticeScene({
   onlyWrongMode,
   setOnlyWrongMode,
   selectedAnswers,
+  setSelectedAnswers,
   wrongRecords,
   onSelectOption,
 }) {
@@ -93,6 +95,17 @@ export default function PracticeScene({
     return copy.slice(0, limit).map((q) => q.id);
   };
 
+  const clearSessionAnswers = (idsToClear) => {
+    if (!Array.isArray(idsToClear) || idsToClear.length === 0) return;
+    setSelectedAnswers((prev) => {
+      const next = { ...prev };
+      idsToClear.forEach((id) => {
+        delete next[id];
+      });
+      return next;
+    });
+  };
+
   useEffect(() => {
     if (!CORE_SUBJECTS.includes(selectedSubject)) {
       setSelectedSubject(CORE_SUBJECTS[0]);
@@ -104,6 +117,7 @@ export default function PracticeScene({
       questionLimit,
       onlyWrongMode
     );
+    clearSessionAnswers([...sessionIds, ...nextIds]);
     setSessionIds(nextIds);
     setScoreResult(null);
     setWrongAiMap({});
@@ -128,13 +142,15 @@ export default function PracticeScene({
       questionLimit,
       onlyWrongMode
     );
+    clearSessionAnswers([...sessionIds, ...nextIds]);
     setSessionIds(nextIds);
     setScoreResult(null);
     setWrongAiMap({});
   };
 
-  const handleFetchWrongAi = async (q) => {
-    if (!q || wrongAiMap[q.id]) return;
+  const handleFetchWrongAi = async (q, forceRetry = false) => {
+    if (!q) return;
+    if (wrongAiMap[q.id]?.data && !forceRetry) return;
     setWrongAiLoadingId(q.id);
     try {
       const pickedIdx = selectedAnswers[q.id];
@@ -185,8 +201,8 @@ export default function PracticeScene({
     });
 
     for (const wq of wrongList) {
-      if (!wrongAiMap[wq.id]) {
-        await handleFetchWrongAi(wq);
+      if (!wrongAiMap[wq.id]?.data) {
+        await handleFetchWrongAi(wq, false);
       }
     }
   };
@@ -348,11 +364,12 @@ export default function PracticeScene({
       {activeQuestions.map((q, qIdx) => {
         const chosen = selectedAnswers[q.id];
         const streak = wrongRecords[q.id]?.streak || 0;
-        const isWrong = wrongAiMap[q.id] || (chosen !== undefined && !isCorrectOption(q, chosen));
+        const isWrong =
+          Boolean(wrongAiMap[q.id]) || (chosen !== undefined && !isCorrectOption(q, chosen));
 
         return (
           <div
-            key={`${q.id}-${sessionSeed}`}
+            key={`${q.id}-${sessionSeed}-${onlyWrongMode ? 'w' : 'a'}`}
             className="rounded-2xl border-2 border-amber-900/15 bg-white p-5 shadow-sm space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-800">
@@ -418,16 +435,19 @@ export default function PracticeScene({
                     <GraduationCap className="h-4 w-4 text-rose-700" />
                     AI 夫子錯題教學解析
                   </span>
-                  {!wrongAiMap[q.id] && (
-                    <button
-                      type="button"
-                      onClick={() => handleFetchWrongAi(q)}
-                      disabled={wrongAiLoadingId === q.id}
-                      className="rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-800 disabled:opacity-50"
-                    >
-                      {wrongAiLoadingId === q.id ? '解析生成中...' : '呼叫 AI 教學'}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleFetchWrongAi(q, true)}
+                    disabled={wrongAiLoadingId === q.id}
+                    className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-800 disabled:opacity-50"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    {wrongAiLoadingId === q.id
+                      ? '解析生成中...'
+                      : wrongAiMap[q.id]?.data
+                      ? '重新解析'
+                      : '呼叫／重試 AI 教學'}
+                  </button>
                 </div>
 
                 {wrongAiLoadingId === q.id && (
@@ -435,7 +455,9 @@ export default function PracticeScene({
                 )}
 
                 {wrongAiMap[q.id]?.error && (
-                  <p className="text-xs font-semibold text-rose-900">{wrongAiMap[q.id].error}</p>
+                  <p className="text-xs font-semibold text-rose-900">
+                    {wrongAiMap[q.id].error}（請點右上角「呼叫／重試 AI 教學」再試一次）
+                  </p>
                 )}
 
                 {wrongAiMap[q.id]?.data?.plainSegments?.length > 0 && (
