@@ -1,7 +1,7 @@
 import React from 'react';
 import { BookOpen } from 'lucide-react';
 import { PRACTICE_QUESTIONS } from '../data/questions/index.js';
-import { ESSAY_QUESTIONS } from '../../data/essayQuestions.js';
+import { ESSAY_QUESTIONS } from '../data/essayQuestions.js';
 import { CORE_SUBJECTS, getDisplayArticleCount } from '../utils/lawLibrary.js';
 
 export default function HallScene({
