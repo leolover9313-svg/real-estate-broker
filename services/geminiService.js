@@ -1,27 +1,29 @@
-// 依「最新旗艦／高效主力 -> 次世代主力 -> 經典保底」排列的 API 模型代號
 const PREFERRED_MODEL_ORDER = [
-  // Gemini 4 系列
-  'gemini-4-hydrogen',
-  'gemini-4-argon',
-  'gemini-4-carbon',
-  // Gemini 3 系列
-  'gemini-3.7-flash',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.5-pro',
-  'gemini-3.1-pro',
-  'gemini-3-flash',
-  'gemini-3-pro',
-  // Gemini 2.5 / 2.0 保底系列
   'gemini-2.5-flash',
-  'gemini-2.5-pro',
   'gemini-2.0-flash',
   'gemini-2.0-flash-lite',
+  'gemini-3-flash',
+  'gemini-3.5-flash',
+  'gemini-4-hydrogen',
+  'gemini-4-argon',
+  'gemini-2.5-pro',
 ];
 
 let cachedOrderedModels = null;
 let lastSuccessfulModel = null;
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function resolveAvailableModels(apiKey) {
   if (cachedOrderedModels && cachedOrderedModels.length > 0) {
@@ -29,10 +31,12 @@ async function resolveAvailableModels(apiKey) {
   }
 
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
         apiKey
-      )}`
+      )}`,
+      { method: 'GET' },
+      4500
     );
     if (res.ok) {
       const data = await res.json();
@@ -49,14 +53,12 @@ async function resolveAvailableModels(apiKey) {
         const ranked = [];
         const seen = new Set();
 
-        // 1. 先按我們設定的最佳優先順序納入可用模型
         for (const target of PREFERRED_MODEL_ORDER) {
           const exact = supported.find((s) => s === target);
           if (exact && !seen.has(exact)) {
             seen.add(exact);
             ranked.push(exact);
           }
-          // 若有對應的 preview / latest 別名也一併納入
           const variant = supported.find(
             (s) => s.startsWith(`${target}-`) && !seen.has(s)
           );
@@ -66,7 +68,6 @@ async function resolveAvailableModels(apiKey) {
           }
         }
 
-        // 2. 其餘支援 generateContent 的 Gemini 文字模型（排除圖像/音訊/嵌入專用）
         for (const name of supported) {
           if (
             !seen.has(name) &&
@@ -86,7 +87,7 @@ async function resolveAvailableModels(apiKey) {
       }
     }
   } catch {
-    // 若清單查詢受限，直接退回靜態優先清單
+    // 查詢逾時或受限時改走預設清單
   }
 
   cachedOrderedModels = [...PREFERRED_MODEL_ORDER];
@@ -106,7 +107,7 @@ function formatAiResponse(rawText, lawName, articleNum, usedModel) {
     usedModel,
     plainSegments: [
       {
-        badge: `核心考點（${usedModel}）`,
+        badge: `AI 解答（${usedModel}）`,
         badgeClass: 'bg-amber-100 text-amber-950 border-amber-300',
         title: `${lawName || '法規'} ${articleNum || ''} 關鍵拆解`,
         paragraphs: paragraphs.slice(0, 3),
@@ -138,7 +139,7 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
     '你是一位台灣不動產經紀人考試的專業房仲夫子，請用繁體中文、白話且精準的方式解說以下內容：',
     `法規／題源：${lawName || ''} ${articleNum || ''}`,
     articleText || '',
-    '請分成兩段說明：1. 核心法條與考點邏輯；2. 考場易錯陷阱與速記口訣。',
+    '請簡潔分成兩段：1. 核心法條與考點邏輯；2. 考場易錯陷阱與速記口訣。',
   ].join('\n');
 
   const available = await resolveAvailableModels(apiKey);
@@ -148,19 +149,23 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
 
   const errors = [];
 
-  for (const model of queue) {
+  for (const model of queue.slice(0, 5)) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
       apiKey
     )}`;
 
     try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-        }),
-      });
+      const res = await fetchWithTimeout(
+        endpoint,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+          }),
+        },
+        6000
+      );
 
       const data = await res.json();
       if (!res.ok) {
@@ -183,12 +188,16 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
       lastSuccessfulModel = model;
       return formatAiResponse(text, lawName, articleNum, model);
     } catch (err) {
-      errors.push(`${model}: ${err?.message || '網路連線異常'}`);
+      const reason =
+        err?.name === 'AbortError'
+          ? '連線逾時（6秒）'
+          : err?.message || '網路連線異常';
+      errors.push(`${model}: ${reason}`);
     }
   }
 
   const summary = errors.slice(0, 3).join(' ｜ ');
   throw new Error(
-    `已嘗試多組模型皆未成功。${summary ? `（${summary}）` : '請稍後再試。'}`
+    `AI 夫子暫時無法取得回應。${summary ? `（${summary}）` : '請稍後再試。'}`
   );
 }
