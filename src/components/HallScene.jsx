@@ -9,57 +9,79 @@ const BUILDINGS = [
     key: 'library',
     title: '藏經閣',
     subtitle: '法典寶塔',
+    icon: '🏯',
     img: '/buildings/library.png',
     badgeClass: 'bg-red-900 text-amber-100 border-amber-400/60',
     desc: '登塔翻閱各部法典逐條原文，搭配隔壁房仲夫子白話拆解與即時抽考。',
-    posClass: 'sm:col-span-2 lg:col-span-2',
   },
   {
     key: 'practice',
     title: '演武練功場',
     subtitle: '四科比武擂台',
+    icon: '⚔️',
     img: '/buildings/practice.png',
     badgeClass: 'bg-amber-900 text-amber-50 border-amber-300/60',
     desc: '四大專業考科選擇題實戰演練、百分配分與錯題追蹤，考驗臨場反應。',
-    posClass: '',
   },
   {
     key: 'essay',
     title: '翰林申論閣',
     subtitle: '青瓦書院',
+    icon: '✍️',
     img: '/buildings/essay.png',
     badgeClass: 'bg-slate-800 text-sky-100 border-sky-300/50',
     desc: '十年歷屆申論題庫，以國考結構式擬答搭配獨立教學解析，練就高分筆鋒。',
-    posClass: '',
   },
   {
     key: 'wrongbook',
     title: '雪恥試煉場',
     subtitle: '後山閉關崖',
+    icon: '🔥',
     img: '/buildings/wrongbook.png',
     badgeClass: 'bg-orange-900 text-orange-50 border-orange-300/60',
     desc: '專攻歷次答錯考題，連對 3 次破關畢業，還可針對單題追問 AI 夫子。',
-    posClass: '',
   },
   {
     key: 'abacus',
     title: '神算錢莊',
     subtitle: '金算盤樓閣',
+    icon: '🧮',
     img: '/buildings/abacus.png',
-    badgeClass: 'bg-yellow-900 text-yellow-100 border-amber-300/70',
+    badgeClass: 'bg-yellow-900 text-amber-100 border-amber-300/70',
     desc: '地價稅、土增稅、契稅、房地合一稅、房屋稅 2.0 與估價公式精算。',
-    posClass: '',
   },
   {
     key: 'notes',
     title: '隨身秘笈',
     subtitle: '掌門書齋',
+    icon: '📜',
     img: '/buildings/notes.png',
     badgeClass: 'bg-stone-800 text-amber-100 border-amber-400/50',
     desc: '四大考科獨立秘笈筆記與隨問 AI 解答，重點隨時整理並同步雲端。',
-    posClass: '',
   },
 ];
+
+function BuildingArtwork({ building }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (imgFailed) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-1.5 text-amber-950">
+        <span className="text-5xl drop-shadow">{building.icon}</span>
+        <span className="text-xs font-black tracking-wide">{building.subtitle}</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={building.img}
+      alt={`${building.title}．${building.subtitle}`}
+      onError={() => setImgFailed(true)}
+      className="h-40 w-40 object-contain transition-transform duration-300 group-hover:scale-105"
+    />
+  );
+}
 
 export default function HallScene({
   normalizedLawLibrary,
@@ -100,7 +122,6 @@ export default function HallScene({
 
   return (
     <div className="space-y-6">
-      {/* 菜鳥私塾．立體武林園區 */}
       <section className="relative overflow-hidden rounded-3xl border-2 border-amber-900/30 bg-gradient-to-br from-[#f6ead2] via-[#fbf3e3] to-[#ebd4a8] p-5 sm:p-7 shadow-md space-y-5">
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3 border-b border-amber-900/15 pb-4">
           <div className="space-y-1.5">
@@ -136,7 +157,6 @@ export default function HallScene({
           </div>
         </div>
 
-        {/* 六座立體建築卡片區 */}
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {BUILDINGS.map((b) => (
             <button
@@ -148,11 +168,7 @@ export default function HallScene({
             >
               <div>
                 <div className="relative mb-3 flex h-44 w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-[#faf2e1] to-[#efe0c2] border border-amber-900/10">
-                  <img
-                    src={b.img}
-                    alt={`${b.title}．${b.subtitle}`}
-                    className="h-40 w-40 object-contain transition-transform duration-300 group-hover:scale-105"
-                  />
+                  <BuildingArtwork building={b} />
                   <span
                     className={`absolute top-2.5 left-2.5 rounded-lg border px-2.5 py-0.5 text-[11px] font-extrabold shadow-sm ${b.badgeClass}`}
                   >
@@ -180,7 +196,6 @@ export default function HallScene({
           ))}
         </div>
 
-        {/* 園區掌門解說橫幅 */}
         <div className="rounded-2xl border border-amber-900/20 bg-white/85 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-amber-700 shrink-0" />
@@ -199,7 +214,6 @@ export default function HallScene({
         </div>
       </section>
 
-      {/* 藏經閣．專業科目與法規典籍直達區 */}
       <section className="rounded-3xl border-2 border-amber-900/20 bg-white p-5 md:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-center gap-2">
