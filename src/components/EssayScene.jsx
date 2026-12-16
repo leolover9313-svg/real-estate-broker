@@ -203,7 +203,6 @@ export default function EssayScene({ onQuickSaveNote }) {
               key={q.id}
               className="rounded-2xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4"
             >
-              {/* 題目標頭與題幹 */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-900">
                   <span>
@@ -220,7 +219,6 @@ export default function EssayScene({ onQuickSaveNote }) {
                 </div>
               </div>
 
-              {/* 考生擬答草稿區（選填） */}
               <div className="space-y-1.5">
                 <label className="inline-flex items-center gap-1.5 text-xs font-extrabold text-stone-700">
                   <PenTool className="h-3.5 w-3.5 text-amber-800" />
@@ -237,11 +235,12 @@ export default function EssayScene({ onQuickSaveNote }) {
                 />
               </div>
 
-              {/* 操作按鈕列 */}
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => handleGenerateEssaySolution(q, Boolean(state?.data || state?.error))}
+                  onClick={() =>
+                    handleGenerateEssaySolution(q, Boolean(state?.data || state?.error))
+                  }
                   disabled={isLoading}
                   className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-extrabold text-amber-50 shadow-sm hover:bg-amber-950 disabled:opacity-50 cursor-pointer"
                 >
@@ -287,7 +286,6 @@ export default function EssayScene({ onQuickSaveNote }) {
                 </div>
               )}
 
-              {/* 區塊一：國家考試申論結構式擬答詳解 */}
               {state?.data?.structuredAnswer && (
                 <div className="rounded-2xl border-2 border-amber-800/25 bg-[#fffcf5] p-4 sm:p-5 space-y-2.5">
                   <div className="flex items-center gap-2 border-b border-amber-900/15 pb-2">
@@ -302,7 +300,6 @@ export default function EssayScene({ onQuickSaveNote }) {
                 </div>
               )}
 
-              {/* 區塊二：獨立另設的「AI 夫子教學解析」區塊 */}
               {state?.data?.teachingAnalysis && (
                 <div className="rounded-2xl border-2 border-indigo-300 bg-indigo-50/70 p-4 sm:p-5 space-y-2.5">
                   <div className="flex items-center gap-2 border-b border-indigo-200 pb-2">
@@ -317,7 +314,6 @@ export default function EssayScene({ onQuickSaveNote }) {
                 </div>
               )}
 
-              {/* 針對本題追問框與回應 */}
               {isAsking && (
                 <form
                   onSubmit={(e) => handleFollowUp(e, q)}
