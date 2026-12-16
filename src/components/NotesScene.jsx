@@ -27,7 +27,7 @@ export default function NotesScene({
   const [newTitle, setNewTitle] = useState('');
   const [newSubject, setNewSubject] = useState(CORE_SUBJECTS[0]);
 
-  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiPanelOpen, setAiPanelOpen] = useState(true);
   const [questionInput, setQuestionInput] = useState('');
   const [aiAnswer, setAiAnswer] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -38,7 +38,7 @@ export default function NotesScene({
 
   const handleAddNotebook = (e) => {
     e.preventDefault();
-    const title = newTitle.trim() || `${newSubject} 考前秘笈`;
+    const title = newTitle.trim() || newSubject;
     onCreateNotebook({ title, subject: newSubject });
     setNewTitle('');
   };
@@ -58,7 +58,7 @@ export default function NotesScene({
         articleText: [
           `考生提問：${query}`,
           noteText.trim()
-            ? `\n【目前秘笈筆記參考上下文】：\n${noteText.slice(0, 1500)}`
+            ? `\n【目前秘笈筆記參考上下文】：\n${noteText.slice(0, 1200)}`
             : '',
         ].join('\n'),
       });
@@ -92,7 +92,7 @@ export default function NotesScene({
               className="inline-flex items-center gap-1.5 text-xs font-black text-amber-950"
             >
               <BookMarked className="h-4 w-4 text-amber-800" />
-              <span>秘笈匣．筆記本清單（{notebooks.length}）</span>
+              <span>秘笈匣．四大考科獨立秘笈（{notebooks.length}）</span>
             </button>
             <button
               type="button"
@@ -126,7 +126,7 @@ export default function NotesScene({
                     type="text"
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="例如：地上權與典權比較..."
+                    placeholder="留白則直接以科目命名..."
                     className="min-h-[38px] flex-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
                   />
                   <button
@@ -162,7 +162,7 @@ export default function NotesScene({
                             selected ? 'text-amber-200' : 'text-stone-500'
                           }`}
                         >
-                          {nb.subject || '綜合秘笈'}
+                          {nb.subject || nb.title}
                         </div>
                       </button>
                       {notebooks.length > 1 && (
@@ -212,7 +212,7 @@ export default function NotesScene({
             <div className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/60 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-black text-indigo-950">
-                  🧙‍♂️ AI 夫子隨身問答室（可直接發問，或請夫子幫你整理目前筆記重點）
+                  🧙‍♂️ AI 夫子隨身問答室（可直接發問，或請夫子幫你整理目前秘笈重點）
                 </span>
                 {noteText.trim() && (
                   <button
@@ -223,7 +223,7 @@ export default function NotesScene({
                     }
                     className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-900 hover:bg-indigo-100 disabled:opacity-50"
                   >
-                    幫我整理目前筆記重點
+                    幫我整理目前秘笈重點
                   </button>
                 )}
               </div>
@@ -287,7 +287,7 @@ export default function NotesScene({
             rows={12}
             value={noteText}
             onChange={(e) => setNoteText(e.target.value)}
-            placeholder="寫下容易混淆的法條、期限或考前重點；遇到不懂的地方可點右上角「問問題・呼出 AI 解答」..."
+            placeholder="寫下容易混淆的法條、期限或考前重點；遇到不懂的地方可點「呼出 AI 解答」..."
             className="w-full rounded-xl border border-stone-300 p-3 text-xs leading-relaxed focus:border-amber-700 focus:outline-none"
           />
 
