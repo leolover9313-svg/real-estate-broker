@@ -11,9 +11,6 @@ function formatNtd(num) {
   return `${rounded.toLocaleString('zh-TW')} 元`;
 }
 
-/**
- * 原公式與符號意義說明卡
- */
 function FormulaBlueprint({ formulaText, symbols = [], note = '' }) {
   return (
     <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-br from-[#fffdf7] to-[#fbf0d6] p-4 space-y-3">
@@ -62,9 +59,6 @@ function FormulaBlueprint({ formulaText, symbols = [], note = '' }) {
   );
 }
 
-/**
- * 計算結果與算式代入面板
- */
 function ResultBanner({ title, mainValue, formulaBreakdown, subNote = '' }) {
   return (
     <div className="rounded-2xl border-2 border-amber-900/25 bg-[#fffaf0] p-4 space-y-2">
@@ -140,8 +134,9 @@ export default function AbacusScene(props) {
     setDevProfitRate,
   } = props;
 
-  const [depreciationMethod, setDepreciationMethod] = useState('straight'); // 'straight' | 'declining'
+  const [depreciationMethod, setDepreciationMethod] = useState('straight');
   const [residualRateInput, setResidualRateInput] = useState('0.05');
+  const [newTownReduction, setNewTownReduction] = useState('0'); // 0 | 0.2 | 0.4 | 0.6 | 0.8 | 1
 
   const tabs = [
     { key: 'landTax', label: '地價稅' },
@@ -152,40 +147,48 @@ export default function AbacusScene(props) {
     { key: 'appraisal', label: '估價公式' },
   ];
 
-  // 1. 地價稅計算
+  // 1. 地價稅（含新市鎮開發條例第 25 條興建完成後第 1～5 年減免）
   const landTaxCalc = useMemo(() => {
     const val = Math.max(0, parseNum(taxableLandValue));
     const unit = Math.max(1, parseNum(startingUnitValue, 1000000));
-    if (landTaxMode === 'selfUse2') {
-      const tax = val * 0.002;
-      return {
-        tax,
-        breakdown: `${val.toLocaleString()} × 0.002（2‰） = ${formatNtd(tax)}`,
-      };
-    }
-    const multiples = val / unit;
-    let tax = 0;
-    if (multiples <= 5) {
-      tax = val * 0.01;
-    } else if (multiples <= 10) {
-      tax = val * 0.015 - unit * 0.025;
-    } else if (multiples <= 15) {
-      tax = val * 0.025 - unit * 0.125;
-    } else if (multiples <= 20) {
-      tax = val * 0.035 - unit * 0.275;
-    } else if (multiples <= 25) {
-      tax = val * 0.045 - unit * 0.475;
-    } else {
-      tax = val * 0.055 - unit * 0.725;
-    }
-    const safeTax = Math.max(0, tax);
-    return {
-      tax: safeTax,
-      breakdown: `課稅地價 ${val.toLocaleString()} ÷ 累進起點地價 ${unit.toLocaleString()} = ${multiples.toFixed(2)} 倍 → 應納稅額 ${formatNtd(safeTax)}`,
-    };
-  }, [taxableLandValue, startingUnitValue, landTaxMode]);
+    const townRed = Math.min(1, Math.max(0, parseNum(newTownReduction)));
 
-  // 2. 土地增值稅計算
+    let baseTax = 0;
+    let baseDesc = '';
+
+    if (landTaxMode === 'selfUse2') {
+      baseTax = val * 0.002;
+      baseDesc = `${val.toLocaleString()} × 0.002（2‰）`;
+    } else {
+      const multiples = val / unit;
+      if (multiples <= 5) {
+        baseTax = val * 0.01;
+      } else if (multiples <= 10) {
+        baseTax = val * 0.015 - unit * 0.025;
+      } else if (multiples <= 15) {
+        baseTax = val * 0.025 - unit * 0.125;
+      } else if (multiples <= 20) {
+        baseTax = val * 0.035 - unit * 0.275;
+      } else if (multiples <= 25) {
+        baseTax = val * 0.045 - unit * 0.475;
+      } else {
+        baseTax = val * 0.055 - unit * 0.725;
+      }
+      baseTax = Math.max(0, baseTax);
+      baseDesc = `累進稅額（${multiples.toFixed(2)} 倍）`;
+    }
+
+    const finalTax = baseTax * (1 - townRed);
+    return {
+      tax: finalTax,
+      breakdown:
+        townRed > 0
+          ? `${baseDesc} × (1 - 新市鎮減免 ${(townRed * 100).toFixed(0)}%) = ${formatNtd(finalTax)}`
+          : `${baseDesc} = ${formatNtd(finalTax)}`,
+    };
+  }, [taxableLandValue, startingUnitValue, landTaxMode, newTownReduction]);
+
+  // 2. 土地增值稅（長期持有減徵 20%、30%、40%）
   const landValueTaxCalc = useMemo(() => {
     const cur = Math.max(0, parseNum(currentLandValue));
     const prev = Math.max(0, parseNum(prevLandValue));
@@ -200,18 +203,22 @@ export default function AbacusScene(props) {
     };
   }, [currentLandValue, prevLandValue, landValueTaxMode, longHoldReduction]);
 
-  // 3. 契稅計算
+  // 3. 契稅（買賣/贈與/占有 6%、典權 4%、交換/分割 2% + 新市鎮第 1～5 年減免）
   const deedTaxCalc = useMemo(() => {
     const base = Math.max(0, parseNum(deedBaseValue));
     const r = Math.max(0, parseNum(deedRate));
-    const tax = base * r;
+    const townRed = Math.min(1, Math.max(0, parseNum(newTownReduction)));
+    const tax = base * r * (1 - townRed);
     return {
       tax,
-      breakdown: `${base.toLocaleString()} × ${(r * 100).toFixed(1)}% = ${formatNtd(tax)}`,
+      breakdown:
+        townRed > 0
+          ? `${base.toLocaleString()} × ${(r * 100).toFixed(1)}% × (1 - 新市鎮減免 ${(townRed * 100).toFixed(0)}%) = ${formatNtd(tax)}`
+          : `${base.toLocaleString()} × ${(r * 100).toFixed(1)}% = ${formatNtd(tax)}`,
     };
-  }, [deedBaseValue, deedRate]);
+  }, [deedBaseValue, deedRate, newTownReduction]);
 
-  // 4. 房地合一稅計算
+  // 4. 房地合一稅
   const incomeTaxCalc = useMemo(() => {
     const sp = Math.max(0, parseNum(salePrice));
     const bc = Math.max(0, parseNum(buyCost));
@@ -226,18 +233,22 @@ export default function AbacusScene(props) {
     };
   }, [salePrice, buyCost, transferExpense, incomeTaxMode]);
 
-  // 5. 房屋稅 2.0 計算
+  // 5. 房屋稅 2.0（含新市鎮開發條例第 25 條興建完成後第 1～5 年減免）
   const houseTaxCalc = useMemo(() => {
     const hVal = Math.max(0, parseNum(houseCurrentValue));
     const r = Math.max(0, parseNum(houseTaxRate));
-    const tax = hVal * r;
+    const townRed = Math.min(1, Math.max(0, parseNum(newTownReduction)));
+    const tax = hVal * r * (1 - townRed);
     return {
       tax,
-      breakdown: `${hVal.toLocaleString()} × ${(r * 100).toFixed(2)}% = ${formatNtd(tax)}`,
+      breakdown:
+        townRed > 0
+          ? `${hVal.toLocaleString()} × ${(r * 100).toFixed(2)}% × (1 - 新市鎮減免 ${(townRed * 100).toFixed(0)}%) = ${formatNtd(tax)}`
+          : `${hVal.toLocaleString()} × ${(r * 100).toFixed(2)}% = ${formatNtd(tax)}`,
     };
-  }, [houseCurrentValue, houseTaxRate]);
+  }, [houseCurrentValue, houseTaxRate, newTownReduction]);
 
-  // 6. 估價公式計算
+  // 6. 估價公式
   const appraisalCalc = useMemo(() => {
     const cNew = Math.max(0, parseNum(costNew));
     const t = Math.max(0, parseNum(elapsedYears));
@@ -247,11 +258,9 @@ export default function AbacusScene(props) {
     let depValue = 0;
     let depBreakdown = '';
     if (depreciationMethod === 'straight') {
-      // 等速折舊：V = C × [1 - (1 - r) × (t / n)]
       depValue = cNew * (1 - (1 - resRate) * (t / n));
       depBreakdown = `${cNew.toLocaleString()} × [1 - (1 - ${resRate}) × (${t} / ${n})] = ${formatNtd(depValue)}`;
     } else {
-      // 定率折舊：V = C × (1 - d)^t，此處以年折舊率 d = 1 - r^(1/n) 或輸入之 r 示範
       const d = 1 - Math.pow(Math.max(0.0001, resRate), 1 / n);
       depValue = cNew * Math.pow(1 - d, t);
       depBreakdown = `${cNew.toLocaleString()} × (1 - ${(d * 100).toFixed(2)}%)^${t} = ${formatNtd(depValue)}`;
@@ -311,7 +320,7 @@ export default function AbacusScene(props) {
             </h1>
           </div>
           <span className="text-xs font-bold text-stone-500">
-            公式對照 × 符號解說 × 即時試算
+            公式對照 × 符號解說 × 新市鎮優惠 × 即時試算
           </span>
         </div>
 
@@ -336,17 +345,17 @@ export default function AbacusScene(props) {
         {abacusTab === 'landTax' && (
           <div className="space-y-4">
             <FormulaBlueprint
-              formulaText="應納地價稅額 ＝ 課稅地價 × 適用稅率 － 累進差額（自用住宅用地：課稅地價 × 2‰）"
+              formulaText="應納地價稅額 ＝ 課稅地價 × 適用稅率 － 累進差額（新市鎮第 1～5 年：免徵、減徵 80%、60%、40%、20%）"
               symbols={[
                 { symbol: '課稅地價', meaning: '申報地價總額扣除免稅地或減免地價後之金額（元）' },
                 { symbol: '累進起點地價', meaning: '各直轄市、縣（市）按不含自用住宅及工業等用地之7公畝平均地價計算之基準（元）' },
                 { symbol: '適用稅率', meaning: '一般用地採 10‰～55‰ 六級累進；自用住宅用地優惠稅率為 2‰（0.002）' },
-                { symbol: '累進差額', meaning: '超過累進起點倍數級距時，用以扣除前級重複課稅之金額（元）' },
+                { symbol: '新市鎮第25條減免', meaning: '新市鎮特定區內建築物興建完成後，地價稅第1年免徵，第2～5年分別減徵 80%、60%、40%、20%，第6年起不予減免' },
               ]}
-              note="申論／選擇常見考點：自用住宅用地稅率 2‰ 須符合設籍、無出租或供營業、面積限制（都市土地不逾 3 公畝、非都市土地不逾 7 公畝）等要件。"
+              note="新市鎮開發條例第 6 條第 2 項協議價購免徵土地增值稅；第 11 條第 1 項核定前已持有徵收土地於核定至發還抵價地 5 年內繼承或配偶、直系血親贈與免徵遺贈稅；第 25 條建築物興建完成後前 5 年房屋稅、地價稅、買賣契稅逐年減免。"
             />
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="space-y-1 text-xs font-bold text-stone-700">
                 <span>課稅地價（元）</span>
                 <input
@@ -376,6 +385,21 @@ export default function AbacusScene(props) {
                   <option value="selfUse2">自用住宅用地（優惠稅率 2‰）</option>
                 </select>
               </label>
+              <label className="space-y-1 text-xs font-bold text-stone-700">
+                <span>新市鎮開發條例 §25 減免</span>
+                <select
+                  value={newTownReduction}
+                  onChange={(e) => setNewTownReduction(e.target.value)}
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="0">不適用／第6年起（0%）</option>
+                  <option value="1">興建完成第1年（免徵 100%）</option>
+                  <option value="0.8">興建完成第2年（減徵 80%）</option>
+                  <option value="0.6">興建完成第3年（減徵 60%）</option>
+                  <option value="0.4">興建完成第4年（減徵 40%）</option>
+                  <option value="0.2">興建完成第5年（減徵 20%）</option>
+                </select>
+              </label>
             </div>
 
             <ResultBanner
@@ -390,14 +414,14 @@ export default function AbacusScene(props) {
         {abacusTab === 'landValueTax' && (
           <div className="space-y-4">
             <FormulaBlueprint
-              formulaText="土地漲價總數額 ＝ 申報移轉現值 － 原規定地價（或前次移轉現值）× 台灣地區消費者物價總指數 ÷ 100 － 改良土地費用"
+              formulaText="土地增值稅 ＝ 土地漲價總數額 × 適用稅率 × (1 － 長期持有減徵比例：20% / 30% / 40%)"
               symbols={[
                 { symbol: '申報移轉現值', meaning: '土地所有權移轉或設定典權時，當事人申報之土地現值（元）' },
                 { symbol: '原地價', meaning: '原規定地價或前次移轉現值；配偶相互贈與不課徵再移轉時，以贈與前原地價為準' },
-                { symbol: '物價指數調整', meaning: '依公告之台灣地區消費者物價總指數調整原地價，以剔除通貨膨脹虛漲部分' },
-                { symbol: '適用稅率', meaning: '一般用地 20%～40%；一生一次自用住宅用地 10%（另視持有年限享有長期減徵）' },
+                { symbol: '長期持有減徵比例', meaning: '依土地稅法規定，持有土地年限超過一定年期者，分別適用 20%、30%、40% 減徵優惠' },
+                { symbol: '適用稅率', meaning: '一般用地 20%～40%；一生一次自用住宅用地 10%（新市鎮徵收前協議價購成立者免徵土增稅）' },
               ]}
-              note="注意：本試算器以當期現值減前次現值為基礎示範（未含物價指數調整與改良費用），實務與考題請留意物價指數乘數與自用住宅條件。"
+              note="新市鎮開發條例第 6 條第 2 項：新市鎮特定區計畫範圍內私有土地徵收前，協議價購成立者，免徵土地增值稅。"
             />
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -431,14 +455,17 @@ export default function AbacusScene(props) {
                 </select>
               </label>
               <label className="space-y-1 text-xs font-bold text-stone-700">
-                <span>長期持有減徵比例（如 0.2）</span>
-                <input
-                  type="number"
-                  step="0.1"
+                <span>長期持有減徵比例</span>
+                <select
                   value={longHoldReduction}
                   onChange={(e) => setLongHoldReduction(e.target.value)}
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                />
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="0">無減徵（0%）</option>
+                  <option value="0.2">減徵 20%</option>
+                  <option value="0.3">減徵 30%</option>
+                  <option value="0.4">減徵 40%</option>
+                </select>
               </label>
             </div>
 
@@ -451,19 +478,20 @@ export default function AbacusScene(props) {
           </div>
         )}
 
-       {/* 3. 契稅 */}
+        {/* 3. 契稅 */}
         {abacusTab === 'deedTax' && (
           <div className="space-y-4">
             <FormulaBlueprint
-              formulaText="應納契稅額 ＝ 契價（核定契價） × 契稅稅率"
+              formulaText="應納契稅額 ＝ 契價（核定契價） × 契稅稅率 × (1 － 新市鎮減免比例)"
               symbols={[
                 { symbol: '契價', meaning: '不動產評價委員會評定之房屋標準價格（元）；但依法領買或標購公產及向法院標購拍賣之不動產者，以領買、標購價為準' },
-                { symbol: '契稅稅率', meaning: '買賣、贈與、占有契稅為 6%；典權契稅為 4%；交換、分割契稅為 2%（交換有差額價款者，差額部分按買賣 6% 課徵）' },
+                { symbol: '契稅稅率', meaning: '買賣、贈與、占有契稅為 6%；典權契稅為 4%；交換、分割契稅為 2%' },
+                { symbol: '新市鎮第25條減免', meaning: '新市鎮特定區內建築物興建完成後，買賣契稅第1年免徵，第2～5年減徵 80%、60%、40%、20%（以一次為限，第6年起不予減免）' },
               ]}
-              note="契稅僅針對「建築改良物（房屋）」課徵（已開徵土地增值稅之土地免徵契稅）。"
+              note="依新市鎮開發條例第 25 條第 2 項，買賣契稅減免以建築物興建完成後第一次買賣移轉為限。"
             />
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <label className="space-y-1 text-xs font-bold text-stone-700">
                 <span>核定契價（元）</span>
                 <input
@@ -483,6 +511,21 @@ export default function AbacusScene(props) {
                   <option value="0.06">買賣／贈與／占有（6%）</option>
                   <option value="0.04">典權（4%）</option>
                   <option value="0.02">交換／分割（2%）</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-xs font-bold text-stone-700">
+                <span>新市鎮開發條例 §25 減免</span>
+                <select
+                  value={newTownReduction}
+                  onChange={(e) => setNewTownReduction(e.target.value)}
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="0">不適用／第6年起（0%）</option>
+                  <option value="1">興建完成第1年（免徵 100%）</option>
+                  <option value="0.8">興建完成第2年（減徵 80%）</option>
+                  <option value="0.6">興建完成第3年（減徵 60%）</option>
+                  <option value="0.4">興建完成第4年（減徵 40%）</option>
+                  <option value="0.2">興建完成第5年（減徵 20%）</option>
                 </select>
               </label>
             </div>
@@ -506,7 +549,7 @@ export default function AbacusScene(props) {
                 { symbol: '移轉費用', meaning: '本次出售支付之仲介費、廣告費、清潔費、搬運費及必要規費等（元）' },
                 { symbol: '適用稅率', meaning: '依持有期間長短適用不同稅率（境內個人常見 45%、35%、20%、15%，自住房地符合條件有 400 萬免稅額與 10% 優惠稅率）' },
               ]}
-              note="注意：本試算器以「成交價額 − 取得成本 − 移轉費用」示範課稅所得淨額，實務上需另扣除已課徵土地增值稅之土地漲價總數額。"
+              note="新市鎮特定區計畫範圍內耕地承租人因徵收領取之補償費（依新市鎮開發條例第 6 條第 3 項規定），不計入所得課稅。"
             />
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -566,15 +609,16 @@ export default function AbacusScene(props) {
         {abacusTab === 'houseTax' && (
           <div className="space-y-4">
             <FormulaBlueprint
-              formulaText="應納房屋稅額 ＝ 房屋現值 × 房屋稅率（房屋現值 ＝ 核定單價 × (1 － 折舊率 × 經歷年數) × 面積 × 街路等級調整率）"
+              formulaText="應納房屋稅額 ＝ 房屋現值 × 房屋稅率 × (1 － 新市鎮減免比例)"
               symbols={[
                 { symbol: '房屋現值', meaning: '由直轄市、縣（市）不動產評價委員會評定之房屋標準價格扣除折舊後之現值（元）' },
-                { symbol: '房屋稅率', meaning: '住家用（自住 1.2%／全國單一自住 1.0%；非自住住家用 2.0%～4.8%）；非住家用營業用 3.0%（私人醫院診所自由職業事務所 2.0%）' },
+                { symbol: '房屋稅率', meaning: '住家用（自住 1.2%／全國單一自住 1.0%；非自住住家用 2.0%～4.8%）；非住家用營業用 3.0%' },
+                { symbol: '新市鎮第25條減免', meaning: '新市鎮特定區內建築物興建完成後，房屋稅第1年免徵，第2～5年減徵 80%、60%、40%、20%，第6年起不予減免' },
               ]}
-              note="房屋稅 2.0 採全國歸戶計算非自住住家用戶數與稅率，並改按年課徵（原按月比例計徵部分亦有新制調整，作答時請留意最新條文）。"
+              note="新市鎮開發條例第 25 條：建築物興建完成後，第 1 年免徵，第 2 年減徵 80%，第 3 年減徵 60%，第 4 年減徵 40%，第 5 年減徵 20%，第 6 年起不予減免。"
             />
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <label className="space-y-1 text-xs font-bold text-stone-700">
                 <span>房屋現值（元）</span>
                 <input
@@ -599,6 +643,21 @@ export default function AbacusScene(props) {
                   <option value="0.030">非住家用營業用（3.0%）</option>
                 </select>
               </label>
+              <label className="space-y-1 text-xs font-bold text-stone-700">
+                <span>新市鎮開發條例 §25 減免</span>
+                <select
+                  value={newTownReduction}
+                  onChange={(e) => setNewTownReduction(e.target.value)}
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="0">不適用／第6年起（0%）</option>
+                  <option value="1">興建完成第1年（免徵 100%）</option>
+                  <option value="0.8">興建完成第2年（減徵 80%）</option>
+                  <option value="0.6">興建完成第3年（減徵 60%）</option>
+                  <option value="0.4">興建完成第4年（減徵 40%）</option>
+                  <option value="0.2">興建完成第5年（減徵 20%）</option>
+                </select>
+              </label>
             </div>
 
             <ResultBanner
@@ -612,7 +671,6 @@ export default function AbacusScene(props) {
         {/* 6. 估價公式 */}
         {abacusTab === 'appraisal' && (
           <div className="space-y-6">
-            {/* 6-1 成本法折舊 */}
             <div className="space-y-3 border-b border-amber-900/10 pb-5">
               <h2 className="text-sm sm:text-base font-black text-amber-950">
                 一、成本法：建物現在價值（等速折舊 vs. 定率折舊）
@@ -705,7 +763,6 @@ export default function AbacusScene(props) {
               />
             </div>
 
-            {/* 6-2 收益法（直接資本化法） */}
             <div className="space-y-3 border-b border-amber-900/10 pb-5">
               <h2 className="text-sm sm:text-base font-black text-amber-950">
                 二、收益法：直接資本化法求取收益價格
@@ -748,7 +805,6 @@ export default function AbacusScene(props) {
               />
             </div>
 
-            {/* 6-3 比較法 */}
             <div className="space-y-3 border-b border-amber-900/10 pb-5">
               <h2 className="text-sm sm:text-base font-black text-amber-950">
                 三、比較法：比較標的價格調整求取比準價格
@@ -791,7 +847,6 @@ export default function AbacusScene(props) {
               />
             </div>
 
-            {/* 6-4 土地開發分析法 */}
             <div className="space-y-3">
               <h2 className="text-sm sm:text-base font-black text-amber-950">
                 四、土地開發分析法：求取土地開發分析價格
