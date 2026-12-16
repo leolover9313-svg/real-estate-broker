@@ -1,3 +1,4 @@
+import EssayScene from './components/EssayScene.jsx';
 import React, { useState, useEffect, useMemo } from 'react';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
@@ -835,6 +836,9 @@ export default function App() {
           />
         )}
       </main>
+      {scene === 'essay' && (
+  <EssayScene onQuickSaveNote={handleQuickSaveNote} />
+)}
     </div>
   );
 }
