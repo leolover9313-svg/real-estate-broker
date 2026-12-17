@@ -6,8 +6,12 @@ import {
   Sparkles,
   ArrowRight,
   Menu,
+  Swords,
+  Feather,
+  Flame,
+  Coins,
+  ScrollText,
 } from 'lucide-react';
-import { getDisplayArticleCount } from '../utils/lawLibrary.js';
 import { ESSAY_QUESTIONS } from '../../data/essayQuestions.js';
 
 function formatNowClock() {
@@ -30,6 +34,7 @@ export default function HallScene({
 }) {
   const [clockText, setClockText] = useState(formatNowClock);
   const [hoveredKey, setHoveredKey] = useState('library');
+  const [brokenImages, setBrokenImages] = useState({});
   const cardRefs = useRef({});
 
   useEffect(() => {
@@ -52,6 +57,7 @@ export default function HallScene({
         desc: '登塔翻閱各部法典逐條原文，搭配隔壁房仲夫子白話拆解與即時抽考。',
         image: '/images/building-library.png',
         ctaLabel: '進入藏經閣',
+        Icon: BookOpen,
       },
       {
         key: 'practice',
@@ -62,6 +68,7 @@ export default function HallScene({
         desc: '四大專業考科選擇題實戰演練、百分配分與錯題追蹤，考驗臨場反應。',
         image: '/images/building-practice.png',
         ctaLabel: '進入演武練功場',
+        Icon: Swords,
       },
       {
         key: 'essay',
@@ -72,6 +79,7 @@ export default function HallScene({
         desc: '十年歷屆申論題庫，以國考結構式擬答搭配獨立教學解析，練就高分筆鋒。',
         image: '/images/building-essay.png',
         ctaLabel: '進入翰林申論閣',
+        Icon: Feather,
       },
       {
         key: 'wrongbook',
@@ -82,6 +90,7 @@ export default function HallScene({
         desc: '專攻歷次答錯考題，連對 3 次破關畢業，還可針對單題追問 AI 夫子。',
         image: '/images/building-wrongbook.png',
         ctaLabel: '進入雪恥試煉場',
+        Icon: Flame,
       },
       {
         key: 'abacus',
@@ -92,6 +101,7 @@ export default function HallScene({
         desc: '地價稅、土增稅、契稅、房地合一稅、房屋稅 2.0 與估價公式精算。',
         image: '/images/building-abacus.png',
         ctaLabel: '進入神算錢莊',
+        Icon: Coins,
       },
       {
         key: 'notes',
@@ -102,6 +112,7 @@ export default function HallScene({
         desc: '四大考科獨立秘笈筆記與隨問 AI 解答，重點隨時整理並同步雲端。',
         image: '/images/building-notes.png',
         ctaLabel: '進入隨身秘笈',
+        Icon: ScrollText,
       },
     ],
     [normalizedLawLibrary.length, essayCount, wrongCount]
@@ -166,7 +177,7 @@ export default function HallScene({
 
   return (
     <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-3xl border-2 border-amber-900/25 bg-gradient-to-br from-[#f6ead2] via-[#fbf3e3] to-[#ebd4a8] p-5 sm:p-7 shadow-md">
+      <section className="relative overflow-hidden rounded-3xl border-2 border-amber-900/25 bg-gradient-to-br from-[#f6ead2] via-[#fbf3e3] to-[#ebd4a8] p-4 sm:p-7 shadow-md">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between border-b border-amber-900/15 pb-5">
           <div className="space-y-2 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-amber-900">
@@ -180,7 +191,7 @@ export default function HallScene({
               </span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-amber-950 leading-snug">
+            <h1 className="text-xl sm:text-3xl font-black tracking-tight text-amber-950 leading-snug">
               菜鳥入門先登塔，擂台試劍成經紀
             </h1>
             <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
@@ -209,9 +220,12 @@ export default function HallScene({
         </div>
 
         {/* 六座立體建築圖卡 */}
-        <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {buildings.map((b) => {
             const isSelected = hoveredKey === b.key;
+            const isBroken = Boolean(brokenImages[b.key]);
+            const BuildingIcon = b.Icon;
+
             return (
               <button
                 key={b.key}
@@ -231,16 +245,31 @@ export default function HallScene({
                     : 'border-amber-900/15 shadow-sm hover:border-amber-700/60'
                 }`}
               >
-                <div className="relative flex h-56 sm:h-60 w-full items-center justify-center overflow-hidden bg-gradient-to-b from-[#f8eed8] via-[#fdf8ec] to-[#f3e3c3] p-3">
-                  <img
-                    src={b.image}
-                    alt={b.title}
-                    className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <span className="absolute top-3 left-3 rounded-full bg-amber-950/85 px-3 py-1 text-[11px] font-bold text-amber-100 shadow-sm">
+                <div className="relative flex h-48 sm:h-60 w-full items-center justify-center overflow-hidden bg-gradient-to-b from-[#f8eed8] via-[#fdf8ec] to-[#f3e3c3] p-3">
+                  {!isBroken ? (
+                    <img
+                      src={b.image}
+                      alt={b.title}
+                      onError={() =>
+                        setBrokenImages((prev) => ({ ...prev, [b.key]: true }))
+                      }
+                      className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center gap-2 text-amber-900/80">
+                      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-amber-900/20 bg-white/90 shadow-xs">
+                        <BuildingIcon className="h-8 w-8 text-amber-800" />
+                      </div>
+                      <span className="text-xs font-black text-amber-950">
+                        {b.title}
+                      </span>
+                    </div>
+                  )}
+
+                  <span className="absolute top-3 left-3 z-10 rounded-full bg-amber-950/85 px-3 py-1 text-[11px] font-bold text-amber-100 shadow-sm whitespace-nowrap">
                     {b.badge}
                   </span>
-                  <span className="absolute bottom-3 right-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-extrabold text-amber-950 border border-amber-900/15 shadow-sm">
+                  <span className="absolute bottom-3 right-3 z-10 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-extrabold text-amber-950 border border-amber-900/15 shadow-sm whitespace-nowrap">
                     {b.stat}
                   </span>
                 </div>
@@ -248,7 +277,7 @@ export default function HallScene({
                 <div className="flex flex-1 flex-col justify-between p-4 sm:p-5 space-y-2.5">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-lg font-black text-amber-950 group-hover:text-amber-800">
+                      <h2 className="text-base sm:text-lg font-black text-amber-950 group-hover:text-amber-800">
                         {b.title}
                       </h2>
                       <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 group-hover:translate-x-0.5 transition-transform whitespace-nowrap shrink-0">
@@ -266,7 +295,7 @@ export default function HallScene({
           })}
         </div>
 
-        {/* 底部建築導覽簡介列（桌機跟滑鼠、手機／小螢幕跟滑動定位） */}
+        {/* 底部建築導覽簡介列 */}
         <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-amber-900/15 bg-white/85 px-4 py-3 text-xs text-stone-700">
           <div className="flex items-start sm:items-center gap-2 min-w-0">
             <Sparkles className="h-4 w-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
