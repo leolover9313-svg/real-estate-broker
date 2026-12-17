@@ -253,28 +253,28 @@ export default function AbacusScene({
     let rate = 0.01;
     let deduction = 0;
 
-    if (multiples > 20) {
+    if (multiples > 21) {
       rate = 0.055;
-      deduction = safeBase * 6.75;
-    } else if (multiples > 15) {
+      deduction = safeBase * 0.545;
+    } else if (multiples > 16) {
       rate = 0.045;
-      deduction = safeBase * 4.75;
-    } else if (multiples > 10) {
+      deduction = safeBase * 0.335;
+    } else if (multiples > 11) {
       rate = 0.035;
-      deduction = safeBase * 3.25;
-    } else if (multiples > 5) {
+      deduction = safeBase * 0.175;
+    } else if (multiples > 6) {
       rate = 0.025;
-      deduction = safeBase * 2.25;
+      deduction = safeBase * 0.065;
     } else if (multiples > 1) {
       rate = 0.015;
-      deduction = safeBase * 1.75;
+      deduction = safeBase * 0.005;
     }
 
     const tax = Math.max(0, safeTv * rate - deduction);
     return {
       error: '',
       tax,
-      detail: `累進倍數 ${multiples.toFixed(2)} 倍（累進起點地價 ${formatNumberDisplay(safeBase)} 元），適用稅率 ${(rate * 100).toFixed(1)}%`,
+      detail: `累進倍數 ${multiples.toFixed(2)} 倍（累進起點地價 ${formatNumberDisplay(safeBase)} 元），適用稅率 ${(rate * 100).toFixed(1)}%，累進差額 ${formatNumberDisplay(deduction)} 元`,
     };
   }, [taxableLandValue, startingUnitValue, landTaxMode]);
 
