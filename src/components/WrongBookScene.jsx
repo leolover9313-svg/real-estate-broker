@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { isCorrectOption } from '../utils/lawLibrary.js';
 
-function shuffleArray(items) {
+function shuffleOnce(items) {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -21,22 +21,35 @@ function shuffleArray(items) {
   return arr;
 }
 
-function buildShuffledOptions(question, seed = 0) {
+function isSameOrderAsOriginal(shuffledList) {
+  return shuffledList.every((item, idx) => item.origIdx === idx);
+}
+
+function buildShuffledOptions(question) {
   const rawOptions = Array.isArray(question?.options) ? question.options : [];
   const indexed = rawOptions.map((text, origIdx) => ({
     text,
     origIdx,
   }));
-  // 確保每次出題／換輪次都重新洗牌，即使偶然排回原序也盡量打亂
-  let next = shuffleArray(indexed);
-  if (
-    next.length > 1 &&
-    seed > 0 &&
-    next.every((item, idx) => item.origIdx === idx)
-  ) {
-    next = [...next.slice(1), next[0]];
+
+  if (indexed.length <= 1) {
+    return indexed;
   }
-  return next;
+
+  let candidate = shuffleOnce(indexed);
+  let tries = 0;
+  while (isSameOrderAsOriginal(candidate) && tries < 12) {
+    candidate = shuffleOnce(indexed);
+    tries += 1;
+  }
+
+  if (isSameOrderAsOriginal(candidate)) {
+    const swapped = [...candidate];
+    [swapped[0], swapped[1]] = [swapped[1], swapped[0]];
+    return swapped;
+  }
+
+  return candidate;
 }
 
 export default function WrongBookScene({
@@ -68,7 +81,7 @@ export default function WrongBookScene({
       const validPrev = prev.filter((id) => wrongIds.includes(id));
       const newOnes = wrongIds.filter((id) => !validPrev.includes(id));
       if (validPrev.length === 0 && newOnes.length > 0) {
-        return shuffleArray(newOnes);
+        return shuffleOnce(newOnes);
       }
       return [...validPrev, ...newOnes];
     });
@@ -102,13 +115,12 @@ export default function WrongBookScene({
     };
   }, [currentQuestionId]);
 
-  // 每次題目變更或 roundCounter 遞增，都重新洗牌選項並重置作答鎖定
   useEffect(() => {
     if (!currentQuestion) {
       setShuffledOptions([]);
       return;
     }
-    setShuffledOptions(buildShuffledOptions(currentQuestion, roundCounter + 1));
+    setShuffledOptions(buildShuffledOptions(currentQuestion));
     const currentStreak =
       Number(wrongRecords?.[currentQuestion.id]?.streak) || 0;
     setAttemptState({
@@ -370,7 +382,7 @@ export default function WrongBookScene({
                 <button
                   type="button"
                   onClick={() => {
-                    setQueueIds((prev) => shuffleArray(prev));
+                    setQueueIds((prev) => shuffleOnce(prev));
                     setRoundCounter((c) => c + 1);
                   }}
                   className="min-h-[38px] inline-flex items-center gap-1 rounded-xl border border-amber-900/20 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer"
