@@ -5,7 +5,7 @@ import {
   Plus,
   Trash2,
   HardDrive,
-  CloudCheck,
+  Cloud,
 } from 'lucide-react';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
 
@@ -73,7 +73,7 @@ export default function NotesScene({
               }`}
             >
               {isLoggedIn ? (
-                <CloudCheck className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+                <Cloud className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
               ) : (
                 <HardDrive className="h-3.5 w-3.5 text-amber-800 shrink-0" />
               )}
@@ -92,7 +92,6 @@ export default function NotesScene({
           </div>
         </div>
 
-        {/* 筆記本切換列 */}
         {notebooks.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             {notebooks.map((nb) => {
@@ -133,7 +132,6 @@ export default function NotesScene({
           </div>
         )}
 
-        {/* 新增自訂秘笈分頁 */}
         {typeof onCreateNotebook === 'function' && (
           <form
             onSubmit={handleCreate}
@@ -167,7 +165,6 @@ export default function NotesScene({
           </form>
         )}
 
-        {/* 筆記編輯區 */}
         <textarea
           value={noteText}
           onChange={(e) => setNoteText?.(e.target.value)}
