@@ -40,6 +40,7 @@ import {
   Calculator,
   CalendarDays,
   ArrowRight,
+  ArrowUp,
   Compass,
   ScrollText,
 } from 'lucide-react';
@@ -63,7 +64,7 @@ import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
 const APP_VERSION = 'v4.8.4 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
-const MAX_TRIAL_VISITS = 30;
+const MAX_TRIAL_VISITS = 50;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
 const TRIAL_SESSION_KEY = 'qbro_trial_session_counted_v1';
 const GUEST_LOCAL_DATA_KEY = 'qbro_guest_local_data_v1';
@@ -113,7 +114,7 @@ const APP_FEATURES = [
   {
     icon: Flame,
     title: '雪恥試煉場．連對三關破除盲點',
-    desc: '專攻歷次錯題與易混觀念，連續答對 3 次過關，把弱點變強項。',
+    desc: '專攻歷次答錯考題，連對 3 次過關，把弱點變強項。',
   },
   {
     icon: Calculator,
@@ -223,6 +224,7 @@ export default function App() {
   const [loginBusy, setLoginBusy] = useState(false);
   const [inAppBrowser] = useState(() => isInAppWebView());
   const [toastMessage, setToastMessage] = useState('');
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -235,6 +237,26 @@ export default function App() {
     }, 2600);
     return () => clearTimeout(timer);
   }, [toastMessage]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleScroll = () => {
+      const threshold = Math.max(360, Math.round(window.innerHeight * 0.85));
+      setShowScrollTop(window.scrollY > threshold);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleScroll, { passive: true });
+    handleScroll();
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleScroll);
+    };
+  }, []);
+
+  const scrollToTopSmooth = () => {
+    if (typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const [trialVisitsUsed, setTrialVisitsUsed] = useState(() => {
     if (typeof window === 'undefined') return 0;
@@ -255,7 +277,6 @@ export default function App() {
   const [loginLawGateOpen, setLoginLawGateOpen] = useState(false);
   const [lawGatePassedThisSession, setLawGatePassedThisSession] = useState(false);
 
-  // 歡迎彈窗：僅在第一次進站自動顯示，之後用 localStorage 記住已看過
   const [welcomeSeen, setWelcomeSeen] = useState(() => readWelcomeSeenFlag());
   const [introModalOpen, setIntroModalOpen] = useState(false);
 
@@ -886,7 +907,7 @@ export default function App() {
       });
       setAiCache((prev) => ({ ...prev, [cacheKey]: aiResult }));
     } catch (err) {
-      setAiError(err?.message || 'AI 夫子目前無法連線，請確認 VITE_GEMINI_API_KEY 後再試。');
+      setAiError(err?.message || '夫子暫時忙碌，請稍後再試');
     } finally {
       setAiLoadingKey('');
     }
@@ -972,10 +993,22 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800 pb-16 sm:pb-0">
       {toastMessage && (
-        <div className="fixed bottom-20 sm:bottom-5 right-5 z-50 flex items-center gap-2 rounded-2xl border-2 border-emerald-700/30 bg-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-50 shadow-xl">
+        <div className="fixed bottom-32 sm:bottom-20 right-4 sm:right-5 z-50 flex items-center gap-2 rounded-2xl border-2 border-emerald-700/30 bg-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-50 shadow-xl">
           <CheckCircle className="h-4 w-4 text-emerald-300 shrink-0" />
           <span>{toastMessage}</span>
         </div>
+      )}
+
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={scrollToTopSmooth}
+          aria-label="回到頂部"
+          title="回到頂部"
+          className="fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border-2 border-amber-900/30 bg-amber-900 text-amber-50 shadow-lg hover:bg-amber-950 active:scale-95 transition cursor-pointer"
+        >
+          <ArrowUp className="h-5 w-5" />
+        </button>
       )}
 
       <ClassicLawGateModal
