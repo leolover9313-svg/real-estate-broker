@@ -64,7 +64,7 @@ import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
 const APP_VERSION = 'v4.8.4 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
-const MAX_TRIAL_VISITS = 50;
+const MAX_TRIAL_VISITS = 5;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
 const TRIAL_SESSION_KEY = 'qbro_trial_session_counted_v1';
 const GUEST_LOCAL_DATA_KEY = 'qbro_guest_local_data_v1';
