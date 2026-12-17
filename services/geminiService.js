@@ -101,26 +101,36 @@ async function resolveAvailableModels(apiKey) {
   return cachedOrderedModels;
 }
 
-function formatAiResponse(rawText, lawName, articleNum, usedModel) {
-  const clean = String(rawText || '').trim();
+function sanitizePlainText(rawText) {
+  let s = String(rawText || '');
+  s = s.replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '$1/$2');
+  s = s.replace(/\$\$([\s\S]*?)\$\$/g, '$1');
+  s = s.replace(/\$([^$\n]+)\$/g, '$1');
+  s = s.replace(/\\[a-zA-Z]+/g, '');
+  s = s.replace(/[{}]/g, '');
+  return s.trim();
+}
+
+function formatAiResponse(rawText, lawName, articleNum) {
+  const clean = sanitizePlainText(rawText);
   const lines = clean
     .split('\n')
-    .map((l) => l.trim())
+    .map((l) => l.replace(/^\s*>\s*/, '').trim())
     .filter(Boolean);
 
   const paragraphs = lines.length > 0 ? lines : [clean || '夫子已整理本題重點。'];
 
   return {
-    usedModel,
+    usedModel: 'AI 生成',
     plainSegments: [
       {
-        badge: 'AI 解答',
+        badge: '白話拆解',
         badgeClass: 'bg-amber-100 text-amber-950 border-amber-300',
         title: `${lawName || '法規'} ${articleNum || ''} 關鍵拆解`,
         paragraphs: paragraphs.slice(0, 3),
       },
       {
-        badge: '陷阱提醒',
+        badge: '考場提醒與例外',
         badgeClass: 'bg-rose-100 text-rose-950 border-rose-300',
         title: '考場常見干擾與例外重點',
         paragraphs:
@@ -144,7 +154,10 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
     '你是台灣不動產經紀人考試的「隔壁專業房仲夫子」，請精簡扼要拆解以下法條：',
     `法規：${lawName}｜條號：${articleNum}`,
     `原文：${articleText}`,
-    '要求：1. 數字、比例、期間必標條號出處；2. 例外情形與但書務必提醒；3. 使用 **粗體**、清單與 > 區塊，重點精煉不拖沓。',
+    '嚴格格式規定：',
+    '1. 禁止使用任何 LaTeX 語法（不可用 \\frac、\\text、$ 符號），分數請直接寫成 1/2、1/3。',
+    '2. 禁止在任何行首使用 > 符號或 ⚠️ 符號。',
+    '3. 引用數字、比例、金額、期間必須標註條號出處，並提醒例外情形與但書，使用 **粗體** 與 - 清單排版。',
   ].join('\n');
 
   const available = await resolveAvailableModels(apiKey);
@@ -185,7 +198,7 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
       if (!text) continue;
 
       lastSuccessfulModel = model;
-      return formatAiResponse(text, lawName, articleNum, model);
+      return formatAiResponse(text, lawName, articleNum);
     } catch {
       // 單一模型逾時或失敗時快速切換下一個
     }
@@ -195,7 +208,7 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
 }
 
 function parseEssaySections(rawText) {
-  const text = String(rawText || '').trim();
+  const text = sanitizePlainText(rawText);
   const splitMarker = /===教學解析分隔線===/;
   const parts = text.split(splitMarker);
 
@@ -288,7 +301,12 @@ async function streamGeminiContent({
           if (chunkText) {
             accumulated += chunkText;
             if (typeof onProgress === 'function') {
-              onProgress(accumulated, model);
+              const partialParsed = parseEssaySections(accumulated);
+              onProgress({
+                usedModel: 'AI 生成',
+                streaming: true,
+                ...partialParsed,
+              });
             }
           }
         } catch {
@@ -325,6 +343,7 @@ export async function askEssayMasterGemini({
 
   const prompt = [
     '你是台灣不動產經紀人國考閱卷名師與房仲夫子，請精煉回答以下申論題，總字數控制在約 600～900 字以內以利快速吸收：',
+    '嚴格格式規定：禁止使用任何 LaTeX 語法（如 \\frac、\\text、$ 符號），分數請寫成 1/2；禁止在行首使用 > 符號或 ⚠️ 符號。',
     '請務必以 `===教學解析分隔線===` 分隔兩段：',
     '前半段：國考結構式擬答（一、破題與結論、二、法規依據與要件、三、涵攝與例外、四、結論綜整），數字與期間必標條號出處。',
     '===教學解析分隔線===',
@@ -346,16 +365,7 @@ export async function askEssayMasterGemini({
         apiKey,
         model,
         prompt,
-        onProgress: (partialText, activeModel) => {
-          if (typeof onProgress === 'function') {
-            const partialParsed = parseEssaySections(partialText);
-            onProgress({
-              usedModel: activeModel,
-              streaming: true,
-              ...partialParsed,
-            });
-          }
-        },
+        onProgress,
         idleTimeoutMs: 12000,
         totalTimeoutMs: 30000,
       });
@@ -363,7 +373,7 @@ export async function askEssayMasterGemini({
       const parsed = parseEssaySections(rawText);
       lastSuccessfulModel = model;
       return {
-        usedModel: model,
+        usedModel: 'AI 生成',
         streaming: false,
         ...parsed,
       };
@@ -377,10 +387,11 @@ export async function askEssayMasterGemini({
 
 export async function generateQuickLoginLawCard({ lawName, articleNum, articleText }) {
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+  const cleanOrigin = sanitizePlainText(articleText);
   const fallback = {
     lawTitle: `${lawName || '不動產相關法規'} ${articleNum || ''}`.trim(),
     plain:
-      String(articleText || '').trim() ||
+      cleanOrigin ||
       '本條規範不動產交易與權利義務核心原則，建議對照實務情境理解要件。',
     examTip: '留意法條中的法定期間、比例門檻、例外情形與當事人權利義務主體。',
   };
@@ -388,9 +399,9 @@ export async function generateQuickLoginLawCard({ lawName, articleNum, articleTe
   if (!apiKey) return fallback;
 
   const prompt = [
-    '你是台灣不動產經紀人考試的「房仲夫子」。請用精簡白話的繁體中文快速拆解以下法條：',
+    '你是台灣不動產經紀人考試的「房仲夫子」。請用精簡白話的繁體中文快速拆解以下法條（禁用 LaTeX 與 $ 符號，分數寫 1/2）：',
     `法規：${lawName || ''}｜條號：${articleNum || ''}`,
-    `條文：${String(articleText || '')}`,
+    `條文：${cleanOrigin}`,
     '請嚴格只回傳 JSON（不要加 markdown 圍欄）：',
     '{"plain":"白話解說並標註條號與例外","examTip":"考場重點與常見陷阱"}',
   ].join('\n');
@@ -438,8 +449,8 @@ export async function generateQuickLoginLawCard({ lawName, articleNum, articleTe
       if (parsed?.plain) {
         return {
           lawTitle: fallback.lawTitle,
-          plain: String(parsed.plain).trim(),
-          examTip: String(parsed.examTip || fallback.examTip).trim(),
+          plain: sanitizePlainText(parsed.plain),
+          examTip: sanitizePlainText(parsed.examTip || fallback.examTip),
         };
       }
     } catch {
