@@ -33,6 +33,7 @@ import {
   Ban,
   CheckCircle,
   Copy,
+  Sparkles,
 } from 'lucide-react';
 import { askMasterGemini } from '../services/geminiService.js';
 import {
@@ -53,6 +54,9 @@ import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.j
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
+const MAX_TRIAL_VISITS = 5; // 可自行改成 3 或 5
+const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
+const TRIAL_SESSION_KEY = 'qbro_trial_session_counted_v1';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyCMVznz5Xe9Te2q53lUYpOV1109KlH8pOg',
@@ -137,6 +141,17 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [loginBusy, setLoginBusy] = useState(false);
   const [inAppBrowser] = useState(() => isInAppWebView());
+
+  // 試用次數計算（未登入時使用）
+  const [trialVisitsUsed, setTrialVisitsUsed] = useState(() => {
+    if (typeof window === 'undefined') return 0;
+    try {
+      const saved = parseInt(localStorage.getItem(TRIAL_COUNT_KEY) || '0', 10);
+      return Number.isFinite(saved) && saved >= 0 ? saved : 0;
+    } catch {
+      return 0;
+    }
+  });
 
   // 首次啟動金鑰鎖狀態
   const [licenseChecking, setLicenseChecking] = useState(false);
@@ -232,6 +247,27 @@ export default function App() {
   const [devInterestRate, setDevInterestRate] = useState('0.04');
   const [devProfitRate, setDevProfitRate] = useState('0.15');
 
+  // 每次新開啟網頁且未登入時，計算 1 次試用次數
+  useEffect(() => {
+    if (authLoading || user) return;
+    try {
+      const alreadyCounted = sessionStorage.getItem(TRIAL_SESSION_KEY);
+      if (!alreadyCounted) {
+        const current = parseInt(localStorage.getItem(TRIAL_COUNT_KEY) || '0', 10) || 0;
+        const next = current + 1;
+        localStorage.setItem(TRIAL_COUNT_KEY, String(next));
+        sessionStorage.setItem(TRIAL_SESSION_KEY, '1');
+        setTrialVisitsUsed(next);
+      }
+    } catch {
+      // 忽略瀏覽器禁用儲存例外
+    }
+  }, [authLoading, user]);
+
+  const isTrialMode = !user && !authLoading;
+  const trialRemaining = Math.max(0, MAX_TRIAL_VISITS - trialVisitsUsed);
+  const isTrialExpired = isTrialMode && trialVisitsUsed > MAX_TRIAL_VISITS;
+
   const isAdmin = useMemo(() => {
     const em = (user?.email || '').trim().toLowerCase();
     return Boolean(em) && ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(em);
@@ -297,7 +333,7 @@ export default function App() {
         setActiveNotebookId(DEFAULT_NOTEBOOKS[0].id);
         setWrongRecords({});
         setStudyEvents([]);
-        setSyncStatus('未登入（登入後可同步至雲端）');
+        setSyncStatus('試用模式（資料僅暫存本機，登入後享雲端同步）');
       }
     });
     return () => unsub();
@@ -495,7 +531,7 @@ export default function App() {
     const wrongIdsArr = Object.keys(nextWrongRecords);
 
     if (!user) {
-      setSyncStatus('已更新本機暫存（登入後可同步至雲端）');
+      setSyncStatus('試用模式（資料僅暫存本機，登入後享雲端同步）');
       return;
     }
     try {
@@ -524,7 +560,7 @@ export default function App() {
 
   const handleManualSave = async (nextNote, nextWrong) => {
     if (!user) {
-      alert('請先點擊右上角「登入」再儲存！');
+      alert('目前為免登入體驗模式，資料僅暫存於本機。\n請點擊右上角「登入」並啟用金鑰以永久同步至雲端！');
       return;
     }
     await saveUserCloudData(notebooks, nextWrong || wrongRecords, activeNotebook?.id);
@@ -742,7 +778,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800">
       <ClassicLawGateModal
-        open={!showLicenseGate && loginLawGateOpen}
+        open={!showLicenseGate && !isTrialExpired && loginLawGateOpen}
         lawLibrary={normalizedLawLibrary}
         seconds={7}
         onComplete={() => setLoginLawGateOpen(false)}
@@ -956,6 +992,25 @@ export default function App() {
         </div>
       )}
 
+      {/* 試用模式溫馨提示條（未登入且尚在試用次數內） */}
+      {isTrialMode && !isTrialExpired && (
+        <div className="bg-amber-900 text-amber-50 px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold flex flex-wrap items-center justify-center gap-2">
+          <span className="inline-flex items-center gap-1">
+            <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+            <span>
+              免登入體驗中（第 {Math.min(trialVisitsUsed, MAX_TRIAL_VISITS)} / {MAX_TRIAL_VISITS} 次，剩餘 {trialRemaining} 次）｜未綁定帳號無雲端備份
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            className="rounded-full bg-amber-100 text-amber-950 px-2.5 py-0.5 text-[11px] font-black hover:bg-white cursor-pointer whitespace-nowrap"
+          >
+            登入並啟用金鑰
+          </button>
+        </div>
+      )}
+
       <header className="sticky top-0 z-40 border-b-2 border-amber-900/20 bg-[#f5ebd6]/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-2.5 sm:px-4 py-2 sm:py-3">
           <div className="flex items-center justify-between gap-1.5 sm:gap-2">
@@ -1053,7 +1108,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* 手機版：4 欄網格直接攤開所有功能，免左右滑動 */}
           <nav className="grid grid-cols-4 gap-1 sm:hidden">
             {navItems.map((tab) => (
               <button
@@ -1071,7 +1125,6 @@ export default function App() {
             ))}
           </nav>
 
-          {/* 桌機／平板版：單列橫向功能列 */}
           <nav className="hidden sm:flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
             {[
               { key: 'hall', label: '私塾園區' },
@@ -1106,6 +1159,27 @@ export default function App() {
             <div className="text-sm font-extrabold text-amber-950">
               正在確認帳號啟用狀態...
             </div>
+          </div>
+        ) : isTrialExpired ? (
+          <div className="mx-auto max-w-lg rounded-3xl border-2 border-amber-900/30 bg-[#fffdf8] p-6 sm:p-8 shadow-lg space-y-4 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 border border-amber-900/20">
+              <KeyRound className="h-6 w-6 text-amber-800" />
+            </div>
+            <h1 className="text-lg sm:text-xl font-black text-amber-950">
+              免費試用體驗（{MAX_TRIAL_VISITS} 次）已結束
+            </h1>
+            <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+              感謝體驗菜鳥私塾！若要繼續使用全部功能並享有個人 Firebase 雲端錯題、筆記與武林戰報曆永久同步，請登入 Google 帳號並輸入專屬啟動金鑰。
+            </p>
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              disabled={loginBusy}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-amber-900 px-4 py-2.5 text-sm font-black text-amber-50 shadow hover:bg-amber-950 disabled:opacity-60 cursor-pointer"
+            >
+              <LogIn className="h-4 w-4" />
+              <span>{loginBusy ? '登入中...' : '登入 Google 帳號並啟用金鑰'}</span>
+            </button>
           </div>
         ) : showLicenseGate ? (
           <div className="mx-auto max-w-lg rounded-3xl border-2 border-amber-900/30 bg-[#fffdf8] p-5 sm:p-8 shadow-lg space-y-4">
