@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Feather,
   Search,
@@ -11,12 +11,14 @@ import {
   RotateCcw,
   RefreshCw,
   AlertTriangle,
+  XCircle,
 } from 'lucide-react';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
 import * as essayModule from '../../data/essayQuestions.js';
 import * as geminiServiceModule from '../../services/geminiService.js';
 
 const ESSAY_DRAFTS_STORAGE_KEY = 'qbro_essay_drafts_v1';
+const AI_REQUEST_TIMEOUT_MS = 28000;
 
 function resolveEssayQuestions() {
   if (Array.isArray(essayModule?.ESSAY_QUESTIONS)) {
@@ -36,17 +38,16 @@ function resolveEssayAiCaller() {
     return geminiServiceModule.askEssayMasterGemini;
   }
   if (typeof geminiServiceModule?.askMasterGemini === 'function') {
-    return async ({ subject, year, question, draftText }) => {
-      const combinedText = [
-        question,
-        draftText ? `考生作答草稿：\n${draftText}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n\n');
+    return async ({ subject, year, question, mode, draftText }) => {
+      const promptBody =
+        mode === 'review' && draftText
+          ? `請針對以下不動產經紀人申論題與考生草稿進行逐段批改、指出漏答法條與例外，並提供改寫建議：\n\n【題目】${question}\n\n【考生草稿】\n${draftText}`
+          : `請針對以下不動產經紀人申論題提供精簡清晰的四段式答題架構、關鍵法源條號、例外提醒與考場陷阱（控制篇幅、重點條列）：\n\n【題目】${question}`;
+
       return geminiServiceModule.askMasterGemini({
         lawName: `${subject || '不動產經紀人申論題'} ${year ? `(${year})` : ''}`.trim(),
-        articleNum: '申論題解析',
-        articleText: combinedText,
+        articleNum: mode === 'review' ? '申論草稿批改' : '申論題解析',
+        articleText: promptBody,
       });
     };
   }
@@ -54,6 +55,23 @@ function resolveEssayAiCaller() {
 }
 
 const callEssayMasterAi = resolveEssayAiCaller();
+
+function withTimeout(promise, ms = AI_REQUEST_TIMEOUT_MS) {
+  let timerId = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timerId = setTimeout(() => {
+      reject(
+        new Error(
+          `AI 回應逾時（已等 ${Math.round(ms / 1000)} 秒）。可能是目前模型忙碌或免費額度速率限制，請稍候 10～15 秒再試一次。`
+        )
+      );
+    }, ms);
+  });
+
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timerId) clearTimeout(timerId);
+  });
+}
 
 function formatAiResponseToText(aiRes) {
   if (!aiRes) return '';
@@ -127,7 +145,10 @@ function EssayMarkdownContent({ rawText }) {
 
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       blocks.push(
-        <hr key={`hr-${i}`} className="my-2.5 border-t-2 border-dashed border-amber-900/15" />
+        <hr
+          key={`hr-${i}`}
+          className="my-2.5 border-t-2 border-dashed border-amber-900/15"
+        />
       );
       i += 1;
       continue;
@@ -335,10 +356,10 @@ export default function EssayScene({ onQuickSaveNote }) {
   const [draftsMap, setDraftsMap] = useState(loadDraftsMap);
   const [savedId, setSavedId] = useState('');
 
-  // 申論 AI 解析快取、載入與錯誤狀態
   const [aiAnalysisMap, setAiAnalysisMap] = useState({});
   const [aiLoadingId, setAiLoadingId] = useState('');
   const [aiErrorMap, setAiErrorMap] = useState({});
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     setDraftsMap(loadDraftsMap());
@@ -370,7 +391,7 @@ export default function EssayScene({ onQuickSaveNote }) {
     saveDraftsMap(nextMap);
   };
 
-  const handleAskEssayAi = async (q, qKey, draftText) => {
+  const handleAskEssayAi = async (q, qKey, draftText, mode = 'analyze') => {
     if (!q || aiLoadingId === qKey) return;
     setAiErrorMap((prev) => ({ ...prev, [qKey]: '' }));
 
@@ -382,30 +403,52 @@ export default function EssayScene({ onQuickSaveNote }) {
       return;
     }
 
+    const currentSeq = ++requestSeqRef.current;
     setAiLoadingId(qKey);
+
     try {
-      const res = await callEssayMasterAi({
-        subject: q.subject || '不動產經紀人申論題',
-        year: q.year || '',
-        question: q.question || q.title || '',
-        draftText: draftText || '',
-      });
+      const res = await withTimeout(
+        callEssayMasterAi({
+          subject: q.subject || '不動產經紀人申論題',
+          year: q.year || '',
+          question: q.question || q.title || '',
+          mode,
+          draftText: mode === 'review' ? draftText || '' : '',
+        })
+      );
+
+      if (currentSeq !== requestSeqRef.current) return;
+
       const formatted = formatAiResponseToText(res);
       if (!formatted) {
-        throw new Error('AI 未回傳有效解析內容，請稍後再試。');
+        throw new Error(
+          'AI 回傳內容為空，可能是模型暫時無回應或格式異常，請稍後再試。'
+        );
       }
       setAiAnalysisMap((prev) => ({
         ...prev,
         [qKey]: formatted,
       }));
     } catch (err) {
+      if (currentSeq !== requestSeqRef.current) return;
+      const rawMsg = err?.message || 'AI 夫子申論解析發生錯誤，請稍後再試。';
+      const friendlyMsg = /429|quota|rate/i.test(rawMsg)
+        ? `目前觸發 API 請求頻率或免費額度上限（429），請等幾秒後再試。原始訊息：${rawMsg}`
+        : rawMsg;
       setAiErrorMap((prev) => ({
         ...prev,
-        [qKey]: err?.message || 'AI 夫子申論解析發生錯誤，請稍後再試。',
+        [qKey]: friendlyMsg,
       }));
     } finally {
-      setAiLoadingId('');
+      if (currentSeq === requestSeqRef.current) {
+        setAiLoadingId('');
+      }
     }
+  };
+
+  const handleCancelAiRequest = () => {
+    requestSeqRef.current += 1;
+    setAiLoadingId('');
   };
 
   const handleSaveDraftToNotes = async (q, qKey, draftText, aiText) => {
@@ -567,7 +610,6 @@ export default function EssayScene({ onQuickSaveNote }) {
 
                   {isOpen && (
                     <div className="border-t border-amber-900/15 bg-white p-4 sm:p-5 space-y-4">
-                      {/* 靜態預置答題架構（免 AI 即可先看骨架） */}
                       <div className="rounded-2xl border border-amber-900/20 bg-[#fffaf0] p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="inline-flex items-center gap-1.5 text-xs font-black text-amber-950">
@@ -575,26 +617,54 @@ export default function EssayScene({ onQuickSaveNote }) {
                             <span>預置靜態答題架構（免消耗 AI 額度）</span>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => handleAskEssayAi(q, qKey, draftText)}
-                            disabled={isAiLoading}
-                            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-900 to-amber-800 px-3.5 py-1.5 text-xs font-black text-amber-50 shadow hover:brightness-110 disabled:opacity-60 cursor-pointer whitespace-nowrap"
-                          >
-                            {isAiLoading ? (
-                              <>
-                                <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
-                                <span>夫子解析申論中...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
-                                <span>
-                                  {aiText ? '重新請夫子解析申論' : '請夫子解析申論'}
-                                </span>
-                              </>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleAskEssayAi(q, qKey, draftText, 'analyze')
+                              }
+                              disabled={isAiLoading}
+                              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-900 to-amber-800 px-3.5 py-1.5 text-xs font-black text-amber-50 shadow hover:brightness-110 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                            >
+                              {isAiLoading ? (
+                                <>
+                                  <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+                                  <span>夫子解析中（最多等 28 秒）...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                                  <span>
+                                    {aiText ? '重新請夫子解析申論' : '請夫子解析申論'}
+                                  </span>
+                                </>
+                              )}
+                            </button>
+
+                            {draftText.trim().length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleAskEssayAi(q, qKey, draftText, 'review')
+                                }
+                                disabled={isAiLoading}
+                                className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-sky-700/35 bg-sky-50 px-3 py-1.5 text-xs font-black text-sky-950 hover:bg-sky-100 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                              >
+                                <span>批改我的草稿</span>
+                              </button>
                             )}
-                          </button>
+
+                            {isAiLoading && (
+                              <button
+                                type="button"
+                                onClick={handleCancelAiRequest}
+                                className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
+                              >
+                                <XCircle className="h-3.5 w-3.5 shrink-0" />
+                                <span>取消等待</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         <div className="rounded-xl bg-white border border-amber-900/10 p-3 space-y-1">
@@ -640,14 +710,12 @@ export default function EssayScene({ onQuickSaveNote }) {
                         </div>
                       </div>
 
-                      {/* AI 錯誤提示 */}
                       {aiErr && (
-                        <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-900">
+                        <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-900 break-words">
                           {aiErr}
                         </div>
                       )}
 
-                      {/* AI 夫子申論深度解析區塊 */}
                       {aiText && (
                         <div className="rounded-2xl border-2 border-sky-900/20 bg-gradient-to-b from-sky-50/60 to-white p-4 sm:p-5 space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-2 text-[11px] font-black text-amber-950">
@@ -662,7 +730,6 @@ export default function EssayScene({ onQuickSaveNote }) {
                         </div>
                       )}
 
-                      {/* 作答草稿框＋字數統計＋localStorage 自動儲存 */}
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <label
