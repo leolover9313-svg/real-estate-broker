@@ -259,9 +259,9 @@ export default function WrongBookScene({
     const timer = setTimeout(() => {
       const el = feedbackRef.current;
       if (el && typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        el.scrollIntoView({ behavior: 'smooth', block: 'end' });
       }
-    }, 60);
+    }, 120);
     return () => clearTimeout(timer);
   }, [attemptState.answered]);
 
@@ -349,7 +349,7 @@ export default function WrongBookScene({
 
   if (wrongIds.length === 0) {
     return (
-      <section className="rounded-3xl border-2 border-emerald-700/25 bg-gradient-to-b from-emerald-50/70 to-white p-8 sm:p-10 pb-24 sm:pb-10 text-center shadow-sm space-y-3">
+      <section className="rounded-3xl border-2 border-emerald-700/25 bg-gradient-to-b from-emerald-50/70 to-white p-8 sm:p-10 pb-32 sm:pb-10 text-center shadow-sm space-y-3">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 border border-emerald-300">
           <Trophy className="h-7 w-7 text-emerald-800" />
         </div>
@@ -364,7 +364,7 @@ export default function WrongBookScene({
   }
 
   return (
-    <div className="space-y-4 pb-24 sm:pb-4">
+    <div className="space-y-4 pb-32 sm:pb-4">
       <section className="rounded-2xl sm:rounded-3xl border-2 border-orange-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-900/10 pb-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -474,7 +474,7 @@ export default function WrongBookScene({
             {attemptState.answered && (
               <div
                 ref={feedbackRef}
-                className={`rounded-2xl border-2 p-4 space-y-2 text-xs sm:text-sm ${
+                className={`scroll-mb-24 rounded-2xl border-2 p-4 space-y-2 text-xs sm:text-sm ${
                   attemptState.graduated
                     ? 'border-emerald-400 bg-emerald-50/90 text-emerald-950'
                     : attemptState.isCorrect
