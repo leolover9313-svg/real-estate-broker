@@ -10,6 +10,48 @@ import {
   ListChecks,
 } from 'lucide-react';
 import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
+import * as questionBankModule from '../../data/questions/index.js';
+
+function extractQuestionsFromModule(mod) {
+  if (!mod || typeof mod !== 'object') return [];
+  if (Array.isArray(mod.QUESTION_BANK)) return mod.QUESTION_BANK;
+  if (Array.isArray(mod.QUESTIONS)) return mod.QUESTIONS;
+  if (Array.isArray(mod.ALL_QUESTIONS)) return mod.ALL_QUESTIONS;
+  if (Array.isArray(mod.default)) return mod.default;
+  if (mod.default && typeof mod.default === 'object') {
+    if (Array.isArray(mod.default.QUESTION_BANK)) return mod.default.QUESTION_BANK;
+    if (Array.isArray(mod.default.QUESTIONS)) return mod.default.QUESTIONS;
+    if (Array.isArray(mod.default.ALL_QUESTIONS)) return mod.default.ALL_QUESTIONS;
+  }
+  const merged = [];
+  for (const val of Object.values(mod)) {
+    if (Array.isArray(val) && val.length > 0 && val[0]?.question) {
+      merged.push(...val);
+    }
+  }
+  return merged;
+}
+
+const BUNDLED_QUESTION_BANK = extractQuestionsFromModule(questionBankModule);
+
+if (
+  typeof window !== 'undefined' &&
+  BUNDLED_QUESTION_BANK.length > 0 &&
+  (!Array.isArray(window.__QBRO_QUESTION_BANK__) ||
+    window.__QBRO_QUESTION_BANK__.length === 0)
+) {
+  window.__QBRO_QUESTION_BANK__ = BUNDLED_QUESTION_BANK;
+}
+
+function normalizeSubjectLabel(rawSubject) {
+  const s = String(rawSubject || '').trim();
+  if (!s) return '';
+  if (s.includes('土地') || s.includes('稅')) return '土地法及相關稅法概要';
+  if (s.includes('民法')) return '民法概要';
+  if (s.includes('經紀')) return '不動產經紀相關法規概要';
+  if (s.includes('估價')) return '不動產估價概要';
+  return s;
+}
 
 function formatElapsed(sec) {
   const m = String(Math.floor(sec / 60)).padStart(2, '0');
@@ -41,30 +83,39 @@ export default function PracticeScene({
     return () => clearInterval(id);
   }, [isTiming]);
 
-  const globalBank = useMemo(() => {
-    if (typeof window === 'undefined') return [];
-    return Array.isArray(window.__QBRO_QUESTION_BANK__)
-      ? window.__QBRO_QUESTION_BANK__
-      : [];
+  const questionBank = useMemo(() => {
+    if (BUNDLED_QUESTION_BANK.length > 0) return BUNDLED_QUESTION_BANK;
+    if (
+      typeof window !== 'undefined' &&
+      Array.isArray(window.__QBRO_QUESTION_BANK__)
+    ) {
+      return window.__QBRO_QUESTION_BANK__;
+    }
+    return [];
   }, []);
 
   const yearOptions = useMemo(() => {
     const set = new Set(['全部年度']);
-    globalBank.forEach((q) => {
-      if (q && q.year) {
-        set.add(String(q.year));
+    questionBank.forEach((q) => {
+      if (q && q.year !== undefined && q.year !== null && String(q.year).trim()) {
+        set.add(String(q.year).trim());
       }
     });
     return Array.from(set);
-  }, [globalBank]);
+  }, [questionBank]);
 
   const filteredQuestions = useMemo(() => {
-    return globalBank.filter((q) => {
+    const targetSubj = normalizeSubjectLabel(selectedSubject);
+    return questionBank.filter((q) => {
       if (!q) return false;
-      if (selectedSubject && q.subject && q.subject !== selectedSubject) {
+      const qSubj = normalizeSubjectLabel(q.subject);
+      if (targetSubj && qSubj && qSubj !== targetSubj) {
         return false;
       }
-      if (selectedYear !== '全部年度' && String(q.year || '') !== selectedYear) {
+      if (
+        selectedYear !== '全部年度' &&
+        String(q.year ?? '').trim() !== selectedYear
+      ) {
         return false;
       }
       if (onlyWrongMode && !wrongRecords?.[q.id]) {
@@ -72,7 +123,7 @@ export default function PracticeScene({
       }
       return true;
     });
-  }, [globalBank, selectedSubject, selectedYear, onlyWrongMode, wrongRecords]);
+  }, [questionBank, selectedSubject, selectedYear, onlyWrongMode, wrongRecords]);
 
   const totalCount = filteredQuestions.length;
 
@@ -157,7 +208,6 @@ export default function PracticeScene({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* 已答進度指示：點擊跳轉至第一題未答 */}
             <button
               type="button"
               onClick={handleJumpToFirstUnanswered}
@@ -294,7 +344,7 @@ export default function PracticeScene({
 
         {filteredQuestions.length === 0 ? (
           <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf8] p-6 text-center text-xs text-stone-600">
-            目前篩選條件下沒有題目，或尚未載入題庫資料。
+            目前篩選條件下無題目，可切換考科、年度或關閉「僅顯示錯題」。
           </div>
         ) : (
           <div className="space-y-4">
