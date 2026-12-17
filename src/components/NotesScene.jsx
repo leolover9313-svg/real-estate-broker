@@ -1,308 +1,181 @@
 import React, { useState } from 'react';
 import {
-  BookMarked,
+  ScrollText,
+  Save,
   Plus,
   Trash2,
-  CloudUpload,
-  Sparkles,
-  Send,
-  FilePlus2,
+  HardDrive,
+  CloudCheck,
 } from 'lucide-react';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
-import { askMasterGemini } from '../../services/geminiService.js';
 
 export default function NotesScene({
+  isLoggedIn = false,
   noteText,
   setNoteText,
-  notebooks,
+  notebooks = [],
   activeNotebookId,
   setActiveNotebookId,
   onCreateNotebook,
   onDeleteNotebook,
-  wrongRecords,
   syncStatus,
   onSaveNotes,
 }) {
-  const [drawerOpen, setDrawerOpen] = useState(true);
   const [newTitle, setNewTitle] = useState('');
-  const [newSubject, setNewSubject] = useState(CORE_SUBJECTS[0]);
+  const [newSubject, setNewSubject] = useState(
+    CORE_SUBJECTS[0] || '土地法及相關稅法概要'
+  );
+  const [saving, setSaving] = useState(false);
 
-  const [aiPanelOpen, setAiPanelOpen] = useState(true);
-  const [questionInput, setQuestionInput] = useState('');
-  const [aiAnswer, setAiAnswer] = useState(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState('');
+  const resolvedStatus =
+    syncStatus ||
+    (isLoggedIn
+      ? '已同步至個人 Firebase 雲端'
+      : '僅存本機，清除瀏覽器資料會消失');
 
-  const activeNotebook =
-    notebooks.find((nb) => nb.id === activeNotebookId) || notebooks[0] || null;
+  const saveButtonLabel = isLoggedIn ? '儲存至雲端' : '儲存至本機';
 
-  const handleAddNotebook = (e) => {
-    e.preventDefault();
-    const title = newTitle.trim() || newSubject;
-    onCreateNotebook({ title, subject: newSubject });
-    setNewTitle('');
-  };
-
-  const handleAskAi = async (e, presetPrompt = '') => {
-    if (e) e.preventDefault();
-    const query = (presetPrompt || questionInput).trim();
-    if (!query) return;
-
-    setAiPanelOpen(true);
-    setAiLoading(true);
-    setAiError('');
+  const handleSaveClick = async () => {
+    if (saving || typeof onSaveNotes !== 'function') return;
+    setSaving(true);
     try {
-      const res = await askMasterGemini({
-        lawName: activeNotebook?.subject || '不動產經紀人考試綜合提問',
-        articleNum: activeNotebook?.title || '隨身秘笈',
-        articleText: [
-          `考生提問：${query}`,
-          noteText.trim()
-            ? `\n【目前秘笈筆記參考上下文】：\n${noteText.slice(0, 1200)}`
-            : '',
-        ].join('\n'),
-      });
-      setAiAnswer({ question: query, data: res });
-      if (!presetPrompt) setQuestionInput('');
-    } catch (err) {
-      setAiError(err?.message || 'AI 夫子暫時無法連線，請稍後再試。');
+      await onSaveNotes(noteText);
     } finally {
-      setAiLoading(false);
+      setSaving(false);
     }
   };
 
-  const handleAppendAiToNote = () => {
-    if (!aiAnswer?.data?.plainSegments?.length) return;
-    const body = aiAnswer.data.plainSegments
-      .map((seg) => `【${seg.title}】\n${seg.paragraphs.join('\n')}`)
-      .join('\n\n');
-    const block = `--- AI 夫子解惑：${aiAnswer.question} ---\n${body}`;
-    const nextText = noteText ? `${noteText}\n\n${block}` : block;
-    setNoteText(nextText);
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    const title = newTitle.trim();
+    if (!title || typeof onCreateNotebook !== 'function') return;
+    await onCreateNotebook({ title, subject: newSubject });
+    setNewTitle('');
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-12">
-      <div className="lg:col-span-4 space-y-3">
-        <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-4 shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs font-black text-amber-950"
-            >
-              <BookMarked className="h-4 w-4 text-amber-800" />
-              <span>秘笈匣．四大考科獨立秘笈（{notebooks.length}）</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen((v) => !v)}
-              className="rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
-            >
-              {drawerOpen ? '收合秘笈' : '叫出秘笈'}
-            </button>
+    <div className="space-y-4">
+      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-amber-900/10 pb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <ScrollText className="h-5 w-5 text-amber-800 shrink-0" />
+            <h1 className="text-base sm:text-xl font-black text-amber-950 truncate">
+              隨身秘笈．分科修煉筆記
+            </h1>
           </div>
 
-          {drawerOpen && (
-            <div className="space-y-3 pt-1">
-              <form
-                onSubmit={handleAddNotebook}
-                className="space-y-2 rounded-xl bg-amber-50/70 p-3 border border-amber-900/10"
-              >
-                <div className="text-[11px] font-extrabold text-amber-950">新增隨身秘笈</div>
-                <select
-                  value={newSubject}
-                  onChange={(e) => setNewSubject(e.target.value)}
-                  className="min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  {CORE_SUBJECTS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="留白則直接以科目命名..."
-                    className="min-h-[38px] flex-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="min-h-[38px] inline-flex items-center gap-1 rounded-lg bg-amber-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-900"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    建立
-                  </button>
-                </div>
-              </form>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-extrabold border ${
+                isLoggedIn
+                  ? 'bg-emerald-50 text-emerald-950 border-emerald-300'
+                  : 'bg-amber-50 text-amber-950 border-amber-300'
+              }`}
+            >
+              {isLoggedIn ? (
+                <CloudCheck className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+              ) : (
+                <HardDrive className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+              )}
+              <span>{resolvedStatus}</span>
+            </span>
 
-              <div className="max-h-72 overflow-y-auto space-y-1.5">
-                {notebooks.map((nb) => {
-                  const selected = activeNotebook?.id === nb.id;
-                  return (
-                    <div
-                      key={nb.id}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
-                        selected
-                          ? 'border-amber-900 bg-amber-900 text-amber-50 font-bold'
-                          : 'border-stone-200 bg-[#fffcf5] text-stone-800 hover:bg-amber-50'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setActiveNotebookId(nb.id)}
-                        className="flex-1 text-left truncate py-1"
-                      >
-                        <div className="truncate font-bold">{nb.title}</div>
-                        <div
-                          className={`text-[10px] ${
-                            selected ? 'text-amber-200' : 'text-stone-500'
-                          }`}
-                        >
-                          {nb.subject || nb.title}
-                        </div>
-                      </button>
-                      {notebooks.length > 1 && (
-                        <button
-                          type="button"
-                          aria-label="刪除秘笈"
-                          onClick={() => onDeleteNotebook(nb.id)}
-                          className={`rounded p-1.5 ${
-                            selected
-                              ? 'text-amber-200 hover:bg-amber-800'
-                              : 'text-stone-400 hover:bg-rose-50 hover:text-rose-700'
-                          }`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+            <button
+              type="button"
+              onClick={handleSaveClick}
+              disabled={saving}
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-4 py-1.5 text-xs font-black text-amber-50 hover:bg-amber-950 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+            >
+              <Save className="h-3.5 w-3.5 shrink-0" />
+              <span>{saving ? '儲存中...' : saveButtonLabel}</span>
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div className="lg:col-span-8 space-y-4">
-        <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-4 sm:p-6 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
-            <div>
-              <h2 className="text-base font-black text-stone-900">
-                隨身秘笈．{activeNotebook ? activeNotebook.title : '個人考前筆記'}
-              </h2>
-              <p className="text-xs text-stone-500">{syncStatus}</p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setAiPanelOpen((v) => !v)}
-              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-indigo-800 transition cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-amber-200" />
-              {aiPanelOpen ? '收起 AI 夫子問答' : '問問題・呼出 AI 解答'}
-            </button>
-          </div>
-
-          {aiPanelOpen && (
-            <div className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/60 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-black text-indigo-950">
-                  🧙‍♂️ AI 夫子隨身問答室（可直接發問，或請夫子幫你整理目前秘笈重點）
-                </span>
-                {noteText.trim() && (
+        {/* 筆記本切換列 */}
+        {notebooks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {notebooks.map((nb) => {
+              const active = nb.id === activeNotebookId;
+              return (
+                <div
+                  key={nb.id}
+                  className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-extrabold transition ${
+                    active
+                      ? 'bg-amber-900 text-amber-50 border-amber-900'
+                      : 'bg-[#fffaf0] text-amber-950 border-amber-900/15 hover:bg-amber-100/70'
+                  }`}
+                >
                   <button
                     type="button"
-                    disabled={aiLoading}
-                    onClick={() =>
-                      handleAskAi(null, '請幫我把上面這份筆記整理成考前速記表格與易錯陷阱提醒')
-                    }
-                    className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-900 hover:bg-indigo-100 disabled:opacity-50"
+                    onClick={() => setActiveNotebookId?.(nb.id)}
+                    className="cursor-pointer"
                   >
-                    幫我整理目前秘笈重點
+                    {nb.title}
                   </button>
-                )}
-              </div>
-
-              <form onSubmit={(e) => handleAskAi(e)} className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={questionInput}
-                  onChange={(e) => setQuestionInput(e.target.value)}
-                  placeholder="輸入任何不動產法規、稅法、估價或民法問題..."
-                  className="min-h-[40px] flex-1 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={aiLoading || !questionInput.trim()}
-                  className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  {aiLoading ? 'AI 解答中...' : '呼出 AI 解答'}
-                </button>
-              </form>
-
-              {aiError && (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-semibold text-rose-900">
-                  {aiError}
-                </div>
-              )}
-
-              {aiAnswer?.data?.plainSegments?.length > 0 && (
-                <div className="rounded-xl border border-indigo-200 bg-white p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 pb-2">
-                    <span className="text-xs font-black text-indigo-950">
-                      💡 針對「{aiAnswer.question}」的解答
-                    </span>
+                  {notebooks.length > 1 && typeof onDeleteNotebook === 'function' && (
                     <button
                       type="button"
-                      onClick={handleAppendAiToNote}
-                      className="inline-flex items-center gap-1 rounded-lg bg-amber-800 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-900"
+                      onClick={() => onDeleteNotebook(nb.id)}
+                      aria-label={`刪除 ${nb.title}`}
+                      className={`ml-1 rounded p-0.5 cursor-pointer ${
+                        active
+                          ? 'text-amber-200 hover:text-white'
+                          : 'text-stone-400 hover:text-rose-700'
+                      }`}
                     >
-                      <FilePlus2 className="h-3 w-3" />
-                      一鍵寫入下方秘笈
+                      <Trash2 className="h-3 w-3" />
                     </button>
-                  </div>
-
-                  {aiAnswer.data.plainSegments.map((seg, sIdx) => (
-                    <div key={sIdx} className="space-y-1">
-                      <div className="text-xs font-black text-amber-950">【{seg.title}】</div>
-                      {seg.paragraphs.map((p, pIdx) => (
-                        <p key={pIdx} className="text-xs leading-relaxed text-stone-800">
-                          {p}
-                        </p>
-                      ))}
-                    </div>
-                  ))}
+                  )}
                 </div>
-              )}
-            </div>
-          )}
-
-          <textarea
-            rows={12}
-            value={noteText}
-            onChange={(e) => setNoteText(e.target.value)}
-            placeholder="寫下容易混淆的法條、期限或考前重點；遇到不懂的地方可點「呼出 AI 解答」..."
-            className="w-full rounded-xl border border-stone-300 p-3 text-xs leading-relaxed focus:border-amber-700 focus:outline-none"
-          />
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => onSaveNotes(noteText, wrongRecords)}
-              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-amber-800 px-4 py-2 text-xs font-bold text-white hover:bg-amber-900"
-            >
-              <CloudUpload className="h-3.5 w-3.5" />
-              儲存秘笈至雲端
-            </button>
+              );
+            })}
           </div>
-        </div>
-      </div>
+        )}
+
+        {/* 新增自訂秘笈分頁 */}
+        {typeof onCreateNotebook === 'function' && (
+          <form
+            onSubmit={handleCreate}
+            className="flex flex-col sm:flex-row gap-2 rounded-2xl bg-[#fffdf8] border border-amber-900/10 p-3"
+          >
+            <input
+              type="text"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              placeholder="新增秘笈標題（例如：土增稅易混整理）"
+              className="flex-1 min-h-[36px] rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold focus:border-amber-700 focus:outline-none"
+            />
+            <select
+              value={newSubject}
+              onChange={(e) => setNewSubject(e.target.value)}
+              className="min-h-[36px] rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-800 focus:border-amber-700 focus:outline-none"
+            >
+              {CORE_SUBJECTS.map((subj) => (
+                <option key={subj} value={subj}>
+                  {subj}
+                </option>
+              ))}
+            </select>
+            <button
+              type="submit"
+              className="min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-amber-900/25 bg-amber-100 px-3 py-1.5 text-xs font-black text-amber-950 hover:bg-amber-200 cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span>新增秘笈</span>
+            </button>
+          </form>
+        )}
+
+        {/* 筆記編輯區 */}
+        <textarea
+          value={noteText}
+          onChange={(e) => setNoteText?.(e.target.value)}
+          rows={12}
+          placeholder="在這裡整理法條記憶口訣、稅費公式與申論架構..."
+          className="w-full rounded-2xl border-2 border-amber-900/15 bg-[#fffdf9] p-4 text-sm leading-7 text-stone-800 focus:border-amber-700 focus:outline-none"
+        />
+      </section>
     </div>
   );
 }
