@@ -10,9 +10,33 @@
   }
 
   body {
+    margin: 0;
+    background-color: #fbf6ea;
+    color: #292524;
     overflow-x: hidden;
-    word-break: break-word;
+    word-break: normal;
     overflow-wrap: break-word;
+    line-height: 1.55;
+  }
+
+  button, input, select, textarea {
+    font-family: inherit;
+  }
+}
+
+@media (max-width: 640px) {
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  h1, h2, h3, h4, p, span, div, button, label {
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+
+  button {
+    max-width: 100%;
   }
 }
 
