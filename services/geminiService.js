@@ -464,4 +464,78 @@ export async function askEssayMasterGemini({
   throw new Error(
     `申論 AI 夫子暫時無法取得回應。${summary ? `（${summary}）` : '請稍後再試。'}`
   );
+  export async function generateQuickLoginLawCard({ lawName, articleNum, articleText }) {
+  const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+  const fallback = {
+    lawTitle: `${lawName || '不動產相關法規'} ${articleNum || ''}`.trim(),
+    plain:
+      String(articleText || '').trim().slice(0, 120) ||
+      '本條規範不動產交易與權利義務核心原則，建議對照實務情境理解要件。',
+    examTip: '留意法條中的法定期間、比例門檻、例外情形與當事人權利義務主體。',
+  };
+
+  if (!apiKey) return fallback;
+
+  const prompt = [
+    '你是台灣不動產經紀人考試的「房仲夫子」。請用極精簡、白話、好讀的繁體中文，替考生快速拆解以下法條（總字數控制在 160 字內）：',
+    `法規：${lawName || ''}`,
+    `條號：${articleNum || ''}`,
+    `條文：${String(articleText || '').slice(0, 600)}`,
+    '請嚴格只回傳 JSON（不要加 markdown 圍欄）：',
+    '{"plain":"用1~2句口語白話說出這條在講什麼（約60~90字）","examTip":"1句點出國考最常考的重點或陷阱（約40~70字）"}',
+  ].join('\n');
+
+  const available = await resolveAvailableModels(apiKey);
+  const fastQueue = [
+    ...available.filter((m) => /flash|lite/i.test(m)),
+    ...available.filter((m) => !/flash|lite/i.test(m)),
+  ].slice(0, 4);
+
+  for (const model of fastQueue) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`;
+    try {
+      const res = await fetchWithTimeout(
+        endpoint,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.5,
+              maxOutputTokens: 400,
+              responseMimeType: 'application/json',
+            },
+          }),
+        },
+        4500
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      const raw =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p?.text || '')
+          .join('')
+          .trim() || '';
+      const cleaned = raw
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleaned);
+      if (parsed?.plain) {
+        return {
+          lawTitle: fallback.lawTitle,
+          plain: String(parsed.plain).trim(),
+          examTip: String(parsed.examTip || fallback.examTip).trim(),
+        };
+      }
+    } catch {
+      // 逾時或解析失敗則嘗試下一個快速模型
+    }
+  }
+
+  return fallback;
 }
