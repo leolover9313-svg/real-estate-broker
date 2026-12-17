@@ -11,8 +11,22 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
+import * as essayModule from '../../data/essayQuestions.js';
 
 const ESSAY_DRAFTS_STORAGE_KEY = 'qbro_essay_drafts_v1';
+
+function resolveEssayQuestions() {
+  if (Array.isArray(essayModule?.ESSAY_QUESTIONS)) {
+    return essayModule.ESSAY_QUESTIONS;
+  }
+  if (Array.isArray(essayModule?.default)) {
+    return essayModule.default;
+  }
+  const firstArray = Object.values(essayModule || {}).find(Array.isArray);
+  return firstArray || [];
+}
+
+const ESSAY_QUESTIONS = resolveEssayQuestions();
 
 function loadDraftsMap() {
   if (typeof window === 'undefined') return {};
@@ -34,9 +48,6 @@ function saveDraftsMap(map) {
   }
 }
 
-/**
- * 依題目科目與題幹建立靜態答題架構（爭點、法源條號、四段結構提示）
- */
 function buildStaticOutline(question) {
   if (question?.outline && typeof question.outline === 'object') {
     return {
@@ -144,16 +155,9 @@ export default function EssayScene({ onQuickSaveNote }) {
     setDraftsMap(loadDraftsMap());
   }, []);
 
-  const essayList = useMemo(() => {
-    if (typeof window !== 'undefined' && Array.isArray(window.__QBRO_ESSAY_QUESTIONS__)) {
-      return window.__QBRO_ESSAY_QUESTIONS__;
-    }
-    return [];
-  }, []);
-
   const filteredQuestions = useMemo(() => {
     const kw = String(searchKeyword || '').trim().toLowerCase();
-    return essayList.filter((q, idx) => {
+    return ESSAY_QUESTIONS.filter((q, idx) => {
       if (!q) return false;
       if (selectedSubject !== '全部考科' && q.subject !== selectedSubject) {
         return false;
@@ -166,7 +170,7 @@ export default function EssayScene({ onQuickSaveNote }) {
       }
       return true;
     });
-  }, [essayList, selectedSubject, searchKeyword]);
+  }, [selectedSubject, searchKeyword]);
 
   const handleDraftChange = (qKey, nextVal) => {
     const nextMap = {
@@ -218,7 +222,6 @@ export default function EssayScene({ onQuickSaveNote }) {
           </span>
         </div>
 
-        {/* 考科篩選與關鍵字搜尋 */}
         <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {['全部考科', ...CORE_SUBJECTS].map((subj) => (
@@ -249,11 +252,10 @@ export default function EssayScene({ onQuickSaveNote }) {
           </div>
         </div>
 
-        {/* 搜尋空狀態＋清除搜尋按鈕 */}
         {filteredQuestions.length === 0 ? (
           <div className="rounded-2xl border-2 border-dashed border-amber-900/20 bg-[#fffdf8] p-8 text-center space-y-3">
             <div className="text-sm font-black text-amber-950">
-              {essayList.length === 0
+              {ESSAY_QUESTIONS.length === 0
                 ? '目前尚未載入申論題目清單'
                 : '找不到符合目前搜尋或篩選條件的申論題目'}
             </div>
@@ -329,7 +331,6 @@ export default function EssayScene({ onQuickSaveNote }) {
 
                   {isOpen && (
                     <div className="border-t border-amber-900/15 bg-white p-4 sm:p-5 space-y-4">
-                      {/* 靜態預置答題架構（免 AI 即時生成） */}
                       <div className="rounded-2xl border border-amber-900/20 bg-[#fffaf0] p-4 space-y-3">
                         <div className="flex items-center justify-between gap-2">
                           <div className="inline-flex items-center gap-1.5 text-xs font-black text-amber-950">
@@ -381,7 +382,6 @@ export default function EssayScene({ onQuickSaveNote }) {
                         </div>
                       </div>
 
-                      {/* 作答草稿框＋字數統計＋localStorage 自動儲存 */}
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <label
