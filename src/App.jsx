@@ -156,6 +156,13 @@ const APP_FEATURES = [
   },
 ];
 
+function isEditableElement(target) {
+  if (!target || typeof target.closest !== 'function') return false;
+  return Boolean(
+    target.closest('input, textarea, [contenteditable="true"]')
+  );
+}
+
 function isInAppWebView() {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
@@ -374,6 +381,30 @@ export default function App() {
     if (!isLocal && hostname !== prodHost && hostname.endsWith('.vercel.app')) {
       window.location.replace(`https://${prodHost}${pathname}${search}${hash}`);
     }
+  }, []);
+
+  // 防隨手複製：阻擋非輸入區的右鍵選單與複製/另存/檢視原始碼/列印快捷鍵
+  useEffect(() => {
+    const handleContextMenu = (e) => {
+      if (!isEditableElement(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    const handleKeyDown = (e) => {
+      if (isEditableElement(e.target)) return;
+      const key = String(e.key || '').toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && ['c', 'u', 's', 'p'].includes(key)) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -957,7 +988,6 @@ export default function App() {
     );
   };
 
-  // 自動歸類至內建 4 科對應筆記本，並以獨立條目分開新增
   const handleQuickSaveNote = async (snippet, meta = {}) => {
     const canonicalSubject = inferCanonicalSubject(meta.subject, snippet);
     const sourceLabel =
@@ -1075,7 +1105,6 @@ export default function App() {
     );
   };
 
-  // 只允許刪除自訂筆記本（內建 4 科不可刪除）
   const handleDeleteNotebook = async (targetId) => {
     const target = notebooks.find((n) => n.id === targetId);
     if (!target || target.isBuiltIn) return;
