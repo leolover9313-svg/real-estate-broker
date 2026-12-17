@@ -64,7 +64,7 @@ import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
 const APP_VERSION = 'v4.8.4 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
-const MAX_TRIAL_VISITS = 5;
+const MAX_TRIAL_VISITS = 50;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
 const TRIAL_SESSION_KEY = 'qbro_trial_session_counted_v1';
 const GUEST_LOCAL_DATA_KEY = 'qbro_guest_local_data_v1';
@@ -212,6 +212,56 @@ function persistGuestLocalData(payload) {
   } catch {
     // 忽略儲存空間例外
   }
+}
+
+function inferCanonicalSubject(rawSubject = '', snippet = '') {
+  const combined = `${String(rawSubject || '')} ${String(snippet || '').slice(0, 120)}`;
+  if (/土地|稅|地價|增值|契稅|房屋稅|房地合一|平均地權|徵收|34-1|34條之1/.test(combined)) {
+    return '土地法及相關稅法概要';
+  }
+  if (/民法|物權|租賃|抵押|共有|買賣|侵權|繼承|債編/.test(combined)) {
+    return '民法概要';
+  }
+  if (/經紀|營業員|經紀人|說明書|保證金|委託|懲戒/.test(combined)) {
+    return '不動產經紀相關法規概要';
+  }
+  if (/估價|成本法|比較法|收益法|開發分析|折舊/.test(combined)) {
+    return '不動產估價概要';
+  }
+  return String(rawSubject || '').trim() || CORE_SUBJECTS[0] || '土地法及相關稅法概要';
+}
+
+function findMatchingNotebookForSubject(list = [], canonicalSubject = '') {
+  if (!canonicalSubject) return null;
+  const exact = list.find((n) => n?.subject === canonicalSubject);
+  if (exact) return exact;
+
+  if (canonicalSubject.includes('土地') || canonicalSubject.includes('稅')) {
+    return (
+      list.find((n) =>
+        /土地|稅/.test(`${n?.subject || ''} ${n?.title || ''}`)
+      ) || null
+    );
+  }
+  if (canonicalSubject.includes('民法')) {
+    return (
+      list.find((n) => /民法/.test(`${n?.subject || ''} ${n?.title || ''}`)) ||
+      null
+    );
+  }
+  if (canonicalSubject.includes('經紀')) {
+    return (
+      list.find((n) => /經紀/.test(`${n?.subject || ''} ${n?.title || ''}`)) ||
+      null
+    );
+  }
+  if (canonicalSubject.includes('估價')) {
+    return (
+      list.find((n) => /估價/.test(`${n?.subject || ''} ${n?.title || ''}`)) ||
+      null
+    );
+  }
+  return null;
 }
 
 export default function App() {
@@ -783,24 +833,36 @@ export default function App() {
   };
 
   const handleQuickSaveNote = async (snippet, meta = {}) => {
-    const targetNb =
-      (meta.subject && notebooks.find((n) => n.subject === meta.subject)) ||
-      activeNotebook ||
-      notebooks[0];
+    const canonicalSubject = inferCanonicalSubject(meta.subject, snippet);
+    let nextNotebooks = [...notebooks];
+    let targetNb = findMatchingNotebookForSubject(nextNotebooks, canonicalSubject);
 
-    const updatedNotebooks = notebooks.map((nb) => {
-      if (nb.id !== targetNb?.id) return nb;
+    if (!targetNb) {
+      const createdNb = {
+        id: `nb-${Date.now()}`,
+        title: canonicalSubject,
+        subject: canonicalSubject,
+        content: '',
+      };
+      nextNotebooks = [createdNb, ...nextNotebooks];
+      targetNb = createdNb;
+    }
+
+    const updatedNotebooks = nextNotebooks.map((nb) => {
+      if (nb.id !== targetNb.id) return nb;
       const prev = nb.content ? `${nb.content}\n\n` : '';
       return {
         ...nb,
         content: `${prev}${snippet}`,
       };
     });
+
     setNotebooks(updatedNotebooks);
+    setActiveNotebookId(targetNb.id);
     await saveUserCloudData(
       updatedNotebooks,
       wrongRecords,
-      targetNb?.id,
+      targetNb.id,
       examTargetDate,
       studyEvents,
       true
