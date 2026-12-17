@@ -89,7 +89,7 @@ function renderInlineFormatting(text) {
         </span>
       );
     }
-    return <React.Fragment key="{idx}">{part.replace(/\*/g, '')}</React.Fragment>;
+    return <React.Fragment key={idx}>{part.replace(/\*/g, '')}</React.Fragment>;
   });
 }
 
@@ -261,7 +261,7 @@ function saveDraftsMap(map) {
 }
 
 /**
- * 依每題「科目＋爭點」精準過濾相關法條，不使用整科通用大雜燴
+ * 逐題對應：依每題題幹實際考的法規與爭點列出相關法條（不按科目整科寫死）
  */
 function pickTopicSpecificStatutes(question) {
   if (
@@ -272,91 +272,140 @@ function pickTopicSpecificStatutes(question) {
     return question.outline.statutes;
   }
 
-  const subj = String(question?.subject || '');
   const text = String(question?.question || question?.title || '');
-
-  if (subj.includes('民法')) {
-    const matched = [];
-    if (/租賃|租金|押金|承租|出租|破租賃|轉租/.test(text)) {
-      matched.push('民法第 421 條、第 425 條、第 440 條、第 443 條');
-    }
-    if (/抵押|擔保|最高限額|拍賣|清償|債權|保證/.test(text)) {
-      matched.push('民法第 860 條、第 873 條、第 881-1 條');
-    }
-    if (/共有|應有部分|分割|處分/.test(text)) {
-      matched.push('民法第 817 條、第 819 條、第 820 條、第 823 條');
-    }
-    if (/買賣|瑕疵擔保|物之瑕疵|解除契約|減少價金|價金/.test(text)) {
-      matched.push('民法第 348 條、第 354 條、第 359 條、第 365 條');
-    }
-    if (/物權|登記|移轉|善意|無權處分|占有|時效/.test(text)) {
-      matched.push('民法第 758 條、第 759 條、第 767 條、第 948 條');
-    }
-    if (/侵權|損害賠償|故意|過失|連帶/.test(text)) {
-      matched.push('民法第 184 條、第 185 條、第 213 條、第 272 條');
-    }
-    if (matched.length > 0) return matched;
-    return ['民法總則、債編或物權編對應爭點條文'];
-  }
-
-  if (subj.includes('土地') || subj.includes('稅')) {
-    const matched = [];
-    if (/34條之1|34-1|共有土地|多數決|優先購買|處分/.test(text)) {
-      matched.push('土地法第 34 條之 1');
-    }
-    if (/基地租用|建築房屋|104|優先購買/.test(text)) {
-      matched.push('土地法第 104 條');
-    }
-    if (/自用住宅|地價稅|累進起點/.test(text)) {
-      matched.push('土地稅法第 9 條、第 16 條、第 17 條');
-    }
-    if (/土地增值稅|漲價數額|一生一次|一生一屋|重購退稅/.test(text)) {
-      matched.push('土地稅法第 28 條、第 33 條、第 34 條、第 35 條');
-    }
-    if (/房地合一|所得稅|持有期間|重購/.test(text)) {
-      matched.push('所得稅法第 14 條之 4、第 14 條之 8');
-    }
-    if (/契稅|買賣契|贈與契|典權契|交換契|分割契/.test(text)) {
-      matched.push('契稅條例第 2 條、第 3 條、第 12 條');
-    }
-    if (/平均地權|預售屋|紅單|限制換約|照價收買/.test(text)) {
-      matched.push('平均地權條例相關條文');
-    }
-    if (matched.length > 0) return matched;
-    return ['土地法或相關稅法對應爭點條文'];
-  }
-
-  if (subj.includes('經紀')) {
-    const matched = [];
-    if (/經紀人|營業員|充任|簽章|不動產說明書/.test(text)) {
-      matched.push('不動產經紀業管理條例第 16 條、第 20 條、第 22 條');
-    }
-    if (/廣告|不實|刊登|委託契約|差價|報酬/.test(text)) {
-      matched.push('不動產經紀業管理條例第 19 條、第 21 條、第 24 條');
-    }
-    if (/損害賠償|營業保證金|懲戒|申誡|停止執行|罰鍰/.test(text)) {
-      matched.push('不動產經紀業管理條例第 26 條、第 29 條、第 31 條');
-    }
-    if (matched.length > 0) return matched;
-    return ['不動產經紀業管理條例對應爭點條文'];
-  }
-
-  // 不動產估價概要
   const matched = [];
-  if (/成本法|重置成本|重建成本|折舊|經濟耐用年數/.test(text)) {
-    matched.push('不動產估價技術規則成本法相關條文');
+  const add = (lawLabel) => {
+    if (lawLabel && !matched.includes(lawLabel)) {
+      matched.push(lawLabel);
+    }
+  };
+
+  if (
+    /公寓大廈|區分所有權|區分所有權人會議|管理委員會|管委會|規約|共用部分|專有部分|約定專用|管理費|公共基金|住戶|召集人|住戶大會/.test(
+      text
+    )
+  ) {
+    add('公寓大廈管理條例');
   }
-  if (/比較法|價格日期|區域因素|個別因素|調整/.test(text)) {
-    matched.push('不動產估價技術規則比較法相關條文');
+
+  if (
+    /消費者保護|消保法|定型化契約|審閱期|審閱期間|企業經營者|郵購買賣|訪問買賣|特種買賣/.test(
+      text
+    )
+  ) {
+    add('消費者保護法');
   }
-  if (/收益法|淨收益|收益資本化率|折現/.test(text)) {
-    matched.push('不動產估價技術規則收益法相關條文');
+
+  if (
+    /公平交易|公平法|聯合行為|結合申報|獨占|不實廣告|欺罔|顯失公平|多層次傳銷/.test(
+      text
+    )
+  ) {
+    add('公平交易法');
   }
-  if (/土地開發分析|總銷售金額|直接成本|間接成本|利潤率/.test(text)) {
-    matched.push('不動產估價技術規則土地開發分析法相關條文');
+
+  if (
+    /房屋稅|房屋現值|非自住|住家用|單一自住|公益出租|囤房|房屋稅條例/.test(
+      text
+    )
+  ) {
+    add('房屋稅條例');
   }
+
+  if (
+    /地價稅|累進起點|自用住宅用地|土地稅法第\s*9|土地稅法第\s*16|土地稅法第\s*17/.test(
+      text
+    )
+  ) {
+    add('土地稅法（地價稅相關條文）');
+  }
+
+  if (
+    /土地增值稅|土增稅|漲價總數額|漲價數額|一生一次|一生一屋|重購退稅/.test(
+      text
+    )
+  ) {
+    add('土地稅法（土地增值稅相關條文）');
+  }
+
+  if (
+    /契稅|買賣契|贈與契|典權契|交換契|分割契|占有契|契稅條例/.test(text)
+  ) {
+    add('契稅條例');
+  }
+
+  if (
+    /房地合一|所得稅法|14\s*條之\s*4|14\s*條之\s*8|交易所得稅/.test(text)
+  ) {
+    add('所得稅法（房地合一稅相關條文）');
+  }
+
+  if (
+    /平均地權|預售屋|紅單|限制換約|照價收買|實價登錄|申報登錄/.test(text)
+  ) {
+    add('平均地權條例');
+  }
+
+  if (/土地徵收|區段徵收|徵收補償/.test(text)) {
+    add('土地徵收條例');
+  }
+
+  if (
+    /34\s*條之\s*1|34-1|基地租用|建築房屋|優先購買權|外國人取得土地|耕地三七五/.test(
+      text
+    )
+  ) {
+    add('土地法');
+  }
+
+  if (
+    /經紀業|經紀人|營業員|不動產說明書|營業保證金|委託契約|簽章|懲戒|申誡|停止執行業務|罰鍰/.test(
+      text
+    )
+  ) {
+    add('不動產經紀業管理條例');
+  }
+
+  if (
+    /成本法|重置成本|重建成本|折舊|經濟耐用年數|比較法|區域因素|個別因素|收益法|淨收益|收益資本化率|土地開發分析|估價技術規則/.test(
+      text
+    )
+  ) {
+    add('不動產估價技術規則');
+  }
+
+  if (/租賃|租金|押金|承租|出租|破租賃|轉租/.test(text)) {
+    add('民法（租賃契約相關條文）');
+  }
+
+  if (/抵押|最高限額|拍賣|清償|債權|保證/.test(text)) {
+    add('民法（抵押權／擔保物權相關條文）');
+  }
+
+  if (
+    /共有|應有部分|分割/.test(text) &&
+    !/公寓大廈|區分所有權/.test(text)
+  ) {
+    add('民法（共有相關條文）');
+  }
+
+  if (/買賣|瑕疵擔保|物之瑕疵|解除契約|減少價金|價金|凶宅|燒炭/.test(text)) {
+    add('民法（買賣與瑕疵擔保相關條文）');
+  }
+
+  if (
+    /侵權|損害賠償|故意|過失|連帶/.test(text) &&
+    !/經紀業|營業保證金|公寓大廈|管理委員會/.test(text)
+  ) {
+    add('民法（侵權行為相關條文）');
+  }
+
+  if (/物權變動|所有權移轉|善意受讓|無權處分|登記生效|758|759|767|948/.test(text)) {
+    add('民法（物權變動相關條文）');
+  }
+
   if (matched.length > 0) return matched;
-  return ['不動產估價技術規則對應方法條文'];
+  return ['依題幹爭點對照對應法規'];
 }
 
 function buildStaticOutline(question) {
@@ -519,7 +568,7 @@ export default function EssayScene({ onQuickSaveNote }) {
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-center gap-2 min-w-0">
-            <Feather className="h-5 w-5 text-amber-800 shrink-0"/>
+            <Feather className="h-5 w-5 text-amber-800 shrink-0" />
             <h1 className="text-base sm:text-xl font-black text-amber-950 truncate">
               翰林申論閣．四段架構、AI 解析與草稿演練
             </h1>
@@ -548,7 +597,7 @@ export default function EssayScene({ onQuickSaveNote }) {
           </div>
 
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400"/>
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
             <input
               type="text"
               value={searchKeyword}
@@ -575,7 +624,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                 onClick={handleClearSearch}
                 className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-black text-amber-50 hover:bg-amber-950 cursor-pointer"
               >
-                <RotateCcw className="h-3.5 w-3.5 shrink-0"/>
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                 <span>清除搜尋</span>
               </button>
             )}
@@ -637,9 +686,9 @@ export default function EssayScene({ onQuickSaveNote }) {
 
                     <span className="mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-900/20 bg-white text-amber-950">
                       {isOpen ? (
-                        <ChevronUp className="h-4 w-4"/>
+                        <ChevronUp className="h-4 w-4" />
                       ) : (
-                        <ChevronDown className="h-4 w-4"/>
+                        <ChevronDown className="h-4 w-4" />
                       )}
                     </span>
                   </button>
@@ -649,7 +698,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                       <div className="rounded-2xl border border-amber-900/20 bg-[#fffaf0] p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="inline-flex items-center gap-1.5 text-xs font-black text-amber-950">
-                            <BookOpen className="h-4 w-4 text-amber-800 shrink-0"/>
+                            <BookOpen className="h-4 w-4 text-amber-800 shrink-0" />
                             <span>預置靜態答題架構（免消耗 AI 額度）</span>
                           </div>
 
@@ -664,12 +713,12 @@ export default function EssayScene({ onQuickSaveNote }) {
                             >
                               {isAiLoading ? (
                                 <>
-                                  <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0"/>
+                                  <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
                                   <span>夫子解析中...</span>
                                 </>
                               ) : (
                                 <>
-                                  <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0"/>
+                                  <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
                                   <span>
                                     {aiRes ? '重新請夫子解析申論' : '請夫子解析申論'}
                                   </span>
@@ -696,7 +745,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                                 onClick={handleCancelAiRequest}
                                 className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
                               >
-                                <XCircle className="h-3.5 w-3.5 shrink-0"/>
+                                <XCircle className="h-3.5 w-3.5 shrink-0" />
                                 <span>取消等待</span>
                               </button>
                             )}
@@ -714,7 +763,7 @@ export default function EssayScene({ onQuickSaveNote }) {
 
                         <div className="rounded-xl bg-white border border-amber-900/10 p-3 space-y-1.5">
                           <div className="inline-flex items-center gap-1 text-[11px] font-black text-amber-800">
-                            <BookOpen className="h-3.5 w-3.5 shrink-0"/>
+                            <BookOpen className="h-3.5 w-3.5 shrink-0" />
                             <span>相關法條</span>
                           </div>
                           <div className="flex flex-wrap gap-1.5">
@@ -756,7 +805,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                         <div className="space-y-4">
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-2 text-[11px] font-black text-amber-950">
                             <span className="inline-flex items-center gap-1.5">
-                              <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0"/>
+                              <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0" />
                               <span>AI 生成，請對照條文原文與考科法規</span>
                             </span>
                             <span className="text-sky-900">
@@ -767,20 +816,20 @@ export default function EssayScene({ onQuickSaveNote }) {
                           {aiRes.structuredAnswer && (
                             <div className="rounded-2xl border-2 border-amber-900/20 bg-gradient-to-b from-[#fffdf7] to-[#fbf3e2]/70 p-4 sm:p-5 space-y-3">
                               <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-0.5 text-[11px] font-black text-amber-950">
-                                <Sparkles className="h-3.5 w-3.5 text-amber-800 shrink-0"/>
+                                <Sparkles className="h-3.5 w-3.5 text-amber-800 shrink-0" />
                                 <span>國家考試申論結構式擬答</span>
                               </div>
-                              <EssayMarkdownContent rawText="{aiRes.structuredAnswer}"/>
+                              <EssayMarkdownContent rawText={aiRes.structuredAnswer} />
                             </div>
                           )}
 
                           {aiRes.teachingAnalysis && (
                             <div className="rounded-2xl border-2 border-sky-900/20 bg-gradient-to-b from-sky-50/60 to-white p-4 sm:p-5 space-y-3">
                               <div className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 border border-sky-300 px-3 py-0.5 text-[11px] font-black text-sky-950">
-                                <BookOpen className="h-3.5 w-3.5 text-sky-800 shrink-0"/>
+                                <BookOpen className="h-3.5 w-3.5 text-sky-800 shrink-0" />
                                 <span>AI 夫子教學解析</span>
                               </div>
-                              <EssayMarkdownContent rawText="{aiRes.teachingAnalysis}"/>
+                              <EssayMarkdownContent rawText={aiRes.teachingAnalysis} />
                             </div>
                           )}
                         </div>
@@ -792,7 +841,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                             htmlFor={`draft-${qKey}`}
                             className="inline-flex items-center gap-1.5 text-xs font-black text-amber-950"
                           >
-                            <FileText className="h-4 w-4 text-amber-800 shrink-0"/>
+                            <FileText className="h-4 w-4 text-amber-800 shrink-0" />
                             <span>作答草稿區（自動暫存本機，切模組回來仍在）</span>
                           </label>
                           <span className="text-xs font-extrabold text-stone-600">
@@ -826,7 +875,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                               }
                               className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-emerald-700/35 bg-emerald-50 px-3.5 py-1.5 text-xs font-black text-emerald-950 hover:bg-emerald-100 cursor-pointer"
                             >
-                              <BookmarkPlus className="h-3.5 w-3.5 shrink-0"/>
+                              <BookmarkPlus className="h-3.5 w-3.5 shrink-0" />
                               <span>
                                 {savedId === qKey
                                   ? '已收錄至秘笈'
