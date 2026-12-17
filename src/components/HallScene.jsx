@@ -52,6 +52,9 @@ export default function HallScene({
   const notesCardStat = isCloudSynced
     ? '已同步至個人 Firebase 雲端'
     : '僅存本機';
+  const notesCardDesc = isCloudSynced
+    ? '四大考科獨立秘笈筆記與隨問 AI 解答，重點隨時整理並同步雲端。'
+    : '四大考科獨立秘笈筆記與隨問 AI 解答，重點隨時整理並僅存本機（清除瀏覽器資料會消失）。';
 
   const buildings = useMemo(
     () => [
@@ -116,13 +119,19 @@ export default function HallScene({
         badge: '掌門書齋',
         stat: notesCardStat,
         title: '隨身秘笈',
-        desc: '四大考科獨立秘笈筆記與隨問 AI 解答，重點隨時整理並同步雲端。',
+        desc: notesCardDesc,
         image: '/buildings/notes.png',
         ctaLabel: '進入隨身秘笈',
         Icon: ScrollText,
       },
     ],
-    [normalizedLawLibrary.length, essayCount, wrongCount, notesCardStat]
+    [
+      normalizedLawLibrary.length,
+      essayCount,
+      wrongCount,
+      notesCardStat,
+      notesCardDesc,
+    ]
   );
 
   useEffect(() => {
