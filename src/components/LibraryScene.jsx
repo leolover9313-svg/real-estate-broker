@@ -53,7 +53,8 @@ function escapeRegExp(str) {
 }
 
 /**
- * 關鍵字 Highlight 渲染（支援搜尋關鍵字高亮與 **粗體**／箭頭）
+ * 行內 Markdown 與搜尋關鍵字 Highlight 渲染
+ * 支援：**粗體**、`行內程式碼/條號標記`、箭頭正規化、搜尋關鍵字高亮
  */
 function renderHighlightedText(
   text,
@@ -88,25 +89,33 @@ function renderHighlightedText(
     });
   }
 
-  const tokens = normalized.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
+  // 解析 **粗體** 與 `行內強調`
+  const tokens = normalized.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
   return tokens.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
         <strong
           key={idx}
-          className={`font-black ${accentTextClass} bg-amber-100/80 px-1 py-0.5 rounded`}
+          className={`font-black ${accentTextClass} bg-amber-100/85 px-1 py-0.5 rounded`}
         >
           {part.slice(2, -2)}
         </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <span
+          key={idx}
+          className="font-mono text-[0.9em] font-bold text-amber-950 bg-stone-100 border border-stone-300/80 rounded px-1 py-0.5"
+        >
+          {part.slice(1, -1)}
+        </span>
       );
     }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
 }
 
-/**
- * 擷取搜尋命中片段（前後各留約 28 字）
- */
 function extractMatchSnippet(text, keyword, radius = 28) {
   const plain = String(text || '').replace(/\s+/g, ' ').trim();
   if (!plain) return '';
@@ -129,10 +138,161 @@ function extractMatchSnippet(text, keyword, radius = 28) {
   return `${prefix}${plain.slice(start, end)}${suffix}`;
 }
 
+/**
+ * 輕量 Markdown 區塊渲染器
+ * 正確處理：--- 分隔線、> 引用區塊、### 標題、- / * 清單、1. 編號清單、一般段落
+ * 並保留字型大小、粗細、色彩、眉註層次
+ */
+function MarkdownBlockRenderer({
+  paragraphs = [],
+  isTrap = false,
+  accentTextClass = 'text-amber-950',
+}) {
+  const lines = [];
+  paragraphs.forEach((p) => {
+    String(p || '')
+      .split(/\r?\n/)
+      .forEach((ln) => lines.push(ln));
+  });
+
+  const elements = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const raw = lines[i];
+    const trimmed = String(raw || '').trim();
+
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    // 1. 分隔線 --- / *** / ___
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      elements.push(
+        <hr
+          key={`hr-${i}`}
+          className={`my-3 border-t-2 border-dashed ${
+            isTrap ? 'border-rose-200' : 'border-amber-900/15'
+          }`}
+        />
+      );
+      i += 1;
+      continue;
+    }
+
+    // 2. 引用區塊 >（合併連續的 > 行）
+    if (/^>\s*/.test(trimmed)) {
+      const quoteLines = [];
+      while (i < lines.length && /^>\s*/.test(String(lines[i] || '').trim())) {
+        quoteLines.push(String(lines[i]).trim().replace(/^>\s*/, ''));
+        i += 1;
+      }
+      elements.push(
+        <blockquote
+          key={`bq-${i}`}
+          className={`rounded-r-xl border-l-4 px-3.5 py-2.5 text-sm leading-7 font-semibold ${
+            isTrap
+              ? 'border-rose-600 bg-rose-50/90 text-rose-950'
+              : 'border-amber-700 bg-amber-50/90 text-amber-950'
+          }`}
+        >
+          {quoteLines.map((ql, qIdx) => (
+            <p key={qIdx} className={qIdx > 0 ? 'mt-1' : ''}>
+              {renderHighlightedText(ql, { accentTextClass })}
+            </p>
+          ))}
+        </blockquote>
+      );
+      continue;
+    }
+
+    // 3. 標題 # ~ ####
+    if (/^#{1,4}\s+/.test(trimmed)) {
+      const level = trimmed.match(/^(#{1,4})\s+/)[1].length;
+      const content = trimmed.replace(/^#{1,4}\s+/, '');
+      const headingSize =
+        level <= 2 ? 'text-base sm:text-lg' : 'text-sm sm:text-base';
+      elements.push(
+        <div
+          key={`h-${i}`}
+          className={`pt-2 pb-1 font-black border-b ${
+            isTrap ? 'border-rose-200' : 'border-stone-200'
+          } ${headingSize} ${accentTextClass}`}
+        >
+          {renderHighlightedText(content, { accentTextClass })}
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    // 4. 編號清單 1. / 2.
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+      elements.push(
+        <div
+          key={`ol-${i}`}
+          className="flex items-start gap-2.5 rounded-xl bg-white/95 border border-stone-200/80 px-3.5 py-2.5"
+        >
+          <span
+            className={`inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-md px-1 text-[11px] font-black text-white shrink-0 mt-1 ${
+              isTrap ? 'bg-rose-700' : 'bg-amber-800'
+            }`}
+          >
+            {numMatch[1]}
+          </span>
+          <span className="flex-1 leading-7">
+            {renderHighlightedText(numMatch[2], { accentTextClass })}
+          </span>
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    // 5. 項目符號清單 - / * / •
+    if (/^[-*•]\s+/.test(trimmed)) {
+      elements.push(
+        <div
+          key={`ul-${i}`}
+          className="flex items-start gap-2.5 rounded-xl bg-white/90 border border-stone-200/80 px-3.5 py-2.5"
+        >
+          <span
+            className={`mt-2.5 h-2 w-2 rounded-full shrink-0 ${
+              isTrap ? 'bg-rose-700' : 'bg-amber-800'
+            }`}
+          />
+          <span className="flex-1 leading-7">
+            {renderHighlightedText(trimmed.replace(/^[-*•]\s+/, ''), {
+              accentTextClass,
+            })}
+          </span>
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    // 6. 一般段落
+    elements.push(
+      <p
+        key={`p-${i}`}
+        className="rounded-xl bg-white/85 border border-stone-200/70 px-3.5 py-2.5 leading-7"
+      >
+        {renderHighlightedText(trimmed, { accentTextClass })}
+      </p>
+    );
+    i += 1;
+  }
+
+  return <div className="space-y-2.5 text-sm sm:text-[15px] text-stone-800">{elements}</div>;
+}
+
 function RichLawSegment({ segment, segIndex }) {
   const isTrap =
-    /陷阱|易錯|地雷|干擾/.test(segment?.badge || '') ||
-    /陷阱|易錯|地雷|干擾/.test(segment?.title || '');
+    /陷阱|易錯|地雷|干擾|例外/.test(segment?.badge || '') ||
+    /陷阱|易錯|地雷|干擾|例外/.test(segment?.title || '');
 
   const barClass = isTrap
     ? 'border-l-4 border-rose-700 bg-rose-50/90 text-rose-950'
@@ -160,9 +320,10 @@ function RichLawSegment({ segment, segIndex }) {
     <div
       className={`rounded-2xl border-2 p-4 sm:p-5 space-y-3 shadow-2xs ${cardBorderClass}`}
     >
+      {/* 眉註徽章 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span
-          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-black ${
+          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-black tracking-wide ${
             segment?.badgeClass ||
             (isTrap
               ? 'bg-rose-100 text-rose-950 border-rose-300'
@@ -174,7 +335,7 @@ function RichLawSegment({ segment, segIndex }) {
           ) : (
             <Sparkles className="h-3.5 w-3.5 shrink-0" />
           )}
-          <span>{segment?.badge || (isTrap ? '考場陷阱' : '白話拆解')}</span>
+          <span>{segment?.badge || (isTrap ? '考場陷阱與例外' : '白話拆解')}</span>
         </span>
       </div>
 
@@ -186,54 +347,11 @@ function RichLawSegment({ segment, segIndex }) {
         </div>
       )}
 
-      <div className="space-y-2.5 text-sm sm:text-[15px] leading-7 text-stone-800">
-        {paragraphs.map((line, i) => {
-          const trimmed = String(line || '').trim();
-          if (!trimmed) return null;
-
-          if (/^#{1,4}\s+/.test(trimmed)) {
-            return (
-              <div
-                key={i}
-                className={`pt-1 text-sm sm:text-base font-black border-b border-stone-200 pb-1 ${accentTextClass}`}
-              >
-                {renderHighlightedText(trimmed.replace(/^#{1,4}\s+/, ''), {
-                  accentTextClass,
-                })}
-              </div>
-            );
-          }
-
-          if (/^[-*•]\s+/.test(trimmed)) {
-            return (
-              <div
-                key={i}
-                className="flex items-start gap-2.5 rounded-xl bg-white/90 border border-stone-200/80 px-3.5 py-2.5"
-              >
-                <span
-                  className={`mt-2.5 h-2 w-2 rounded-full shrink-0 ${
-                    isTrap ? 'bg-rose-700' : 'bg-amber-800'
-                  }`}
-                />
-                <span className="flex-1 leading-7">
-                  {renderHighlightedText(trimmed.replace(/^[-*•]\s+/, ''), {
-                    accentTextClass,
-                  })}
-                </span>
-              </div>
-            );
-          }
-
-          return (
-            <p
-              key={i}
-              className="rounded-xl bg-white/85 border border-stone-200/70 px-3.5 py-2.5 leading-7"
-            >
-              {renderHighlightedText(trimmed, { accentTextClass })}
-            </p>
-          );
-        })}
-      </div>
+      <MarkdownBlockRenderer
+        paragraphs={paragraphs}
+        isTrap={isTrap}
+        accentTextClass={accentTextClass}
+      />
     </div>
   );
 }
@@ -264,7 +382,6 @@ export default function LibraryScene({
   const [savedAiMap, setSavedAiMap] = useState(loadSavedLawAiMap);
   const [savedNoticeKey, setSavedNoticeKey] = useState('');
   const [onlySavedMode, setOnlySavedMode] = useState(false);
-  // 手機版預設收合條文目錄抽屜，內容優先顯示
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   useEffect(() => {
@@ -331,7 +448,6 @@ export default function LibraryScene({
   const drawnQuiz = cacheKey ? drawnQuizByKey[cacheKey] : null;
   const selectedQuizOpt = cacheKey ? drawnAnswerByKey[cacheKey] : undefined;
 
-  // 全部用條文陣列長度動態計算
   const totalLawArticles = (currentLaw?.articles || []).length;
   const currentLawSavedCount = useMemo(() => {
     return Object.keys(savedAiMap).filter((k) =>
@@ -420,7 +536,6 @@ export default function LibraryScene({
 
   return (
     <div className="space-y-4">
-      {/* 頂部法典選擇、章節、搜尋與進度 */}
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -491,7 +606,6 @@ export default function LibraryScene({
           </div>
         </div>
 
-        {/* 動態計算修煉進度條 */}
         <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-r from-[#fffaf0] to-[#f8ebd2]/70 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
             <div className="flex items-center gap-1.5 font-black text-amber-950">
@@ -519,7 +633,6 @@ export default function LibraryScene({
           </div>
         </div>
 
-        {/* 精簡跳轉列＋手機版可展開條文目錄抽屜開關 */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fffaf0] border border-amber-900/15 p-2.5">
           <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
             <ListFilter className="h-4 w-4 text-amber-800 shrink-0" />
@@ -573,7 +686,6 @@ export default function LibraryScene({
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
-            {/* 手機版條文目錄抽屜展開／收合按鈕 */}
             <button
               type="button"
               onClick={() => setMobileDrawerOpen((prev) => !prev)}
@@ -612,7 +724,6 @@ export default function LibraryScene({
           </div>
         </div>
 
-        {/* 手機版可展開條文目錄抽屜（預設收合，不擋內文） */}
         {mobileDrawerOpen && (
           <div className="lg:hidden max-h-64 overflow-y-auto rounded-2xl border-2 border-amber-900/20 bg-[#fffdf9] p-2.5 space-y-1.5">
             {filteredArticles.length === 0 ? (
@@ -675,9 +786,7 @@ export default function LibraryScene({
         )}
       </section>
 
-      {/* 主體：手機版內容優先（order-1），桌面版維持左右雙欄（lg:grid-cols-12） */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* 桌面左側條文目錄欄（手機版改由上方可展開抽屜提供） */}
         <aside className="hidden lg:block lg:col-span-4 rounded-3xl border-2 border-amber-900/15 bg-white p-3.5 shadow-sm space-y-2 max-h-[75vh] overflow-y-auto">
           <div className="text-[11px] font-extrabold text-amber-900 px-1 pb-1.5 border-b border-amber-900/10 flex items-center justify-between">
             <span>符合條文（{filteredArticles.length} 條）</span>
@@ -748,7 +857,6 @@ export default function LibraryScene({
           )}
         </aside>
 
-        {/* 右側／手機首屏優先：條文原文與 AI 白話拆解 */}
         <div className="lg:col-span-8 space-y-4">
           {!activeArticle ? (
             <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-8 text-center text-xs text-stone-500">
@@ -884,8 +992,13 @@ export default function LibraryScene({
 
                 {displayedAiResult && (
                   <div className="space-y-3.5 pt-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-stone-500">
-                      <span>
+                    {/* 固定 AI 生成提醒眉註 */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-2 text-[11px] font-black text-amber-950">
+                      <span className="inline-flex items-center gap-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                        <span>AI 生成，請對照條文原文</span>
+                      </span>
+                      <span className="font-bold text-stone-600">
                         {isUsingSavedCache
                           ? '來源：已收藏秘笈快取（未消耗本次 API Token）'
                           : `來源：AI 夫子即時解析（模型：${
