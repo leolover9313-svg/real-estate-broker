@@ -69,9 +69,8 @@ function pickFixedCountQuestions(pool, count, seed) {
   const limit = Math.min(count, pool.length);
   const indexed = pool.map((q, idx) => ({ q, idx }));
 
-  // 依 seed 做確定性交錯抽題，避免每次點選都只拿前幾題
   const step = pool.length > 1 ? 7 : 1;
-  const startOffset = ((seed * 13) % pool.length + pool.length) % pool.length;
+  const startOffset = (((seed * 13) % pool.length) + pool.length) % pool.length;
   const picked = [];
   const used = new Set();
 
@@ -92,7 +91,8 @@ function getWuxiaRankByAccuracy(accuracyPercent) {
       title: '宗師登峰',
       quote: '此等功力，已可開宗立派',
       badgeClass: 'bg-amber-900 text-amber-50 border-amber-950',
-      panelClass: 'border-amber-600/50 bg-gradient-to-br from-amber-50 via-[#fffdf7] to-yellow-100/70',
+      panelClass:
+        'border-amber-600/50 bg-gradient-to-br from-amber-50 via-[#fffdf7] to-yellow-100/70',
       titleClass: 'text-amber-950',
     };
   }
@@ -101,7 +101,8 @@ function getWuxiaRankByAccuracy(accuracyPercent) {
       title: '一流高手',
       quote: '江湖已有你的名號',
       badgeClass: 'bg-emerald-800 text-emerald-50 border-emerald-950',
-      panelClass: 'border-emerald-600/40 bg-gradient-to-br from-emerald-50 via-[#fffdf9] to-teal-50/70',
+      panelClass:
+        'border-emerald-600/40 bg-gradient-to-br from-emerald-50 via-[#fffdf9] to-teal-50/70',
       titleClass: 'text-emerald-950',
     };
   }
@@ -110,7 +111,8 @@ function getWuxiaRankByAccuracy(accuracyPercent) {
       title: '江湖俠客',
       quote: '及格邊緣，仍需苦練',
       badgeClass: 'bg-sky-800 text-sky-50 border-sky-950',
-      panelClass: 'border-sky-600/40 bg-gradient-to-br from-sky-50 via-[#fffdf9] to-amber-50/50',
+      panelClass:
+        'border-sky-600/40 bg-gradient-to-br from-sky-50 via-[#fffdf9] to-amber-50/50',
       titleClass: 'text-sky-950',
     };
   }
@@ -119,7 +121,8 @@ function getWuxiaRankByAccuracy(accuracyPercent) {
       title: '初入江湖',
       quote: '招式未熟，回去扎馬步',
       badgeClass: 'bg-orange-700 text-orange-50 border-orange-900',
-      panelClass: 'border-orange-500/40 bg-gradient-to-br from-orange-50 via-[#fffdf9] to-amber-50/50',
+      panelClass:
+        'border-orange-500/40 bg-gradient-to-br from-orange-50 via-[#fffdf9] to-amber-50/50',
       titleClass: 'text-orange-950',
     };
   }
@@ -127,7 +130,8 @@ function getWuxiaRankByAccuracy(accuracyPercent) {
     title: '菜鳥本鳥',
     quote: '夫子搖頭，雪恥場見',
     badgeClass: 'bg-rose-800 text-rose-50 border-rose-950',
-    panelClass: 'border-rose-500/40 bg-gradient-to-br from-rose-50 via-[#fffdf9] to-orange-50/50',
+    panelClass:
+      'border-rose-500/40 bg-gradient-to-br from-rose-50 via-[#fffdf9] to-orange-50/50',
     titleClass: 'text-rose-950',
   };
 }
@@ -150,7 +154,6 @@ export default function PracticeScene({
   const [submitted, setSubmitted] = useState(false);
   const questionCardRefs = useRef({});
 
-  // 僅在按下第一個答案後且尚未交卷時開始計時；未作答前維持 00:00 待機
   useEffect(() => {
     if (!hasFirstAnswerStarted || submitted) return undefined;
     const id = setInterval(() => {
@@ -348,47 +351,47 @@ export default function PracticeScene({
   return (
     <div className="space-y-4">
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-amber-900/10 pb-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <Swords className="h-5 w-5 text-amber-800 shrink-0" />
-            <h1 className="text-base sm:text-xl font-black text-amber-950 truncate">
-              演武練功場．實戰題庫演練
-            </h1>
-          </div>
+        <div className="flex items-center gap-2 border-b border-amber-900/10 pb-3">
+          <Swords className="h-5 w-5 text-amber-800 shrink-0" />
+          <h1 className="text-base sm:text-xl font-black text-amber-950 truncate">
+            演武練功場．實戰題庫演練
+          </h1>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleJumpToFirstUnanswered}
-              title="點擊跳轉至第一題未作答"
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-amber-900/25 bg-amber-100/80 px-3 py-1.5 text-xs font-black text-amber-950 hover:bg-amber-200/80 cursor-pointer whitespace-nowrap"
-            >
-              <ListChecks className="h-3.5 w-3.5 text-amber-800 shrink-0" />
-              <span>
-                已答 {summaryStats.answered}/{totalCount}
-              </span>
-            </button>
-
-            <span
-              title={
-                hasFirstAnswerStarted
-                  ? '按下第一題首答後計時，結算總用時含 10 秒讀題補償'
-                  : '尚未作答，按第一題第一個選項後開始計時'
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-900/20 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-950 whitespace-nowrap"
-            >
-              <Timer className="h-3.5 w-3.5 text-amber-800 shrink-0" />
-              <span>
-                {hasFirstAnswerStarted
-                  ? `計時：${formatElapsed(activeSeconds)}（含10s補償）`
-                  : '計時：00:00（首答啟動）'}
-              </span>
+        <div className="sticky top-14 sm:top-24 z-30 rounded-2xl border-2 border-amber-900/20 bg-[#fffaf0]/95 backdrop-blur px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+          <button
+            type="button"
+            onClick={handleJumpToFirstUnanswered}
+            title="點擊跳轉至第一題未作答"
+            className="min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border border-amber-900/25 bg-amber-100/90 px-2.5 py-1 text-xs font-black text-amber-950 hover:bg-amber-200/80 cursor-pointer whitespace-nowrap"
+          >
+            <ListChecks className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+            <span>
+              已答 {summaryStats.answered}/{totalCount}
             </span>
+          </button>
 
+          <span
+            title={
+              hasFirstAnswerStarted
+                ? '按下第一題首答後計時，結算總用時含 10 秒讀題補償'
+                : '尚未作答，按第一題第一個選項後開始計時'
+            }
+            className="inline-flex items-center gap-1 rounded-xl border border-amber-900/20 bg-white px-2.5 py-1 text-xs font-black text-amber-950 whitespace-nowrap"
+          >
+            <Timer className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+            <span>
+              {hasFirstAnswerStarted
+                ? `${formatElapsed(activeSeconds)}（+10s）`
+                : '00:00'}
+            </span>
+          </span>
+
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleSubmitOrRestart}
-              className={`min-h-[36px] inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer whitespace-nowrap ${
+              className={`min-h-[34px] inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-black cursor-pointer whitespace-nowrap ${
                 submitted
                   ? 'bg-emerald-800 text-emerald-50 hover:bg-emerald-900'
                   : 'bg-amber-800 text-amber-50 hover:bg-amber-900'
@@ -418,7 +421,7 @@ export default function PracticeScene({
                 }
                 resetSessionState({ nextSeed: drawSeed + 1 });
               }}
-              className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 cursor-pointer whitespace-nowrap"
+              className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-2.5 py-1 text-xs font-bold text-stone-700 hover:bg-stone-100 cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="h-3.5 w-3.5 shrink-0" />
               <span>重設</span>
@@ -426,7 +429,6 @@ export default function PracticeScene({
           </div>
         </div>
 
-        {/* 考科、題數（10 / 25 / 50）、年度與錯題篩選 */}
         <div className="space-y-2.5">
           <div className="flex flex-wrap gap-1.5">
             {CORE_SUBJECTS.map((subj) => (
@@ -495,7 +497,6 @@ export default function PracticeScene({
           </div>
         </div>
 
-        {/* 交卷後浮誇武俠稱號與成績結算 */}
         {submitted && (
           <div
             className={`rounded-3xl border-2 p-5 sm:p-6 space-y-4 shadow-sm ${wuxiaRank.panelClass}`}
