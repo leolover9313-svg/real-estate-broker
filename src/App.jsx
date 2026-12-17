@@ -52,7 +52,6 @@ import NotesScene from './components/NotesScene.jsx';
 import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.jsx';
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
-// 請將下方信箱改為你的管理者 Google 帳號信箱（可放多個）
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
 
 const firebaseConfig = {
@@ -146,10 +145,10 @@ export default function App() {
   const [keySubmitting, setKeySubmitting] = useState(false);
   const [keyError, setKeyError] = useState('');
 
-  // 每次登入 AI 抽經典法條過門檻
+  // 入塾悟道．金鐘護體條文關
   const [loginLawGateOpen, setLoginLawGateOpen] = useState(false);
 
-  // 考試日 D-N / D+N 與讀書行事曆
+  // 破關排程．武林戰報曆與 D-N / D+N
   const [examTargetDate, setExamTargetDate] = useState('2027-11-13');
   const [studyEvents, setStudyEvents] = useState([]);
   const examBadge = useMemo(
@@ -363,7 +362,6 @@ export default function App() {
     }
   };
 
-  // 使用者輸入金鑰啟用帳號
   const handleActivateWithKey = async (e) => {
     e.preventDefault();
     if (!user) {
@@ -429,7 +427,6 @@ export default function App() {
     }
   };
 
-  // 管理者讀取金鑰清單
   const loadAdminKeys = async () => {
     if (!isAdmin) return;
     setAdminLoadingList(true);
@@ -449,7 +446,6 @@ export default function App() {
     }
   };
 
-  // 管理者產生一組新金鑰並寫入 Firestore
   const handleCreateAdminKey = async () => {
     if (!isAdmin) return;
     setAdminCreating(true);
@@ -473,7 +469,6 @@ export default function App() {
     }
   };
 
-  // 管理者切換金鑰狀態（unused / revoked）
   const handleToggleKeyStatus = async (item) => {
     if (!isAdmin || !item?.id) return;
     const nextStatus = item.status === 'revoked' ? 'unused' : 'revoked';
@@ -731,21 +726,17 @@ export default function App() {
   };
 
   const wrongCount = Object.keys(wrongRecords).length;
-
-  // 若已登入但尚未啟用金鑰，顯示首次啟動金鑰鎖畫面
   const showLicenseGate = Boolean(user) && !licenseChecking && !isLicenseVerified;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800">
-      {/* 每次登入 AI 抽經典法條過門檻 */}
       <ClassicLawGateModal
         open={!showLicenseGate && loginLawGateOpen}
         lawLibrary={normalizedLawLibrary}
-        seconds={4}
+        seconds={7}
         onComplete={() => setLoginLawGateOpen(false)}
       />
 
-      {/* 管理者金鑰管理室彈窗 */}
       {adminModalOpen && isAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
@@ -904,7 +895,7 @@ export default function App() {
                   { key: 'wrongbook', label: `🔥 雪恥試煉場（錯題 ${wrongCount}）` },
                   { key: 'abacus', label: '🧮 神算錢莊' },
                   { key: 'notes', label: '📜 隨身秘笈' },
-                  { key: 'calendar', label: `📅 讀書行事曆（${examBadge.label}）` },
+                  { key: 'calendar', label: `📅 武林戰報曆（${examBadge.label}）` },
                 ].map((item) => (
                   <button
                     key={item.key}
@@ -991,7 +982,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateScene('calendar')}
-                title="查看讀書行事曆與考試倒數／正數"
+                title="查看武林戰報曆與考試倒數／正數"
                 className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-amber-700/40 bg-amber-100/90 px-2.5 py-1.5 text-xs font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer"
               >
                 {examBadge.label}
@@ -1060,7 +1051,7 @@ export default function App() {
               { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})` },
               { key: 'abacus', label: '神算錢莊' },
               { key: 'notes', label: '隨身秘笈' },
-              { key: 'calendar', label: `行事曆(${examBadge.label})` },
+              { key: 'calendar', label: `武林戰報曆(${examBadge.label})` },
             ].map((tab) => (
               <button
                 key={tab.key}
