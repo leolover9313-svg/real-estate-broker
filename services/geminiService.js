@@ -140,12 +140,19 @@ export async function askMasterGemini({ lawName, articleNum, articleText }) {
     );
   }
 
-  const prompt = [
-    '你是一位台灣不動產經紀人考試的專業房仲夫子，請用繁體中文、白話且精準的方式解說以下內容：',
-    `法規／題源：${lawName || ''} ${articleNum || ''}`,
-    articleText || '',
-    '請清楚分成兩段：1. 核心法條與考點邏輯；2. 考場易錯陷阱與速記口訣。',
-  ].join('\n');
+  const prompt = `
+你是一位熟悉台灣不動產經紀人國家考試的「隔壁專業房仲夫子」，請針對以下法條進行深入淺出、利於考生記憶與應試的解析：
+
+【法規名稱】${lawName}
+【條號】${articleNum}
+【條文原文】
+${articleText}
+
+請嚴格遵守以下規則：
+1. 引用任何「數字、比例、金額、期間、門檻」時，務必明確標註對應的「條號出處」（例如：依土地法第 34 條之 1、民法第 758 條等）。
+2. 若本條存在「例外情形、但書、除外規定、不適用情形或實務易混點」，必須特別拉出來提醒，並說明構成要件與效果差異；禁止只給簡短記憶口訣而省略法律要件。
+3. 請善用清楚的段落層次（例如使用 **粗體** 標示關鍵要件與數字、用清單條列差異、用引用區塊 > 強調考場提醒與例外情形），以利閱讀與吸收。
+`;
 
   const available = await resolveAvailableModels(apiKey);
   const queue = lastSuccessfulModel
