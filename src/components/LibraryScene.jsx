@@ -14,6 +14,7 @@ import {
   ChevronRight,
   ListFilter,
   Swords,
+  Trash2,
 } from 'lucide-react';
 import { getDisplayArticleCount } from '../utils/lawLibrary.js';
 
@@ -317,6 +318,29 @@ export default function LibraryScene({
     setTimeout(() => setSavedNoticeKey(''), 2500);
   };
 
+  // 手動刪除單一條文的已收藏解析
+  const handleDeleteSavedArticle = () => {
+    if (!cacheKey || !savedAiMap[cacheKey]) return;
+    const nextMap = { ...savedAiMap };
+    delete nextMap[cacheKey];
+    setSavedAiMap(nextMap);
+    saveSavedLawAiMap(nextMap);
+  };
+
+  // 手動清除目前這部法規的所有收藏解析
+  const handleClearCurrentLawSaved = () => {
+    if (!currentLaw?.id || currentLawSavedCount === 0) return;
+    const prefix = `${currentLaw.id}_`;
+    const nextMap = {};
+    Object.entries(savedAiMap).forEach(([k, v]) => {
+      if (!k.startsWith(prefix)) {
+        nextMap[k] = v;
+      }
+    });
+    setSavedAiMap(nextMap);
+    saveSavedLawAiMap(nextMap);
+  };
+
   const handleStepArticle = (delta) => {
     if (!filteredArticles.length || activeIndex < 0) return;
     const nextIdx = activeIndex + delta;
@@ -395,7 +419,7 @@ export default function LibraryScene({
           </div>
         </div>
 
-        {/* 國考修煉壓力條：上下分層避免窄螢幕拆字 */}
+        {/* 國考修煉壓力條 */}
         <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-r from-[#fffaf0] to-[#f8ebd2]/70 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
             <div className="flex items-center gap-1.5 font-black text-amber-950">
@@ -474,17 +498,30 @@ export default function LibraryScene({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setOnlySavedMode((prev) => !prev)}
-            className={`min-h-[34px] rounded-xl px-2.5 py-1 text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
-              onlySavedMode
-                ? 'bg-emerald-800 text-emerald-50'
-                : 'bg-emerald-50 text-emerald-950 border border-emerald-700/25 hover:bg-emerald-100'
-            }`}
-          >
-            只看已收藏（{currentLawSavedCount}）
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setOnlySavedMode((prev) => !prev)}
+              className={`min-h-[34px] rounded-xl px-2.5 py-1 text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
+                onlySavedMode
+                  ? 'bg-emerald-800 text-emerald-50'
+                  : 'bg-emerald-50 text-emerald-950 border border-emerald-700/25 hover:bg-emerald-100'
+              }`}
+            >
+              只看已收藏（{currentLawSavedCount}）
+            </button>
+
+            {onlySavedMode && currentLawSavedCount > 0 && (
+              <button
+                type="button"
+                onClick={handleClearCurrentLawSaved}
+                className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                <span>清除本典收藏</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* 完整「第 X 條」快選格 */}
@@ -544,10 +581,20 @@ export default function LibraryScene({
               </div>
 
               {savedAiResult && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-3 py-1 text-[11px] font-black text-emerald-950">
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
-                  <span>已收藏解析・免消耗 Token</span>
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-3 py-1 text-[11px] font-black text-emerald-950">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
+                    <span>已收藏解析・免消耗 Token</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleDeleteSavedArticle}
+                    className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>刪除收藏</span>
+                  </button>
+                </div>
               )}
             </div>
 
