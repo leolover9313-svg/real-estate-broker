@@ -134,19 +134,31 @@ function isInAppWebView() {
   return /Line\/|FBAN|FBAV|Instagram|MicroMessenger|wv\b|WebView/i.test(ua);
 }
 
-function readWelcomeSeenFlag() {
+function getAccountWelcomeStorageKey(uid) {
+  return uid ? `${FIRST_VISIT_SEEN_KEY}_${uid}` : FIRST_VISIT_SEEN_KEY;
+}
+
+function readWelcomeSeenFlag(uid = '') {
   if (typeof window === 'undefined') return true;
   try {
+    const accountKey = getAccountWelcomeStorageKey(uid);
+    if (uid) {
+      return localStorage.getItem(accountKey) === '1';
+    }
     return localStorage.getItem(FIRST_VISIT_SEEN_KEY) === '1';
   } catch {
     return true;
   }
 }
 
-function writeWelcomeSeenFlag() {
+function writeWelcomeSeenFlag(uid = '') {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(FIRST_VISIT_SEEN_KEY, '1');
+    if (uid) {
+      localStorage.setItem(getAccountWelcomeStorageKey(uid), '1');
+    } else {
+      localStorage.setItem(FIRST_VISIT_SEEN_KEY, '1');
+    }
   } catch {
     // 忽略儲存空間例外
   }
@@ -241,7 +253,7 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const handleScroll = () => {
-      const threshold = Math.max(360, Math.round(window.innerHeight * 0.85));
+      const threshold = Math.max(320, Math.round(window.innerHeight * 0.75));
       setShowScrollTop(window.scrollY > threshold);
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
@@ -277,19 +289,22 @@ export default function App() {
   const [loginLawGateOpen, setLoginLawGateOpen] = useState(false);
   const [lawGatePassedThisSession, setLawGatePassedThisSession] = useState(false);
 
-  const [welcomeSeen, setWelcomeSeen] = useState(() => readWelcomeSeenFlag());
+  const [welcomeSeen, setWelcomeSeen] = useState(() => readWelcomeSeenFlag(''));
   const [introModalOpen, setIntroModalOpen] = useState(false);
 
-  const triggerFirstVisitWelcomeIfNeeded = useCallback(() => {
-    if (!readWelcomeSeenFlag()) {
-      writeWelcomeSeenFlag();
+  // 啃法條完成後再依單一帳號（或訪客）首次進站狀態顯示簡介
+  const showIntroAfterLawGateIfFirstTime = useCallback((uid = '') => {
+    const alreadySeen = readWelcomeSeenFlag(uid);
+    setWelcomeSeen(alreadySeen);
+    if (!alreadySeen) {
+      writeWelcomeSeenFlag(uid);
       setWelcomeSeen(true);
       setIntroModalOpen(true);
     }
   }, []);
 
   const handleCloseWelcomeModal = () => {
-    writeWelcomeSeenFlag();
+    writeWelcomeSeenFlag(user?.uid || '');
     setWelcomeSeen(true);
     setIntroModalOpen(false);
   };
@@ -495,11 +510,11 @@ export default function App() {
           setStudyEvents([]);
         }
 
-        triggerFirstVisitWelcomeIfNeeded();
+        setWelcomeSeen(readWelcomeSeenFlag(''));
       }
     });
     return () => unsub();
-  }, [triggerFirstVisitWelcomeIfNeeded]);
+  }, []);
 
   const loadUserCloudData = async (currentUser) => {
     const uid = currentUser.uid;
@@ -509,6 +524,7 @@ export default function App() {
         currentUser.email.trim().toLowerCase()
       );
 
+    setWelcomeSeen(readWelcomeSeenFlag(uid));
     setLicenseChecking(true);
     try {
       const snap = await getDoc(doc(db, 'users', uid));
@@ -873,6 +889,7 @@ export default function App() {
   const handleGoogleLogout = async () => {
     setLawGatePassedThisSession(false);
     setLoginLawGateOpen(false);
+    setIntroModalOpen(false);
     await signOut(auth);
   };
 
@@ -979,7 +996,7 @@ export default function App() {
   const handleCompleteLawGate = () => {
     setLawGatePassedThisSession(true);
     setLoginLawGateOpen(false);
-    triggerFirstVisitWelcomeIfNeeded();
+    showIntroAfterLawGateIfFirstTime(user?.uid || '');
   };
 
   const mobileBottomNavItems = [
@@ -1011,6 +1028,7 @@ export default function App() {
         </button>
       )}
 
+      {/* 啃法條關卡：強制閱讀 10 秒 */}
       <ClassicLawGateModal
         open={
           !showLicenseGate &&
@@ -1019,10 +1037,11 @@ export default function App() {
           loginLawGateOpen
         }
         lawLibrary={normalizedLawLibrary}
-        seconds={7}
+        seconds={10}
         onComplete={handleCompleteLawGate}
       />
 
+      {/* 簡介彈窗：放在啃法條之後，單一帳號首次登入顯示，爾後不再顯示 */}
       {!showLicenseGate &&
         !isTrialExpired &&
         !loginLawGateOpen &&
