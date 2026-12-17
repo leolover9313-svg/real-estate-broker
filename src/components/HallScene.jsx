@@ -27,6 +27,7 @@ function formatNowClock() {
 export default function HallScene({
   normalizedLawLibrary,
   defaultLawId,
+  syncStatus = '',
   wrongCount,
   onOpenLawDirectly,
   onNavigateScene,
@@ -45,6 +46,12 @@ export default function HallScene({
   }, []);
 
   const essayCount = ESSAY_QUESTIONS.length;
+  const isCloudSynced =
+    String(syncStatus || '').includes('Firebase') ||
+    String(syncStatus || '').includes('已同步');
+  const notesCardStat = isCloudSynced
+    ? '已同步至個人 Firebase 雲端'
+    : '僅存本機';
 
   const buildings = useMemo(
     () => [
@@ -107,7 +114,7 @@ export default function HallScene({
         key: 'notes',
         scene: 'notes',
         badge: '掌門書齋',
-        stat: '已同步至個人 Firebase 雲端',
+        stat: notesCardStat,
         title: '隨身秘笈',
         desc: '四大考科獨立秘笈筆記與隨問 AI 解答，重點隨時整理並同步雲端。',
         image: '/buildings/notes.png',
@@ -115,7 +122,7 @@ export default function HallScene({
         Icon: ScrollText,
       },
     ],
-    [normalizedLawLibrary.length, essayCount, wrongCount]
+    [normalizedLawLibrary.length, essayCount, wrongCount, notesCardStat]
   );
 
   useEffect(() => {
