@@ -5,18 +5,9 @@ import {
   BookOpen,
   Sparkles,
   ArrowRight,
-  Layers,
   Menu,
-  Flame,
-  Feather,
-  Calculator,
-  NotebookPen,
-  CheckCircle2,
 } from 'lucide-react';
-import {
-  CORE_SUBJECTS,
-  getDisplayArticleCount,
-} from '../utils/lawLibrary.js';
+import { getDisplayArticleCount } from '../utils/lawLibrary.js';
 import { ESSAY_QUESTIONS } from '../../data/essayQuestions.js';
 
 function formatNowClock() {
@@ -31,16 +22,11 @@ function formatNowClock() {
 
 export default function HallScene({
   normalizedLawLibrary,
-  lawsGroupedBySubject,
-  activeHallSubject,
-  setActiveHallSubject,
   defaultLawId,
-  syncStatus,
   wrongCount,
   onOpenLawDirectly,
   onNavigateScene,
   onOpenDrawer,
-  onGoToAppraisal,
 }) {
   const [clockText, setClockText] = useState(formatNowClock);
   const [hoveredKey, setHoveredKey] = useState('library');
@@ -53,15 +39,7 @@ export default function HallScene({
     return () => clearInterval(timer);
   }, []);
 
-  const totalArticles = useMemo(() => {
-    return normalizedLawLibrary.reduce(
-      (sum, law) => sum + getDisplayArticleCount(law),
-      0
-    );
-  }, [normalizedLawLibrary]);
-
   const essayCount = ESSAY_QUESTIONS.length;
-  const subjectLaws = lawsGroupedBySubject[activeHallSubject] || [];
 
   const buildings = useMemo(
     () => [
@@ -307,127 +285,6 @@ export default function HallScene({
             {activeBuilding.ctaLabel}
           </button>
         </div>
-      </section>
-
-      {/* 四大專業考科典籍快速傳送門 */}
-      <section className="rounded-3xl border-2 border-amber-900/20 bg-white p-5 sm:p-6 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-3">
-          <div className="flex items-center gap-2">
-            <Layers className="h-5 w-5 text-amber-800 shrink-0" />
-            <h2 className="text-base sm:text-lg font-black text-amber-950">
-              四大專業考科法典快速傳送門
-            </h2>
-          </div>
-          <span className="text-xs font-semibold text-stone-500">
-            全站共收錄 {normalizedLawLibrary.length} 部法規、{totalArticles} 條核心條文
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {CORE_SUBJECTS.map((subj) => {
-            const active = activeHallSubject === subj;
-            const count = (lawsGroupedBySubject[subj] || []).length;
-            return (
-              <button
-                key={subj}
-                type="button"
-                onClick={() => setActiveHallSubject(subj)}
-                className={`min-h-[38px] rounded-xl px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
-                  active
-                    ? 'bg-amber-900 text-amber-50 shadow-sm'
-                    : 'bg-[#fffaf0] text-amber-950 border border-amber-900/15 hover:bg-amber-100/70'
-                }`}
-              >
-                {subj}（{count}）
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {subjectLaws.map((law) => (
-            <button
-              key={law.id}
-              type="button"
-              onClick={() => onOpenLawDirectly(law.id)}
-              className="group flex flex-col justify-between rounded-2xl border border-amber-900/15 bg-[#fffdf8] p-4 text-left hover:border-amber-700 hover:bg-amber-50/60 transition cursor-pointer"
-            >
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-black text-amber-950 group-hover:text-amber-800">
-                    {law.name}
-                  </span>
-                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900 shrink-0 whitespace-nowrap">
-                    {getDisplayArticleCount(law)} 條
-                  </span>
-                </div>
-                <p className="text-xs text-stone-600 line-clamp-2 leading-relaxed">
-                  {law.description}
-                </p>
-              </div>
-              <div className="mt-3 flex items-center gap-1 text-[11px] font-extrabold text-amber-800">
-                <span>開啟逐條與夫子解說</span>
-                <ArrowRight className="h-3 w-3" />
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 練功快捷工具列 */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => onNavigateScene('practice')}
-          className="flex items-center gap-3 rounded-2xl border border-amber-900/15 bg-white p-4 text-left hover:border-amber-700 hover:bg-amber-50/50 transition cursor-pointer"
-        >
-          <Flame className="h-5 w-5 text-orange-600 shrink-0" />
-          <div className="min-w-0">
-            <div className="text-xs font-black text-amber-950">快速測驗練功</div>
-            <div className="text-[11px] text-stone-500">依考科刷題並自動記錯</div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateScene('essay')}
-          className="flex items-center gap-3 rounded-2xl border border-amber-900/15 bg-white p-4 text-left hover:border-amber-700 hover:bg-amber-50/50 transition cursor-pointer"
-        >
-          <Feather className="h-5 w-5 text-amber-800 shrink-0" />
-          <div className="min-w-0">
-            <div className="text-xs font-black text-amber-950">申論題結構擬答</div>
-            <div className="text-[11px] text-stone-500">國考四段論法與夫子批改</div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={onGoToAppraisal}
-          className="flex items-center gap-3 rounded-2xl border border-amber-900/15 bg-white p-4 text-left hover:border-amber-700 hover:bg-amber-50/50 transition cursor-pointer"
-        >
-          <Calculator className="h-5 w-5 text-emerald-700 shrink-0" />
-          <div className="min-w-0">
-            <div className="text-xs font-black text-amber-950">估價與稅費試算</div>
-            <div className="text-[11px] text-stone-500">成本法、收益法、土增與房地合一</div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateScene('notes')}
-          className="flex items-center gap-3 rounded-2xl border border-amber-900/15 bg-white p-4 text-left hover:border-amber-700 hover:bg-amber-50/50 transition cursor-pointer"
-        >
-          <NotebookPen className="h-5 w-5 text-sky-800 shrink-0" />
-          <div className="min-w-0">
-            <div className="text-xs font-black text-amber-950">雲端隨身秘笈</div>
-            <div className="text-[11px] text-stone-500">
-              <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" />
-                <span>{syncStatus}</span>
-              </span>
-            </div>
-          </div>
-        </button>
       </section>
     </div>
   );
