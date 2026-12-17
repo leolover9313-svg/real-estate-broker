@@ -420,8 +420,13 @@ export default function App() {
   const [loginBusy, setLoginBusy] = useState(false);
   const [inAppBrowser] = useState(() => isInAppWebView());
   const [toastMessage, setToastMessage] = useState('');
+
+  // 全模組統一回頂部按鈕狀態（捲動超過一屏且停頓後顯示，捲動中隱藏）
   const [showScrollTop, setShowScrollTop] = useState(false);
   const scrollStopTimerRef = useRef(null);
+
+  const [scene, setScene] = useState('hall');
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -435,35 +440,69 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
+  const evaluateScrollTopVisibility = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    if (drawerOpen) {
+      setShowScrollTop(false);
+      return;
+    }
+    const oneScreenThreshold = Math.max(240, Number(window.innerHeight) || 640);
+    const currentScrollY =
+      window.scrollY ||
+      window.pageYOffset ||
+      document.documentElement?.scrollTop ||
+      document.body?.scrollTop ||
+      0;
+
+    setShowScrollTop(false);
+    if (scrollStopTimerRef.current) {
+      clearTimeout(scrollStopTimerRef.current);
+    }
+    if (currentScrollY > oneScreenThreshold) {
+      scrollStopTimerRef.current = setTimeout(() => {
+        if (drawerOpen) {
+          setShowScrollTop(false);
+          return;
+        }
+        setShowScrollTop(true);
+      }, 280);
+    }
+  }, [drawerOpen]);
+
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const handleScroll = () => {
-      const threshold = Math.max(320, Math.round(window.innerHeight * 0.75));
-      setShowScrollTop(false);
-      if (scrollStopTimerRef.current) {
-        clearTimeout(scrollStopTimerRef.current);
-      }
-      if (window.scrollY > threshold) {
-        scrollStopTimerRef.current = setTimeout(() => {
-          setShowScrollTop(true);
-        }, 350);
-      }
+    const onScrollOrResize = () => {
+      evaluateScrollTopVisibility();
     };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', handleScroll, { passive: true });
-    handleScroll();
+    window.addEventListener('scroll', onScrollOrResize, { passive: true });
+    document.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    evaluateScrollTopVisibility();
     return () => {
       if (scrollStopTimerRef.current) {
         clearTimeout(scrollStopTimerRef.current);
       }
-      window.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('resize', handleScroll);
+      window.removeEventListener('scroll', onScrollOrResize);
+      document.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
     };
-  }, []);
+  }, [evaluateScrollTopVisibility, scene]);
 
   const scrollToTopSmooth = () => {
     if (typeof window === 'undefined') return;
+    setShowScrollTop(false);
+    if (scrollStopTimerRef.current) {
+      clearTimeout(scrollStopTimerRef.current);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (document.documentElement) {
+      document.documentElement.scrollTo?.({ top: 0, behavior: 'smooth' });
+      document.documentElement.scrollTop = 0;
+    }
+    if (document.body) {
+      document.body.scrollTo?.({ top: 0, behavior: 'smooth' });
+      document.body.scrollTop = 0;
+    }
   };
 
   const [trialVisitsUsed, setTrialVisitsUsed] = useState(() => {
@@ -488,7 +527,6 @@ export default function App() {
   const [welcomeSeen, setWelcomeSeen] = useState(() => readWelcomeSeenFlag(''));
   const [introModalOpen, setIntroModalOpen] = useState(false);
 
-  // 簽到記錄狀態
   const [checkInModalOpen, setCheckInModalOpen] = useState(false);
   const [checkInDates, setCheckInDates] = useState([]);
   const [qualified25Subjects, setQualified25Subjects] = useState({});
@@ -545,8 +583,6 @@ export default function App() {
   const [adminKeysList, setAdminKeysList] = useState([]);
   const [adminLoadingList, setAdminLoadingList] = useState(false);
 
-  const [scene, setScene] = useState('hall');
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeHallSubject, setActiveHallSubject] = useState('土地法及相關稅法概要');
 
   const defaultLaw = normalizedLawLibrary[0] || {
@@ -668,6 +704,7 @@ export default function App() {
   const navigateScene = (nextScene) => {
     setScene(nextScene);
     setDrawerOpen(false);
+    setShowScrollTop(false);
     if (typeof window !== 'undefined') {
       window.scrollTo(0, 0);
     }
@@ -683,6 +720,7 @@ export default function App() {
     setAiError('');
     setScene('library');
     setDrawerOpen(false);
+    setShowScrollTop(false);
     if (typeof window !== 'undefined') {
       window.scrollTo(0, 0);
     }
@@ -1414,6 +1452,7 @@ export default function App() {
         </div>
       )}
 
+      {/* 全模組統一回頂部按鈕：捲動超過一屏出現、點擊回頂、抽屜開啟時隱藏、手機版不壓選項與底部導覽 */}
       {showScrollTop && !drawerOpen && (
         <button
           type="button"
@@ -1807,7 +1846,6 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-              {/* 連續 7 / 30 / 180 天特設徽章標誌 */}
               {topEarnedBadge && (
                 <button
                   type="button"
@@ -1820,7 +1858,6 @@ export default function App() {
                 </button>
               )}
 
-              {/* 簽到按鈕（顯示累積天數） */}
               <button
                 type="button"
                 onClick={() => setCheckInModalOpen(true)}
