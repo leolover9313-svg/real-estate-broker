@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
@@ -40,6 +40,8 @@ import {
   Calculator,
   CalendarDays,
   ArrowRight,
+  Compass,
+  ScrollText,
 } from 'lucide-react';
 import { askMasterGemini } from '../services/geminiService.js';
 import {
@@ -65,6 +67,7 @@ const MAX_TRIAL_VISITS = 5;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
 const TRIAL_SESSION_KEY = 'qbro_trial_session_counted_v1';
 const GUEST_LOCAL_DATA_KEY = 'qbro_guest_local_data_v1';
+const FIRST_VISIT_SEEN_KEY = 'qbro_first_visit_welcome_seen_v1';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyCMVznz5Xe9Te2q53lUYpOV1109KlH8pOg',
@@ -128,6 +131,24 @@ function isInAppWebView() {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   return /Line\/|FBAN|FBAV|Instagram|MicroMessenger|wv\b|WebView/i.test(ua);
+}
+
+function readWelcomeSeenFlag() {
+  if (typeof window === 'undefined') return true;
+  try {
+    return localStorage.getItem(FIRST_VISIT_SEEN_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+function writeWelcomeSeenFlag() {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(FIRST_VISIT_SEEN_KEY, '1');
+  } catch {
+    // 忽略儲存空間例外
+  }
 }
 
 function normalizeWrongRecords(rawWrongIds, rawWrongRecords) {
@@ -234,8 +255,28 @@ export default function App() {
   const [loginLawGateOpen, setLoginLawGateOpen] = useState(false);
   const [lawGatePassedThisSession, setLawGatePassedThisSession] = useState(false);
 
+  // 歡迎彈窗：僅在第一次進站自動顯示，之後用 localStorage 記住已看過
+  const [welcomeSeen, setWelcomeSeen] = useState(() => readWelcomeSeenFlag());
   const [introModalOpen, setIntroModalOpen] = useState(false);
-  const [introShownThisSession, setIntroShownThisSession] = useState(false);
+
+  const triggerFirstVisitWelcomeIfNeeded = useCallback(() => {
+    if (!readWelcomeSeenFlag()) {
+      writeWelcomeSeenFlag();
+      setWelcomeSeen(true);
+      setIntroModalOpen(true);
+    }
+  }, []);
+
+  const handleCloseWelcomeModal = () => {
+    writeWelcomeSeenFlag();
+    setWelcomeSeen(true);
+    setIntroModalOpen(false);
+  };
+
+  const handleReopenWelcomeFromMenu = () => {
+    setDrawerOpen(false);
+    setIntroModalOpen(true);
+  };
 
   const [examTargetDate, setExamTargetDate] = useState('2027-11-13');
   const [studyEvents, setStudyEvents] = useState([]);
@@ -284,7 +325,6 @@ export default function App() {
   const [notebooks, setNotebooks] = useState(DEFAULT_NOTEBOOKS);
   const [activeNotebookId, setActiveNotebookId] = useState(DEFAULT_NOTEBOOKS[0].id);
 
-  // 同步文案嚴格綁定登入狀態
   const syncStatus = useMemo(() => {
     if (!user) {
       return '僅存本機，清除瀏覽器資料會消失';
@@ -434,14 +474,11 @@ export default function App() {
           setStudyEvents([]);
         }
 
-        if (!introShownThisSession) {
-          setIntroModalOpen(true);
-          setIntroShownThisSession(true);
-        }
+        triggerFirstVisitWelcomeIfNeeded();
       }
     });
     return () => unsub();
-  }, [introShownThisSession]);
+  }, [triggerFirstVisitWelcomeIfNeeded]);
 
   const loadUserCloudData = async (currentUser) => {
     const uid = currentUser.uid;
@@ -918,31 +955,24 @@ export default function App() {
   const wrongCount = Object.keys(wrongRecords).length;
   const showLicenseGate = Boolean(user) && !licenseChecking && !isLicenseVerified;
 
-  const navItems = [
-    { key: 'hall', label: '私塾園區' },
-    { key: 'library', label: '藏經閣' },
-    { key: 'practice', label: '演武練功場' },
-    { key: 'essay', label: '翰林申論閣' },
-    { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})` },
-    { key: 'abacus', label: '神算錢莊' },
-    { key: 'notes', label: '隨身秘笈' },
-    { key: 'calendar', label: `戰報曆(${examBadge.label})` },
-  ];
-
   const handleCompleteLawGate = () => {
     setLawGatePassedThisSession(true);
     setLoginLawGateOpen(false);
-    if (!introShownThisSession) {
-      setIntroModalOpen(true);
-      setIntroShownThisSession(true);
-    }
+    triggerFirstVisitWelcomeIfNeeded();
   };
 
+  const mobileBottomNavItems = [
+    { key: 'hall', label: '私塾', Icon: Compass },
+    { key: 'library', label: '藏經閣', Icon: BookOpen },
+    { key: 'practice', label: '演武場', Icon: Swords },
+    { key: 'wrongbook', label: `雪恥(${wrongCount})`, Icon: Flame },
+    { key: 'notes', label: '秘笈', Icon: ScrollText },
+  ];
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800">
-      {/* 儲存／操作成功 Toast 提示 */}
+    <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800 pb-16 sm:pb-0">
       {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-2xl border-2 border-emerald-700/30 bg-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-50 shadow-xl">
+        <div className="fixed bottom-20 sm:bottom-5 right-5 z-50 flex items-center gap-2 rounded-2xl border-2 border-emerald-700/30 bg-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-50 shadow-xl">
           <CheckCircle className="h-4 w-4 text-emerald-300 shrink-0" />
           <span>{toastMessage}</span>
         </div>
@@ -973,7 +1003,7 @@ export default function App() {
                     <span>{APP_VERSION}</span>
                   </div>
                   <h2 className="text-lg sm:text-2xl font-black text-amber-950 leading-snug">
-                    菜鳥私塾．不動產經紀人練功房
+                    歡迎來到菜鳥私塾．不動產經紀人練功房
                   </h2>
                   <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
                     專為不動產經紀人備考者打造的武林練功自修平台——把生硬法條、歷屆題庫、申論架構與稅費估價公式整合成一座可隨時登塔修煉的線上道場。
@@ -982,9 +1012,9 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => setIntroModalOpen(false)}
+                  onClick={handleCloseWelcomeModal}
                   className="rounded-xl p-1.5 text-stone-500 hover:bg-amber-100 hover:text-stone-900 shrink-0 cursor-pointer"
-                  aria-label="關閉簡介彈窗"
+                  aria-label="關閉歡迎彈窗"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -1013,7 +1043,7 @@ export default function App() {
               <div className="rounded-2xl border border-amber-900/15 bg-amber-50/70 px-4 py-3 text-xs text-stone-700 leading-relaxed space-y-1">
                 <div>
                   <strong className="text-amber-950">訪客體驗說明：</strong>
-                  免登入可體驗 {MAX_TRIAL_VISITS} 次（每次新開工作階段計 1 次）；超過 {MAX_TRIAL_VISITS} 次後畫面會鎖定，僅能登入 Google 帳號並啟用金鑰繼續使用。訪客期間資料僅存本機，清除瀏覽器資料會消失；本機既有資料仍保留於瀏覽器本機（登入後改使用個人雲端資料）。
+                  免登入可體驗 {MAX_TRIAL_VISITS} 次（每次新開工作階段計 1 次）；超過 {MAX_TRIAL_VISITS} 次後畫面會鎖定，僅能登入 Google 帳號並啟用金鑰繼續使用。訪客期間資料僅存本機，清除瀏覽器資料會消失；本機既有資料仍保留於瀏覽器本機中（登入後改使用個人雲端資料）。
                 </div>
                 <div>
                   <strong className="text-amber-950">備考提醒：</strong>
@@ -1025,7 +1055,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    setIntroModalOpen(false);
+                    handleCloseWelcomeModal();
                     navigateScene('calendar');
                   }}
                   className="w-full sm:w-auto min-h-[42px] rounded-xl border border-amber-900/25 bg-white px-4 py-2 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer"
@@ -1034,7 +1064,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIntroModalOpen(false)}
+                  onClick={handleCloseWelcomeModal}
                   className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-900 px-5 py-2 text-xs sm:text-sm font-black text-amber-50 shadow hover:bg-amber-950 cursor-pointer"
                 >
                   <span>開始登塔練功</span>
@@ -1226,13 +1256,10 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  setIntroModalOpen(true);
-                }}
+                onClick={handleReopenWelcomeFromMenu}
                 className="min-h-[38px] w-full rounded-xl border border-amber-900/20 bg-amber-100/80 px-3 py-2 text-center text-xs font-black text-amber-950 hover:bg-amber-200/80 cursor-pointer"
               >
-                查看 App 簡介與特色（{APP_VERSION}）
+                重看 App 介紹{welcomeSeen ? '（已看過）' : ''}
               </button>
 
               <div className="space-y-2">
@@ -1249,7 +1276,7 @@ export default function App() {
                     >
                       <span className="font-bold text-stone-900">{law.name}</span>
                       <span className="text-[11px] font-bold text-amber-800 shrink-0 whitespace-nowrap">
-                        {getDisplayArticleCount(law)} 條
+                        共 {getDisplayArticleCount(law)} 條次
                       </span>
                     </button>
                   ))}
@@ -1264,7 +1291,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 訪客模式提示條（清楚說明 5 次體驗限制與用完後果） */}
       {isTrialMode && !isTrialExpired && (
         <div className="bg-amber-900 text-amber-50 px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold flex flex-wrap items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1 leading-snug">
@@ -1291,7 +1317,7 @@ export default function App() {
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="開啟園區導覽選單"
-                className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50"
+                className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50 cursor-pointer"
               >
                 <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
               </button>
@@ -1299,14 +1325,17 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateScene('hall')}
-                className="flex items-center gap-2 text-left min-w-0 flex-1"
+                className="flex items-center gap-2 text-left min-w-0 flex-1 cursor-pointer"
               >
                 <div className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
                   <Scale className="h-6 w-6" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-[13px] sm:text-lg font-extrabold text-amber-950 leading-tight">
+                    <span className="sm:hidden truncate text-sm font-black text-amber-950 leading-tight">
+                      菜鳥私塾
+                    </span>
+                    <span className="hidden sm:inline truncate text-lg font-extrabold text-amber-950 leading-tight">
                       菜鳥私塾．不動產經紀人練功房
                     </span>
                     <span className="hidden xl:inline-block rounded-full bg-amber-900/10 px-2.5 py-0.5 text-xs font-semibold text-amber-900 whitespace-nowrap">
@@ -1380,23 +1409,6 @@ export default function App() {
             </div>
           </div>
 
-          <nav className="grid grid-cols-4 gap-1 sm:hidden">
-            {navItems.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => navigateScene(tab.key)}
-                className={`min-h-[34px] rounded-lg px-1 py-1 text-center text-[10px] font-bold leading-tight transition whitespace-nowrap overflow-hidden text-ellipsis ${
-                  scene === tab.key
-                    ? 'bg-amber-800 text-amber-50 shadow-sm'
-                    : 'bg-white/80 text-amber-950/90 border border-amber-900/15 hover:bg-amber-900/10'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
-
           <nav className="hidden sm:flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
             {[
               { key: 'hall', label: '私塾園區' },
@@ -1425,7 +1437,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 pb-4 sm:pb-6">
+      <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 pb-6">
         {licenseChecking ? (
           <div className="mx-auto max-w-md rounded-3xl border-2 border-amber-900/20 bg-white p-8 text-center shadow-sm">
             <div className="text-sm font-extrabold text-amber-950">
@@ -1722,6 +1734,34 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {!isTrialExpired && !showLicenseGate && (
+        <nav
+          aria-label="手機底部導覽列"
+          className="sm:hidden fixed bottom-0 inset-x-0 z-40 border-t-2 border-amber-900/25 bg-[#f5ebd6]/98 backdrop-blur px-1.5 py-1.5"
+        >
+          <div className="grid grid-cols-5 gap-1">
+            {mobileBottomNavItems.map(({ key, label, Icon }) => {
+              const active = scene === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => navigateScene(key)}
+                  className={`flex flex-col items-center justify-center rounded-xl py-1 px-0.5 text-[10px] font-black transition cursor-pointer ${
+                    active
+                      ? 'bg-amber-900 text-amber-50 shadow-2xs'
+                      : 'text-amber-950/85 hover:bg-amber-900/10'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 mb-0.5 shrink-0" />
+                  <span className="truncate max-w-full">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }
