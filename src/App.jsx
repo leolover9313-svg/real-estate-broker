@@ -88,11 +88,39 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 const normalizedLawLibrary = buildNormalizedLawLibrary();
 
-const DEFAULT_NOTEBOOKS = [
-  { id: 'nb-land', title: '土地法及相關稅法概要', subject: '土地法及相關稅法概要', content: '' },
-  { id: 'nb-civil', title: '民法概要', subject: '民法概要', content: '' },
-  { id: 'nb-broker', title: '不動產經紀相關法規概要', subject: '不動產經紀相關法規概要', content: '' },
-  { id: 'nb-appraisal', title: '不動產估價概要', subject: '不動產估價概要', content: '' },
+const BUILT_IN_SUBJECT_NOTEBOOKS = [
+  {
+    id: 'nb-land',
+    title: '土地法及相關稅法概要',
+    subject: '土地法及相關稅法概要',
+    isBuiltIn: true,
+    content: '',
+    entries: [],
+  },
+  {
+    id: 'nb-civil',
+    title: '民法概要',
+    subject: '民法概要',
+    isBuiltIn: true,
+    content: '',
+    entries: [],
+  },
+  {
+    id: 'nb-broker',
+    title: '不動產經紀相關法規概要',
+    subject: '不動產經紀相關法規概要',
+    isBuiltIn: true,
+    content: '',
+    entries: [],
+  },
+  {
+    id: 'nb-appraisal',
+    title: '不動產估價概要',
+    subject: '不動產估價概要',
+    isBuiltIn: true,
+    content: '',
+    entries: [],
+  },
 ];
 
 const APP_FEATURES = [
@@ -231,37 +259,110 @@ function inferCanonicalSubject(rawSubject = '', snippet = '') {
   return String(rawSubject || '').trim() || CORE_SUBJECTS[0] || '土地法及相關稅法概要';
 }
 
-function findMatchingNotebookForSubject(list = [], canonicalSubject = '') {
-  if (!canonicalSubject) return null;
-  const exact = list.find((n) => n?.subject === canonicalSubject);
-  if (exact) return exact;
+function buildCombinedContentFromEntries(entries = []) {
+  return (Array.isArray(entries) ? entries : [])
+    .map((e) => {
+      const head = e.title ? `【${e.title}】` : '';
+      return [head, e.body || ''].filter(Boolean).join('\n');
+    })
+    .filter(Boolean)
+    .join('\n\n---\n\n');
+}
 
-  if (canonicalSubject.includes('土地') || canonicalSubject.includes('稅')) {
-    return (
-      list.find((n) =>
-        /土地|稅/.test(`${n?.subject || ''} ${n?.title || ''}`)
-      ) || null
-    );
-  }
-  if (canonicalSubject.includes('民法')) {
-    return (
-      list.find((n) => /民法/.test(`${n?.subject || ''} ${n?.title || ''}`)) ||
-      null
-    );
-  }
-  if (canonicalSubject.includes('經紀')) {
-    return (
-      list.find((n) => /經紀/.test(`${n?.subject || ''} ${n?.title || ''}`)) ||
-      null
-    );
-  }
-  if (canonicalSubject.includes('估價')) {
-    return (
-      list.find((n) => /估價/.test(`${n?.subject || ''} ${n?.title || ''}`)) ||
-      null
-    );
-  }
-  return null;
+function normalizeNotebooksWithBuiltIns(rawList = [], legacyNote = '') {
+  const list = Array.isArray(rawList) ? rawList : [];
+
+  const builtIns = BUILT_IN_SUBJECT_NOTEBOOKS.map((defNb, idx) => {
+    const matched =
+      list.find((item) => item?.id === defNb.id) ||
+      list.find((item) => item?.subject === defNb.subject) ||
+      null;
+
+    const baseContent =
+      typeof matched?.content === 'string'
+        ? matched.content
+        : idx === 0 && typeof legacyNote === 'string'
+        ? legacyNote
+        : '';
+
+    const normalizedEntries = Array.isArray(matched?.entries)
+      ? matched.entries
+      : baseContent.trim()
+      ? baseContent
+          .trim()
+          .split(/\n{2,}(?=【)/)
+          .map((chunk, cIdx) => ({
+            id: `init-${defNb.id}-${cIdx}`,
+            title: `${defNb.title} 紀錄 ${cIdx + 1}`,
+            source: '既有筆記',
+            body: chunk.trim(),
+            createdAt: '',
+          }))
+          .filter((x) => x.body)
+      : [];
+
+    return {
+      ...defNb,
+      content:
+        normalizedEntries.length > 0
+          ? buildCombinedContentFromEntries(normalizedEntries)
+          : baseContent,
+      entries: normalizedEntries,
+      isBuiltIn: true,
+    };
+  });
+
+  const builtInIds = new Set(builtIns.map((b) => b.id));
+  const customBooks = list
+    .filter((item) => item && !item.isBuiltIn && !builtInIds.has(item.id))
+    .map((item, idx) => {
+      const cContent = typeof item.content === 'string' ? item.content : '';
+      const cEntries = Array.isArray(item.entries)
+        ? item.entries
+        : cContent.trim()
+        ? [
+            {
+              id: `custom-init-${item.id || idx}`,
+              title: item.title || '自訂筆記',
+              source: '自訂筆記',
+              body: cContent.trim(),
+              createdAt: '',
+            },
+          ]
+        : [];
+      return {
+        id: item.id || `nb-custom-${Date.now()}-${idx}`,
+        title: item.title || `自訂筆記 ${idx + 1}`,
+        subject: item.subject || CORE_SUBJECTS[0] || '土地法及相關稅法概要',
+        isBuiltIn: false,
+        content:
+          cEntries.length > 0
+            ? buildCombinedContentFromEntries(cEntries)
+            : cContent,
+        entries: cEntries,
+      };
+    });
+
+  return [...builtIns, ...customBooks];
+}
+
+function parseSnippetIntoEntry(snippet = '', fallbackSource = '快速收錄') {
+  const clean = String(snippet || '').trim();
+  const lines = clean.split('\n');
+  const firstLine = String(lines[0] || '').trim();
+  const hasBracketTitle = /^【.+】$/.test(firstLine);
+  const title = hasBracketTitle
+    ? firstLine.slice(1, -1).trim()
+    : firstLine.slice(0, 36) || fallbackSource;
+  const body = hasBracketTitle ? lines.slice(1).join('\n').trim() : clean;
+
+  return {
+    id: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    title,
+    source: fallbackSource,
+    body: body || clean,
+    createdAt: new Date().toISOString(),
+  };
 }
 
 export default function App() {
@@ -419,8 +520,12 @@ export default function App() {
   const [onlyWrongMode, setOnlyWrongMode] = useState(false);
   const [selectedAnswers, setSelectedAnswers] = useState({});
   const [wrongRecords, setWrongRecords] = useState({});
-  const [notebooks, setNotebooks] = useState(DEFAULT_NOTEBOOKS);
-  const [activeNotebookId, setActiveNotebookId] = useState(DEFAULT_NOTEBOOKS[0].id);
+  const [notebooks, setNotebooks] = useState(() =>
+    normalizeNotebooksWithBuiltIns([])
+  );
+  const [activeNotebookId, setActiveNotebookId] = useState(
+    BUILT_IN_SUBJECT_NOTEBOOKS[0].id
+  );
 
   const syncStatus = useMemo(() => {
     if (!user) {
@@ -489,7 +594,9 @@ export default function App() {
   }, [user]);
 
   const activeNotebook = useMemo(() => {
-    return notebooks.find((nb) => nb.id === activeNotebookId) || notebooks[0];
+    return (
+      notebooks.find((nb) => nb.id === activeNotebookId) || notebooks[0]
+    );
   }, [notebooks, activeNotebookId]);
 
   const noteText = activeNotebook?.content || '';
@@ -554,19 +661,19 @@ export default function App() {
 
         const guestData = loadGuestLocalData();
         if (guestData) {
-          if (Array.isArray(guestData.notebooks) && guestData.notebooks.length > 0) {
-            setNotebooks(guestData.notebooks);
-            setActiveNotebookId(guestData.activeNotebookId || guestData.notebooks[0].id);
-          } else {
-            setNotebooks(DEFAULT_NOTEBOOKS);
-            setActiveNotebookId(DEFAULT_NOTEBOOKS[0].id);
-          }
+          const normalized = normalizeNotebooksWithBuiltIns(
+            guestData.notebooks,
+            guestData.note || ''
+          );
+          setNotebooks(normalized);
+          setActiveNotebookId(guestData.activeNotebookId || normalized[0].id);
           setWrongRecords(normalizeWrongRecords(null, guestData.wrongRecords));
           if (guestData.examTargetDate) setExamTargetDate(guestData.examTargetDate);
           if (Array.isArray(guestData.studyEvents)) setStudyEvents(guestData.studyEvents);
         } else {
-          setNotebooks(DEFAULT_NOTEBOOKS);
-          setActiveNotebookId(DEFAULT_NOTEBOOKS[0].id);
+          const base4 = normalizeNotebooksWithBuiltIns([]);
+          setNotebooks(base4);
+          setActiveNotebookId(base4[0].id);
           setWrongRecords({});
           setStudyEvents([]);
         }
@@ -607,16 +714,15 @@ export default function App() {
         const normalizedWrong = normalizeWrongRecords(data.wrongIds, data.wrongRecords);
         setWrongRecords(normalizedWrong);
 
-        if (Array.isArray(data.notebooks) && data.notebooks.length > 0) {
-          setNotebooks(data.notebooks);
-          setActiveNotebookId(data.activeNotebookId || data.notebooks[0].id);
-        } else if (typeof data.note === 'string') {
-          const migrated = DEFAULT_NOTEBOOKS.map((nb, i) =>
-            i === 0 ? { ...nb, content: data.note } : nb
-          );
-          setNotebooks(migrated);
-          setActiveNotebookId(migrated[0].id);
-        }
+        const normalizedBooks = normalizeNotebooksWithBuiltIns(
+          data.notebooks,
+          typeof data.note === 'string' ? data.note : ''
+        );
+        setNotebooks(normalizedBooks);
+        const preferredActive =
+          normalizedBooks.find((n) => n.id === data.activeNotebookId)?.id ||
+          normalizedBooks[0].id;
+        setActiveNotebookId(preferredActive);
       } else {
         setIsLicenseVerified(userIsAdmin);
         if (userIsAdmin && !lawGatePassedThisSession) {
@@ -762,18 +868,19 @@ export default function App() {
   const saveUserCloudData = async (
     nextNotebooks = notebooks,
     nextWrongRecords = wrongRecords,
-    nextActiveId = activeNotebook?.id || DEFAULT_NOTEBOOKS[0].id,
+    nextActiveId = activeNotebook?.id || BUILT_IN_SUBJECT_NOTEBOOKS[0].id,
     nextExamDate = examTargetDate,
     nextStudyEvents = studyEvents,
     notifySuccess = false
   ) => {
+    const safeBooks = normalizeNotebooksWithBuiltIns(nextNotebooks);
     const currentNb =
-      nextNotebooks.find((n) => n.id === nextActiveId) || nextNotebooks[0];
+      safeBooks.find((n) => n.id === nextActiveId) || safeBooks[0];
     const wrongIdsArr = Object.keys(nextWrongRecords);
 
     if (!user) {
       persistGuestLocalData({
-        notebooks: nextNotebooks,
+        notebooks: safeBooks,
         activeNotebookId: nextActiveId,
         wrongRecords: nextWrongRecords,
         examTargetDate: nextExamDate,
@@ -790,7 +897,7 @@ export default function App() {
         doc(db, 'users', user.uid),
         {
           note: currentNb?.content || '',
-          notebooks: nextNotebooks,
+          notebooks: safeBooks,
           activeNotebookId: nextActiveId,
           wrongIds: wrongIdsArr,
           wrongRecords: nextWrongRecords,
@@ -813,15 +920,33 @@ export default function App() {
   };
 
   const handleManualSave = async (nextNote, nextWrong) => {
-    const updatedNotebooks =
-      typeof nextNote === 'string'
-        ? notebooks.map((nb) =>
-            nb.id === activeNotebook?.id ? { ...nb, content: nextNote } : nb
-          )
-        : notebooks;
-    if (typeof nextNote === 'string') {
-      setNotebooks(updatedNotebooks);
-    }
+    const updatedNotebooks = notebooks.map((nb) => {
+      if (nb.id !== activeNotebook?.id) return nb;
+      if (typeof nextNote === 'string') {
+        const splitEntries = nextNote
+          .trim()
+          .split(/\n{2,}---\n{2,}|\n{2,}(?=【)/)
+          .map((chunk, i) => ({
+            id: nb.entries?.[i]?.id || `manual-${nb.id}-${Date.now()}-${i}`,
+            title: `${nb.title} 紀錄 ${i + 1}`,
+            source: '筆記編輯',
+            body: chunk.trim(),
+            createdAt: nb.entries?.[i]?.createdAt || new Date().toISOString(),
+          }))
+          .filter((x) => x.body);
+        return {
+          ...nb,
+          content: nextNote,
+          entries: splitEntries,
+        };
+      }
+      return {
+        ...nb,
+        content: buildCombinedContentFromEntries(nb.entries || []),
+      };
+    });
+
+    setNotebooks(updatedNotebooks);
     await saveUserCloudData(
       updatedNotebooks,
       nextWrong || wrongRecords,
@@ -832,28 +957,32 @@ export default function App() {
     );
   };
 
+  // 自動歸類至內建 4 科對應筆記本，並以獨立條目分開新增
   const handleQuickSaveNote = async (snippet, meta = {}) => {
     const canonicalSubject = inferCanonicalSubject(meta.subject, snippet);
-    let nextNotebooks = [...notebooks];
-    let targetNb = findMatchingNotebookForSubject(nextNotebooks, canonicalSubject);
+    const sourceLabel =
+      String(snippet || '').includes('藏經閣收藏')
+        ? '藏經閣收錄'
+        : String(snippet || '').includes('申論練習')
+        ? '申論閣收錄'
+        : String(snippet || '').includes('雪恥試煉場錯題')
+        ? '雪恥場收錄'
+        : '快速收錄';
 
-    if (!targetNb) {
-      const createdNb = {
-        id: `nb-${Date.now()}`,
-        title: canonicalSubject,
-        subject: canonicalSubject,
-        content: '',
-      };
-      nextNotebooks = [createdNb, ...nextNotebooks];
-      targetNb = createdNb;
-    }
+    const newEntry = parseSnippetIntoEntry(snippet, sourceLabel);
+    const baseList = normalizeNotebooksWithBuiltIns(notebooks);
+    const targetNb =
+      baseList.find((n) => n.isBuiltIn && n.subject === canonicalSubject) ||
+      baseList.find((n) => n.subject === canonicalSubject) ||
+      baseList[0];
 
-    const updatedNotebooks = nextNotebooks.map((nb) => {
+    const updatedNotebooks = baseList.map((nb) => {
       if (nb.id !== targetNb.id) return nb;
-      const prev = nb.content ? `${nb.content}\n\n` : '';
+      const nextEntries = [newEntry, ...(Array.isArray(nb.entries) ? nb.entries : [])];
       return {
         ...nb,
-        content: `${prev}${snippet}`,
+        entries: nextEntries,
+        content: buildCombinedContentFromEntries(nextEntries),
       };
     });
 
@@ -869,10 +998,71 @@ export default function App() {
     );
   };
 
+  const handleAddEntryToNotebook = async (notebookId, entryInput) => {
+    const newEntry = {
+      id: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: entryInput?.title || '新增筆記',
+      source: entryInput?.source || '手動新增',
+      body: entryInput?.body || '',
+      createdAt: new Date().toISOString(),
+    };
+
+    const updatedNotebooks = notebooks.map((nb) => {
+      if (nb.id !== notebookId) return nb;
+      const nextEntries = [newEntry, ...(Array.isArray(nb.entries) ? nb.entries : [])];
+      return {
+        ...nb,
+        entries: nextEntries,
+        content: buildCombinedContentFromEntries(nextEntries),
+      };
+    });
+
+    setNotebooks(updatedNotebooks);
+    await saveUserCloudData(
+      updatedNotebooks,
+      wrongRecords,
+      notebookId,
+      examTargetDate,
+      studyEvents,
+      true
+    );
+  };
+
+  const handleDeleteEntryFromNotebook = async (notebookId, entryId) => {
+    const updatedNotebooks = notebooks.map((nb) => {
+      if (nb.id !== notebookId) return nb;
+      const nextEntries = (Array.isArray(nb.entries) ? nb.entries : []).filter(
+        (item) => item.id !== entryId
+      );
+      return {
+        ...nb,
+        entries: nextEntries,
+        content: buildCombinedContentFromEntries(nextEntries),
+      };
+    });
+
+    setNotebooks(updatedNotebooks);
+    await saveUserCloudData(
+      updatedNotebooks,
+      wrongRecords,
+      notebookId,
+      examTargetDate,
+      studyEvents,
+      true
+    );
+  };
+
   const handleCreateNotebook = async ({ title, subject }) => {
-    const newId = `nb-${Date.now()}`;
-    const created = { id: newId, title, subject, content: '' };
-    const nextList = [created, ...notebooks];
+    const newId = `nb-custom-${Date.now()}`;
+    const created = {
+      id: newId,
+      title,
+      subject,
+      isBuiltIn: false,
+      content: '',
+      entries: [],
+    };
+    const nextList = [...notebooks, created];
     setNotebooks(nextList);
     setActiveNotebookId(newId);
     await saveUserCloudData(
@@ -885,11 +1075,15 @@ export default function App() {
     );
   };
 
+  // 只允許刪除自訂筆記本（內建 4 科不可刪除）
   const handleDeleteNotebook = async (targetId) => {
-    if (notebooks.length <= 1) return;
+    const target = notebooks.find((n) => n.id === targetId);
+    if (!target || target.isBuiltIn) return;
     const filtered = notebooks.filter((n) => n.id !== targetId);
     const nextActive =
-      activeNotebookId === targetId ? filtered[0].id : activeNotebookId;
+      activeNotebookId === targetId
+        ? filtered[0]?.id || BUILT_IN_SUBJECT_NOTEBOOKS[0].id
+        : activeNotebookId;
     setNotebooks(filtered);
     setActiveNotebookId(nextActive);
     await saveUserCloudData(
@@ -1779,6 +1973,8 @@ export default function App() {
                 setActiveNotebookId={setActiveNotebookId}
                 onCreateNotebook={handleCreateNotebook}
                 onDeleteNotebook={handleDeleteNotebook}
+                onAddEntryToNotebook={handleAddEntryToNotebook}
+                onDeleteEntryFromNotebook={handleDeleteEntryFromNotebook}
                 wrongRecords={wrongRecords}
                 syncStatus={syncStatus}
                 onSaveNotes={handleManualSave}
