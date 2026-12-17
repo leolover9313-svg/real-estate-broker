@@ -292,7 +292,6 @@ export default function App() {
   const [welcomeSeen, setWelcomeSeen] = useState(() => readWelcomeSeenFlag(''));
   const [introModalOpen, setIntroModalOpen] = useState(false);
 
-  // 啃法條完成後再依單一帳號（或訪客）首次進站狀態顯示簡介
   const showIntroAfterLawGateIfFirstTime = useCallback((uid = '') => {
     const alreadySeen = readWelcomeSeenFlag(uid);
     setWelcomeSeen(alreadySeen);
@@ -1016,19 +1015,18 @@ export default function App() {
         </div>
       )}
 
-      {showScrollTop && (
+      {showScrollTop && !drawerOpen && (
         <button
           type="button"
           onClick={scrollToTopSmooth}
           aria-label="回到頂部"
           title="回到頂部"
-          className="fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border-2 border-amber-900/30 bg-amber-900 text-amber-50 shadow-lg hover:bg-amber-950 active:scale-95 transition cursor-pointer"
+          className="fixed bottom-28 sm:bottom-6 right-4 sm:right-6 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border-2 border-amber-900/30 bg-amber-900 text-amber-50 shadow-lg hover:bg-amber-950 active:scale-95 transition cursor-pointer"
         >
           <ArrowUp className="h-5 w-5" />
         </button>
       )}
 
-      {/* 啃法條關卡：強制閱讀 10 秒 */}
       <ClassicLawGateModal
         open={
           !showLicenseGate &&
@@ -1041,7 +1039,6 @@ export default function App() {
         onComplete={handleCompleteLawGate}
       />
 
-      {/* 簡介彈窗：放在啃法條之後，單一帳號首次登入顯示，爾後不再顯示 */}
       {!showLicenseGate &&
         !isTrialExpired &&
         !loginLawGateOpen &&
