@@ -9,9 +9,12 @@ import {
   FileText,
   Sparkles,
   RotateCcw,
+  RefreshCw,
+  AlertTriangle,
 } from 'lucide-react';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
 import * as essayModule from '../../data/essayQuestions.js';
+import * as geminiServiceModule from '../../services/geminiService.js';
 
 const ESSAY_DRAFTS_STORAGE_KEY = 'qbro_essay_drafts_v1';
 
@@ -27,6 +30,187 @@ function resolveEssayQuestions() {
 }
 
 const ESSAY_QUESTIONS = resolveEssayQuestions();
+
+function resolveEssayAiCaller() {
+  if (typeof geminiServiceModule?.askEssayMasterGemini === 'function') {
+    return geminiServiceModule.askEssayMasterGemini;
+  }
+  if (typeof geminiServiceModule?.askMasterGemini === 'function') {
+    return async ({ subject, year, question, draftText }) => {
+      const combinedText = [
+        question,
+        draftText ? `考生作答草稿：\n${draftText}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      return geminiServiceModule.askMasterGemini({
+        lawName: `${subject || '不動產經紀人申論題'} ${year ? `(${year})` : ''}`.trim(),
+        articleNum: '申論題解析',
+        articleText: combinedText,
+      });
+    };
+  }
+  return null;
+}
+
+const callEssayMasterAi = resolveEssayAiCaller();
+
+function formatAiResponseToText(aiRes) {
+  if (!aiRes) return '';
+  if (typeof aiRes === 'string') return aiRes.trim();
+
+  const parts = [];
+  if (typeof aiRes.text === 'string' && aiRes.text.trim()) {
+    parts.push(aiRes.text.trim());
+  }
+  if (typeof aiRes.analysis === 'string' && aiRes.analysis.trim()) {
+    parts.push(aiRes.analysis.trim());
+  }
+  if (Array.isArray(aiRes.plainSegments) && aiRes.plainSegments.length > 0) {
+    aiRes.plainSegments.forEach((seg) => {
+      const heading = seg?.title || seg?.badge || '';
+      const body = Array.isArray(seg?.paragraphs)
+        ? seg.paragraphs.join('\n')
+        : '';
+      const block = [heading ? `### ${heading}` : '', body]
+        .filter(Boolean)
+        .join('\n');
+      if (block) parts.push(block);
+    });
+  }
+  return parts.join('\n\n').trim();
+}
+
+function renderInlineFormatting(text) {
+  const normalized = String(text || '')
+    .replace(/\$\s*\\rightarrow\s*\$/g, ' → ')
+    .replace(/\\rightarrow/g, ' → ')
+    .replace(/\s*->\s*/g, ' → ');
+
+  const tokens = normalized.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
+  return tokens.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong
+          key={idx}
+          className="font-black text-amber-950 bg-amber-100/85 px-1 py-0.5 rounded"
+        >
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <span
+          key={idx}
+          className="font-mono text-[0.9em] font-bold text-amber-950 bg-stone-100 border border-stone-300/80 rounded px-1 py-0.5"
+        >
+          {part.slice(1, -1)}
+        </span>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function EssayMarkdownContent({ rawText }) {
+  const lines = String(rawText || '').split(/\r?\n/);
+  const blocks = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const trimmed = String(lines[i] || '').trim();
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push(
+        <hr key={`hr-${i}`} className="my-2.5 border-t-2 border-dashed border-amber-900/15" />
+      );
+      i += 1;
+      continue;
+    }
+
+    if (/^>\s*/.test(trimmed)) {
+      const qLines = [];
+      while (i < lines.length && /^>\s*/.test(String(lines[i] || '').trim())) {
+        qLines.push(String(lines[i]).trim().replace(/^>\s*/, ''));
+        i += 1;
+      }
+      blocks.push(
+        <blockquote
+          key={`bq-${i}`}
+          className="rounded-r-xl border-l-4 border-amber-700 bg-amber-50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-amber-950 space-y-1"
+        >
+          {qLines.map((ql, idx) => (
+            <p key={idx}>{renderInlineFormatting(ql)}</p>
+          ))}
+        </blockquote>
+      );
+      continue;
+    }
+
+    if (/^#{1,4}\s+/.test(trimmed)) {
+      blocks.push(
+        <div
+          key={`h-${i}`}
+          className="pt-1.5 pb-1 text-sm sm:text-base font-black text-amber-950 border-b border-stone-200"
+        >
+          {renderInlineFormatting(trimmed.replace(/^#{1,4}\s+/, ''))}
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const m = trimmed.match(/^(\d+)\.\s+(.*)$/);
+      blocks.push(
+        <div
+          key={`ol-${i}`}
+          className="flex items-start gap-2 rounded-xl bg-white border border-stone-200/80 px-3 py-2 text-xs sm:text-sm"
+        >
+          <span className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-md bg-amber-800 px-1 text-[11px] font-black text-white shrink-0 mt-0.5">
+            {m[1]}
+          </span>
+          <span className="flex-1 leading-7">{renderInlineFormatting(m[2])}</span>
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    if (/^[-*•]\s+/.test(trimmed)) {
+      blocks.push(
+        <div
+          key={`ul-${i}`}
+          className="flex items-start gap-2 rounded-xl bg-white border border-stone-200/80 px-3 py-2 text-xs sm:text-sm"
+        >
+          <span className="mt-2.5 h-2 w-2 rounded-full bg-amber-800 shrink-0" />
+          <span className="flex-1 leading-7">
+            {renderInlineFormatting(trimmed.replace(/^[-*•]\s+/, ''))}
+          </span>
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    blocks.push(
+      <p
+        key={`p-${i}`}
+        className="rounded-xl bg-white/90 border border-stone-200/70 px-3.5 py-2 text-xs sm:text-sm leading-7 text-stone-800"
+      >
+        {renderInlineFormatting(trimmed)}
+      </p>
+    );
+    i += 1;
+  }
+
+  return <div className="space-y-2">{blocks}</div>;
+}
 
 function loadDraftsMap() {
   if (typeof window === 'undefined') return {};
@@ -151,6 +335,11 @@ export default function EssayScene({ onQuickSaveNote }) {
   const [draftsMap, setDraftsMap] = useState(loadDraftsMap);
   const [savedId, setSavedId] = useState('');
 
+  // 申論 AI 解析快取、載入與錯誤狀態
+  const [aiAnalysisMap, setAiAnalysisMap] = useState({});
+  const [aiLoadingId, setAiLoadingId] = useState('');
+  const [aiErrorMap, setAiErrorMap] = useState({});
+
   useEffect(() => {
     setDraftsMap(loadDraftsMap());
   }, []);
@@ -181,7 +370,45 @@ export default function EssayScene({ onQuickSaveNote }) {
     saveDraftsMap(nextMap);
   };
 
-  const handleSaveDraftToNotes = async (q, qKey, draftText) => {
+  const handleAskEssayAi = async (q, qKey, draftText) => {
+    if (!q || aiLoadingId === qKey) return;
+    setAiErrorMap((prev) => ({ ...prev, [qKey]: '' }));
+
+    if (!callEssayMasterAi) {
+      setAiErrorMap((prev) => ({
+        ...prev,
+        [qKey]: '目前未偵測到申論 AI 解析函式，請確認 geminiService.js 匯出設定。',
+      }));
+      return;
+    }
+
+    setAiLoadingId(qKey);
+    try {
+      const res = await callEssayMasterAi({
+        subject: q.subject || '不動產經紀人申論題',
+        year: q.year || '',
+        question: q.question || q.title || '',
+        draftText: draftText || '',
+      });
+      const formatted = formatAiResponseToText(res);
+      if (!formatted) {
+        throw new Error('AI 未回傳有效解析內容，請稍後再試。');
+      }
+      setAiAnalysisMap((prev) => ({
+        ...prev,
+        [qKey]: formatted,
+      }));
+    } catch (err) {
+      setAiErrorMap((prev) => ({
+        ...prev,
+        [qKey]: err?.message || 'AI 夫子申論解析發生錯誤，請稍後再試。',
+      }));
+    } finally {
+      setAiLoadingId('');
+    }
+  };
+
+  const handleSaveDraftToNotes = async (q, qKey, draftText, aiText) => {
     if (typeof onQuickSaveNote !== 'function') return;
     const outline = buildStaticOutline(q);
     const snippet = [
@@ -190,6 +417,7 @@ export default function EssayScene({ onQuickSaveNote }) {
       `爭點：${outline.issue}`,
       `法源條號：${outline.statutes.join('、')}`,
       draftText ? `我的作答草稿：\n${draftText}` : '',
+      aiText ? `AI 夫子申論解析：\n${aiText}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -214,7 +442,7 @@ export default function EssayScene({ onQuickSaveNote }) {
           <div className="flex items-center gap-2 min-w-0">
             <Feather className="h-5 w-5 text-amber-800 shrink-0" />
             <h1 className="text-base sm:text-xl font-black text-amber-950 truncate">
-              翰林申論閣．四段架構與草稿演練
+              翰林申論閣．四段架構、AI 解析與草稿演練
             </h1>
           </div>
           <span className="rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950 whitespace-nowrap">
@@ -281,6 +509,9 @@ export default function EssayScene({ onQuickSaveNote }) {
               const outline = buildStaticOutline(q);
               const draftText = draftsMap[qKey] || '';
               const charCount = draftText.length;
+              const aiText = aiAnalysisMap[qKey] || '';
+              const aiErr = aiErrorMap[qKey] || '';
+              const isAiLoading = aiLoadingId === qKey;
 
               return (
                 <article
@@ -314,6 +545,11 @@ export default function EssayScene({ onQuickSaveNote }) {
                             草稿 {charCount} 字
                           </span>
                         )}
+                        {aiText && (
+                          <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-sky-900 font-black">
+                            已有 AI 解析
+                          </span>
+                        )}
                       </div>
                       <div className="text-sm font-black text-stone-900 leading-relaxed">
                         {q.question || q.title || `申論題目 ${idx + 1}`}
@@ -331,12 +567,34 @@ export default function EssayScene({ onQuickSaveNote }) {
 
                   {isOpen && (
                     <div className="border-t border-amber-900/15 bg-white p-4 sm:p-5 space-y-4">
+                      {/* 靜態預置答題架構（免 AI 即可先看骨架） */}
                       <div className="rounded-2xl border border-amber-900/20 bg-[#fffaf0] p-4 space-y-3">
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="inline-flex items-center gap-1.5 text-xs font-black text-amber-950">
-                            <Sparkles className="h-4 w-4 text-amber-800 shrink-0" />
+                            <BookOpen className="h-4 w-4 text-amber-800 shrink-0" />
                             <span>預置靜態答題架構（免消耗 AI 額度）</span>
                           </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleAskEssayAi(q, qKey, draftText)}
+                            disabled={isAiLoading}
+                            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-900 to-amber-800 px-3.5 py-1.5 text-xs font-black text-amber-50 shadow hover:brightness-110 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                          >
+                            {isAiLoading ? (
+                              <>
+                                <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+                                <span>夫子解析申論中...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                                <span>
+                                  {aiText ? '重新請夫子解析申論' : '請夫子解析申論'}
+                                </span>
+                              </>
+                            )}
+                          </button>
                         </div>
 
                         <div className="rounded-xl bg-white border border-amber-900/10 p-3 space-y-1">
@@ -382,6 +640,29 @@ export default function EssayScene({ onQuickSaveNote }) {
                         </div>
                       </div>
 
+                      {/* AI 錯誤提示 */}
+                      {aiErr && (
+                        <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-900">
+                          {aiErr}
+                        </div>
+                      )}
+
+                      {/* AI 夫子申論深度解析區塊 */}
+                      {aiText && (
+                        <div className="rounded-2xl border-2 border-sky-900/20 bg-gradient-to-b from-sky-50/60 to-white p-4 sm:p-5 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-2 text-[11px] font-black text-amber-950">
+                            <span className="inline-flex items-center gap-1.5">
+                              <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                              <span>AI 生成，請對照條文原文與考科法規</span>
+                            </span>
+                            <span className="text-sky-900">AI 夫子申論拆解</span>
+                          </div>
+
+                          <EssayMarkdownContent rawText={aiText} />
+                        </div>
+                      )}
+
+                      {/* 作答草稿框＋字數統計＋localStorage 自動儲存 */}
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <label
@@ -418,7 +699,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                             <button
                               type="button"
                               onClick={() =>
-                                handleSaveDraftToNotes(q, qKey, draftText)
+                                handleSaveDraftToNotes(q, qKey, draftText, aiText)
                               }
                               className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-emerald-700/35 bg-emerald-50 px-3.5 py-1.5 text-xs font-black text-emerald-950 hover:bg-emerald-100 cursor-pointer"
                             >
@@ -426,7 +707,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                               <span>
                                 {savedId === qKey
                                   ? '已收錄至秘笈'
-                                  : '收錄架構與草稿至秘笈'}
+                                  : '收錄架構、草稿與解析至秘笈'}
                               </span>
                             </button>
                           )}
