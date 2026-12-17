@@ -330,9 +330,9 @@ export default function LibraryScene({
     <div className="space-y-4">
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <BookOpen className="h-5 w-5 text-amber-800 shrink-0" />
-            <h1 className="text-base sm:text-xl font-black text-amber-950 truncate">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <BookOpen className="h-5 w-5 text-amber-800 shrink-0 mt-0.5" />
+            <h1 className="text-base sm:text-xl font-black text-amber-950 leading-snug break-words">
               藏經閣．逐條法典與夫子白話拆解
             </h1>
           </div>
@@ -341,10 +341,10 @@ export default function LibraryScene({
               href={currentLaw.mojUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 hover:text-amber-950 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 hover:text-amber-950 whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <span>全國法規資料庫原文</span>
-              <ExternalLink className="h-3.5 w-3.5" />
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
             </a>
           )}
         </div>
@@ -395,23 +395,24 @@ export default function LibraryScene({
           </div>
         </div>
 
-        {/* 國考修煉壓力條：顯示目前第幾條／總條數／剩餘未啃條數 */}
+        {/* 國考修煉壓力條：上下分層避免窄螢幕拆字 */}
         <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-r from-[#fffaf0] to-[#f8ebd2]/70 p-3 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
             <div className="flex items-center gap-1.5 font-black text-amber-950">
               <Swords className="h-4 w-4 text-amber-800 shrink-0" />
-              <span>
+              <span className="whitespace-nowrap">
                 {activeIndex >= 0
                   ? `正啃第 ${activeIndex + 1} / ${filteredArticles.length} 條`
                   : '無符合條文'}
-              </span>
-              <span className="text-rose-800 font-extrabold">
-                （本典剩餘 {remainingArticles} 條未收藏）
               </span>
             </div>
             <span className="text-[11px] font-black text-amber-900 whitespace-nowrap">
               已收錄 {currentLawSavedCount} / {totalLawArticles} 條（{progressPercent}%）
             </span>
+          </div>
+
+          <div className="text-[11px] font-extrabold text-rose-800">
+            本典剩餘 {remainingArticles} 條未收藏
           </div>
 
           <div className="h-2 w-full overflow-hidden rounded-full bg-amber-950/10">
