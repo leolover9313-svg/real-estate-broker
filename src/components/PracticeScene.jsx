@@ -1,16 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Swords,
-  Play,
   RotateCcw,
   Timer,
   CheckCircle2,
   XCircle,
   ClipboardCheck,
   ListChecks,
+  Award,
+  Flame,
 } from 'lucide-react';
 import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
 import * as questionBankModule from '../../data/questions/index.js';
+
+const QUESTION_COUNT_OPTIONS = [10, 25, 50];
+const FIRST_QUESTION_READ_BONUS_SECONDS = 10;
 
 function extractQuestionsFromModule(mod) {
   if (!mod || typeof mod !== 'object') return [];
@@ -54,9 +58,78 @@ function normalizeSubjectLabel(rawSubject) {
 }
 
 function formatElapsed(sec) {
-  const m = String(Math.floor(sec / 60)).padStart(2, '0');
-  const s = String(sec % 60).padStart(2, '0');
+  const safeSec = Math.max(0, Math.round(Number(sec) || 0));
+  const m = String(Math.floor(safeSec / 60)).padStart(2, '0');
+  const s = String(safeSec % 60).padStart(2, '0');
   return `${m}:${s}`;
+}
+
+function pickFixedCountQuestions(pool, count, seed) {
+  if (!Array.isArray(pool) || pool.length === 0) return [];
+  const limit = Math.min(count, pool.length);
+  const indexed = pool.map((q, idx) => ({ q, idx }));
+
+  // 依 seed 做確定性交錯抽題，避免每次點選都只拿前幾題
+  const step = pool.length > 1 ? 7 : 1;
+  const startOffset = ((seed * 13) % pool.length + pool.length) % pool.length;
+  const picked = [];
+  const used = new Set();
+
+  for (let i = 0; i < pool.length && picked.length < limit; i += 1) {
+    const pos = (startOffset + i * step) % pool.length;
+    if (!used.has(pos)) {
+      used.add(pos);
+      picked.push(indexed[pos].q);
+    }
+  }
+
+  return picked;
+}
+
+function getWuxiaRankByAccuracy(accuracyPercent) {
+  if (accuracyPercent >= 90) {
+    return {
+      title: '宗師登峰',
+      quote: '此等功力，已可開宗立派',
+      badgeClass: 'bg-amber-900 text-amber-50 border-amber-950',
+      panelClass: 'border-amber-600/50 bg-gradient-to-br from-amber-50 via-[#fffdf7] to-yellow-100/70',
+      titleClass: 'text-amber-950',
+    };
+  }
+  if (accuracyPercent >= 75) {
+    return {
+      title: '一流高手',
+      quote: '江湖已有你的名號',
+      badgeClass: 'bg-emerald-800 text-emerald-50 border-emerald-950',
+      panelClass: 'border-emerald-600/40 bg-gradient-to-br from-emerald-50 via-[#fffdf9] to-teal-50/70',
+      titleClass: 'text-emerald-950',
+    };
+  }
+  if (accuracyPercent >= 60) {
+    return {
+      title: '江湖俠客',
+      quote: '及格邊緣，仍需苦練',
+      badgeClass: 'bg-sky-800 text-sky-50 border-sky-950',
+      panelClass: 'border-sky-600/40 bg-gradient-to-br from-sky-50 via-[#fffdf9] to-amber-50/50',
+      titleClass: 'text-sky-950',
+    };
+  }
+  if (accuracyPercent >= 40) {
+    return {
+      title: '初入江湖',
+      quote: '招式未熟，回去扎馬步',
+      badgeClass: 'bg-orange-700 text-orange-50 border-orange-900',
+      panelClass: 'border-orange-500/40 bg-gradient-to-br from-orange-50 via-[#fffdf9] to-amber-50/50',
+      titleClass: 'text-orange-950',
+    };
+  }
+  return {
+    title: '菜鳥本鳥',
+    quote: '夫子搖頭，雪恥場見',
+    badgeClass: 'bg-rose-800 text-rose-50 border-rose-950',
+    panelClass: 'border-rose-500/40 bg-gradient-to-br from-rose-50 via-[#fffdf9] to-orange-50/50',
+    titleClass: 'text-rose-950',
+  };
 }
 
 export default function PracticeScene({
@@ -69,19 +142,22 @@ export default function PracticeScene({
   wrongRecords,
   onSelectOption,
 }) {
-  const [isTiming, setIsTiming] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [questionCount, setQuestionCount] = useState(10);
+  const [drawSeed, setDrawSeed] = useState(0);
+  const [hasFirstAnswerStarted, setHasFirstAnswerStarted] = useState(false);
+  const [activeSeconds, setActiveSeconds] = useState(0);
   const [selectedYear, setSelectedYear] = useState('全部年度');
   const [submitted, setSubmitted] = useState(false);
   const questionCardRefs = useRef({});
 
+  // 僅在按下第一個答案後且尚未交卷時開始計時；未作答前維持 00:00 待機
   useEffect(() => {
-    if (!isTiming) return undefined;
+    if (!hasFirstAnswerStarted || submitted) return undefined;
     const id = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
+      setActiveSeconds((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(id);
-  }, [isTiming]);
+  }, [hasFirstAnswerStarted, submitted]);
 
   const questionBank = useMemo(() => {
     if (BUNDLED_QUESTION_BANK.length > 0) return BUNDLED_QUESTION_BANK;
@@ -104,7 +180,7 @@ export default function PracticeScene({
     return Array.from(set);
   }, [questionBank]);
 
-  const filteredQuestions = useMemo(() => {
+  const candidatePool = useMemo(() => {
     const targetSubj = normalizeSubjectLabel(selectedSubject);
     return questionBank.filter((q) => {
       if (!q) return false;
@@ -125,21 +201,69 @@ export default function PracticeScene({
     });
   }, [questionBank, selectedSubject, selectedYear, onlyWrongMode, wrongRecords]);
 
+  const filteredQuestions = useMemo(() => {
+    return pickFixedCountQuestions(candidatePool, questionCount, drawSeed);
+  }, [candidatePool, questionCount, drawSeed]);
+
   const totalCount = filteredQuestions.length;
 
-  const answeredCount = useMemo(() => {
-    return filteredQuestions.reduce((acc, q, idx) => {
+  const summaryStats = useMemo(() => {
+    let answered = 0;
+    let correct = 0;
+    let wrong = 0;
+
+    filteredQuestions.forEach((q, idx) => {
       const key = q?.id ?? idx;
-      return selectedAnswers?.[key] !== undefined ? acc + 1 : acc;
-    }, 0);
-  }, [filteredQuestions, selectedAnswers]);
+      const chosen = selectedAnswers?.[key];
+      if (chosen !== undefined) {
+        answered += 1;
+        if (isCorrectOption(q, chosen)) {
+          correct += 1;
+        } else {
+          wrong += 1;
+        }
+      }
+    });
 
-  const hasAnyAnswer = answeredCount > 0;
+    const unanswered = Math.max(0, totalCount - answered);
+    const score =
+      totalCount > 0 ? Math.round((correct / totalCount) * 1000) / 10 : 0;
+    const accuracy =
+      totalCount > 0 ? Math.round((correct / totalCount) * 100) : 0;
+    const compensatedSeconds = hasFirstAnswerStarted
+      ? activeSeconds + FIRST_QUESTION_READ_BONUS_SECONDS
+      : 0;
 
-  const resetSessionState = () => {
-    setIsTiming(false);
-    setElapsedSeconds(0);
+    return {
+      answered,
+      unanswered,
+      correct,
+      wrong,
+      score,
+      accuracy,
+      compensatedSeconds,
+    };
+  }, [
+    filteredQuestions,
+    selectedAnswers,
+    totalCount,
+    hasFirstAnswerStarted,
+    activeSeconds,
+  ]);
+
+  const hasAnyAnswer = summaryStats.answered > 0;
+  const wuxiaRank = useMemo(
+    () => getWuxiaRankByAccuracy(summaryStats.accuracy),
+    [summaryStats.accuracy]
+  );
+
+  const resetSessionState = ({ nextSeed = null } = {}) => {
+    setHasFirstAnswerStarted(false);
+    setActiveSeconds(0);
     setSubmitted(false);
+    if (typeof nextSeed === 'number') {
+      setDrawSeed(nextSeed);
+    }
     if (typeof onClearAnswers === 'function') {
       onClearAnswers();
     }
@@ -147,26 +271,38 @@ export default function PracticeScene({
 
   const handleRequestSubjectChange = (nextSubject) => {
     if (nextSubject === selectedSubject) return;
-    if (hasAnyAnswer) {
+    if (hasAnyAnswer && !submitted) {
       const ok = window.confirm(
         '目前已有作答紀錄，切換考科會清除作答與計時，確定切換？'
       );
       if (!ok) return;
     }
     setSelectedSubject(nextSubject);
-    resetSessionState();
+    resetSessionState({ nextSeed: drawSeed + 1 });
   };
 
   const handleRequestYearChange = (nextYear) => {
     if (nextYear === selectedYear) return;
-    if (hasAnyAnswer) {
+    if (hasAnyAnswer && !submitted) {
       const ok = window.confirm(
         '目前已有作答紀錄，切換年度會清除作答與計時，確定切換？'
       );
       if (!ok) return;
     }
     setSelectedYear(nextYear);
-    resetSessionState();
+    resetSessionState({ nextSeed: drawSeed + 1 });
+  };
+
+  const handleRequestCountChange = (nextCount) => {
+    if (nextCount === questionCount) return;
+    if (hasAnyAnswer && !submitted) {
+      const ok = window.confirm(
+        `目前已有作答紀錄，切換為 ${nextCount} 題會清除作答與計時，確定切換？`
+      );
+      if (!ok) return;
+    }
+    setQuestionCount(nextCount);
+    resetSessionState({ nextSeed: drawSeed + 1 });
   };
 
   const handleJumpToFirstUnanswered = () => {
@@ -184,16 +320,29 @@ export default function PracticeScene({
 
   const handleSubmitOrRestart = () => {
     if (submitted) {
-      resetSessionState();
+      resetSessionState({ nextSeed: drawSeed + 1 });
       return;
     }
-    const unanswered = Math.max(0, totalCount - answeredCount);
-    if (unanswered > 0) {
-      const ok = window.confirm(`還有 ${unanswered} 題未答，確定交卷？`);
+    if (summaryStats.unanswered > 0) {
+      const ok = window.confirm(
+        `還有 ${summaryStats.unanswered} 題未答，確定交卷？`
+      );
       if (!ok) return;
     }
-    setIsTiming(false);
     setSubmitted(true);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleOptionClick = async (q, qKey, optIdx) => {
+    if (submitted) return;
+    if (!hasFirstAnswerStarted) {
+      setHasFirstAnswerStarted(true);
+    }
+    if (typeof onSelectOption === 'function') {
+      await onSelectOption({ ...q, id: qKey }, optIdx);
+    }
   };
 
   return (
@@ -216,37 +365,25 @@ export default function PracticeScene({
             >
               <ListChecks className="h-3.5 w-3.5 text-amber-800 shrink-0" />
               <span>
-                已答 {answeredCount}/{totalCount}
+                已答 {summaryStats.answered}/{totalCount}
               </span>
             </button>
 
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-900/20 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-950 whitespace-nowrap">
+            <span
+              title={
+                hasFirstAnswerStarted
+                  ? '按下第一題首答後計時，結算總用時含 10 秒讀題補償'
+                  : '尚未作答，按第一題第一個選項後開始計時'
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-900/20 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-950 whitespace-nowrap"
+            >
               <Timer className="h-3.5 w-3.5 text-amber-800 shrink-0" />
-              <span>計時：{formatElapsed(elapsedSeconds)}</span>
+              <span>
+                {hasFirstAnswerStarted
+                  ? `計時：${formatElapsed(activeSeconds)}（含10s補償）`
+                  : '計時：00:00（首答啟動）'}
+              </span>
             </span>
-
-            {!submitted && (
-              <>
-                {!isTiming ? (
-                  <button
-                    type="button"
-                    onClick={() => setIsTiming(true)}
-                    className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-amber-900 px-3.5 py-1.5 text-xs font-black text-amber-50 hover:bg-amber-950 cursor-pointer whitespace-nowrap"
-                  >
-                    <Play className="h-3.5 w-3.5 shrink-0" />
-                    <span>開始作答</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsTiming(false)}
-                    className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-amber-900/25 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer whitespace-nowrap"
-                  >
-                    <span>暫停計時</span>
-                  </button>
-                )}
-              </>
-            )}
 
             <button
               type="button"
@@ -279,7 +416,7 @@ export default function PracticeScene({
                   );
                   if (!ok) return;
                 }
-                resetSessionState();
+                resetSessionState({ nextSeed: drawSeed + 1 });
               }}
               className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 cursor-pointer whitespace-nowrap"
             >
@@ -289,7 +426,8 @@ export default function PracticeScene({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* 考科、題數（10 / 25 / 50）、年度與錯題篩選 */}
+        <div className="space-y-2.5">
           <div className="flex flex-wrap gap-1.5">
             {CORE_SUBJECTS.map((subj) => (
               <button
@@ -307,38 +445,130 @@ export default function PracticeScene({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={selectedYear}
-              onChange={(e) => handleRequestYearChange(e.target.value)}
-              aria-label="選擇年度"
-              className="min-h-[34px] rounded-xl border border-amber-900/20 bg-white px-3 py-1 text-xs font-extrabold text-amber-950 focus:border-amber-700 focus:outline-none"
-            >
-              {yearOptions.map((yr) => (
-                <option key={yr} value={yr}>
-                  {yr}
-                </option>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-black text-amber-950 mr-1">
+                本輪題數：
+              </span>
+              {QUESTION_COUNT_OPTIONS.map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  onClick={() => handleRequestCountChange(cnt)}
+                  className={`min-h-[34px] rounded-xl px-3 py-1 text-xs font-black transition cursor-pointer ${
+                    questionCount === cnt
+                      ? 'bg-amber-800 text-amber-50 shadow-2xs'
+                      : 'bg-white text-stone-800 border border-amber-900/20 hover:bg-amber-50'
+                  }`}
+                >
+                  {cnt} 題
+                </button>
               ))}
-            </select>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setOnlyWrongMode((prev) => !prev)}
-              className={`min-h-[34px] rounded-xl px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                onlyWrongMode
-                  ? 'bg-orange-700 text-white'
-                  : 'bg-orange-50 text-orange-900 border border-orange-300 hover:bg-orange-100'
-              }`}
-            >
-              {onlyWrongMode ? '僅顯示錯題（已開啟）' : '僅顯示錯題'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={selectedYear}
+                onChange={(e) => handleRequestYearChange(e.target.value)}
+                aria-label="選擇年度"
+                className="min-h-[34px] rounded-xl border border-amber-900/20 bg-white px-3 py-1 text-xs font-extrabold text-amber-950 focus:border-amber-700 focus:outline-none"
+              >
+                {yearOptions.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setOnlyWrongMode((prev) => !prev)}
+                className={`min-h-[34px] rounded-xl px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                  onlyWrongMode
+                    ? 'bg-orange-700 text-white'
+                    : 'bg-orange-50 text-orange-900 border border-orange-300 hover:bg-orange-100'
+                }`}
+              >
+                {onlyWrongMode ? '僅顯示錯題（已開啟）' : '僅顯示錯題'}
+              </button>
+            </div>
           </div>
         </div>
 
+        {/* 交卷後浮誇武俠稱號與成績結算 */}
         {submitted && (
-          <div className="rounded-2xl border-2 border-emerald-700/25 bg-emerald-50/80 p-3.5 text-xs sm:text-sm font-black text-emerald-950">
-            已完成本輪作答（已答 {answeredCount}/{totalCount} 題，耗時{' '}
-            {formatElapsed(elapsedSeconds)}）。如需重新演練，請點上方「再練一輪」。
+          <div
+            className={`rounded-3xl border-2 p-5 sm:p-6 space-y-4 shadow-sm ${wuxiaRank.panelClass}`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-black/10 pb-4">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-black/10 px-3 py-0.5 text-[11px] font-black text-amber-950">
+                  <Flame className="h-3.5 w-3.5 text-orange-700 shrink-0" />
+                  <span>武林擂台．交卷封號</span>
+                </div>
+                <div
+                  className={`text-3xl sm:text-4xl font-black tracking-tight ${wuxiaRank.titleClass}`}
+                >
+                  {wuxiaRank.title}
+                </div>
+                <div className="text-base sm:text-xl font-black text-stone-800">
+                  「{wuxiaRank.quote}」
+                </div>
+              </div>
+
+              <div className="flex flex-col items-start sm:items-end gap-1.5 shrink-0">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-sm sm:text-base font-black shadow-2xs ${wuxiaRank.badgeClass}`}
+                >
+                  <Award className="h-4 w-4 shrink-0" />
+                  <span>得分：{summaryStats.score} 分</span>
+                </span>
+                <span className="text-xs font-extrabold text-stone-600">
+                  總正確率：{summaryStats.accuracy}%
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-center">
+              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
+                <div className="text-[11px] font-bold text-stone-500">得分</div>
+                <div className="text-base font-black text-amber-950">
+                  {summaryStats.score} 分
+                </div>
+              </div>
+              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
+                <div className="text-[11px] font-bold text-stone-500">答對</div>
+                <div className="text-base font-black text-emerald-700">
+                  {summaryStats.correct} 題
+                </div>
+              </div>
+              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
+                <div className="text-[11px] font-bold text-stone-500">答錯</div>
+                <div className="text-base font-black text-rose-700">
+                  {summaryStats.wrong} 題
+                </div>
+              </div>
+              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
+                <div className="text-[11px] font-bold text-stone-500">未答</div>
+                <div className="text-base font-black text-stone-700">
+                  {summaryStats.unanswered} 題
+                </div>
+              </div>
+              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
+                <div className="text-[11px] font-bold text-stone-500">正確率</div>
+                <div className="text-base font-black text-sky-800">
+                  {summaryStats.accuracy}%
+                </div>
+              </div>
+              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
+                <div className="text-[11px] font-bold text-stone-500">
+                  用時（含10s補償）
+                </div>
+                <div className="text-base font-black text-stone-900">
+                  {formatElapsed(summaryStats.compensatedSeconds)}
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -390,12 +620,7 @@ export default function PracticeScene({
                           key={optIdx}
                           type="button"
                           disabled={submitted}
-                          onClick={() => {
-                            if (submitted) return;
-                            if (typeof onSelectOption === 'function') {
-                              onSelectOption({ ...q, id: qKey }, optIdx);
-                            }
-                          }}
+                          onClick={() => handleOptionClick(q, qKey, optIdx)}
                           className={`w-full text-left rounded-xl border-2 px-3.5 py-2.5 text-xs sm:text-sm transition flex items-start justify-between gap-2 ${
                             submitted ? 'cursor-not-allowed' : 'cursor-pointer'
                           } ${btnStyle}`}
