@@ -106,8 +106,11 @@ function sanitizePlainText(rawText) {
   s = s.replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '$1/$2');
   s = s.replace(/\$\$([\s\S]*?)\$\$/g, '$1');
   s = s.replace(/\$([^$\n]+)\$/g, '$1');
+  s = s.replace(/\\rightarrow/g, ' → ');
   s = s.replace(/\\[a-zA-Z]+/g, '');
   s = s.replace(/[{}]/g, '');
+  s = s.replace(/^\s*>\s*(?:⚠️\s*)?/gm, '');
+  s = s.replace(/⚠️/g, '');
   return s.trim();
 }
 
@@ -385,25 +388,66 @@ export async function askEssayMasterGemini({
   throw new Error(FRIENDLY_BUSY_MESSAGE);
 }
 
+function buildSmartGateFallback({ lawName, articleNum, articleText }) {
+  const cleanOrigin = sanitizePlainText(articleText);
+  const label = `${lawName || '不動產相關法規'} ${articleNum || ''}`.trim();
+
+  const numbersMatch = cleanOrigin.match(
+    /(?:\d+(?:\.\d+)?%|[一二三四五六七八九十百千]+(?:日|天|個月|年|分之[一二三四五六七八九十]+|倍|元|萬元))/g
+  );
+  const keyFigures = numbersMatch
+    ? Array.from(new Set(numbersMatch)).slice(0, 5).join('、')
+    : '';
+
+  const hasException = /但|除.{0,12}外|不得|例外|免/.test(cleanOrigin);
+  const hasDutyOrRight = /應|得|有權|義務|負|不得/.test(cleanOrigin);
+
+  const keyPoints = [
+    keyFigures
+      ? `核心數值與期間：本條出現「${keyFigures}」等關鍵指標，命題時常把數字或期間放大／縮小，務必精準記憶。`
+      : `核心規範焦點：${label} 聚焦於特定法律要件與權利義務配置，先抓出「誰在什麼條件下可以做什麼或必須做什麼」。`,
+    hasDutyOrRight
+      ? '權利與義務分際：留意條文中「應（強制義務）」與「得（裁量或權利）」的差異，考題常把「得」改成「應」或反之。'
+      : '要件與效力關聯：確認條文規定屬於成立要件、生效要件或程序／登記對抗要件。',
+  ];
+
+  const myths = [
+    '迷思一：看到法條字面順眼就當成無條件適用，忽略前面主詞或前提條件。',
+    '迷思二：把一般原則直接套用到所有實務情境，忘記先檢查是否符合法定例外。',
+  ];
+
+  const traps = [
+    hasException
+      ? '考試陷阱：本條含有「但書、除外或限制規定」，選擇題常把例外當原則、或把原則套在例外身上。'
+      : '考試陷阱：留意題幹是否偷偷變更當事人身分、標的性質或期間起算點，造成法條適用錯誤。',
+    '作答提醒：審題時先圈出「不正確／錯誤／何者為非」與時間、比例關鍵字，避免粗心失分。',
+  ];
+
+  return {
+    lawTitle: label,
+    plain: keyPoints.join('\n'),
+    myth: myths.join('\n'),
+    examTip: traps.join('\n'),
+  };
+}
+
 export async function generateQuickLoginLawCard({ lawName, articleNum, articleText }) {
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
   const cleanOrigin = sanitizePlainText(articleText);
-  const fallback = {
-    lawTitle: `${lawName || '不動產相關法規'} ${articleNum || ''}`.trim(),
-    plain:
-      cleanOrigin ||
-      '本條規範不動產交易與權利義務核心原則，建議對照實務情境理解要件。',
-    examTip: '留意法條中的法定期間、比例門檻、例外情形與當事人權利義務主體。',
-  };
+  const fallback = buildSmartGateFallback({
+    lawName,
+    articleNum,
+    articleText: cleanOrigin,
+  });
 
-  if (!apiKey) return fallback;
+  if (!apiKey || !cleanOrigin) return fallback;
 
   const prompt = [
-    '你是台灣不動產經紀人考試的「房仲夫子」。請用精簡白話的繁體中文快速拆解以下法條（禁用 LaTeX 與 $ 符號，分數寫 1/2）：',
+    '你是台灣不動產經紀人考試的「房仲夫子」。請針對以下法條做白話拆解，不要直接照抄原條文（禁用 LaTeX 與 $ 符號，分數寫 1/2）：',
     `法規：${lawName || ''}｜條號：${articleNum || ''}`,
     `條文：${cleanOrigin}`,
     '請嚴格只回傳 JSON（不要加 markdown 圍欄）：',
-    '{"plain":"白話解說並標註條號與例外","examTip":"考場重點與常見陷阱"}',
+    '{"plain":"白話重點拆解（2點精簡說明）","myth":"常見備考迷思（1～2點）","examTip":"考試陷阱與例外提醒（1～2點）"}',
   ].join('\n');
 
   const available = await resolveAvailableModels(apiKey);
@@ -426,12 +470,12 @@ export async function generateQuickLoginLawCard({ lawName, articleNum, articleTe
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
               temperature: 0.4,
-              maxOutputTokens: 512,
+              maxOutputTokens: 700,
               responseMimeType: 'application/json',
             },
           }),
         },
-        4500
+        6000
       );
       if (!res.ok) continue;
       const data = await res.json();
@@ -446,11 +490,12 @@ export async function generateQuickLoginLawCard({ lawName, articleNum, articleTe
         .replace(/```$/i, '')
         .trim();
       const parsed = JSON.parse(cleaned);
-      if (parsed?.plain) {
+      if (parsed?.plain || parsed?.examTip) {
         return {
           lawTitle: fallback.lawTitle,
-          plain: sanitizePlainText(parsed.plain),
-          examTip: sanitizePlainText(parsed.examTip || fallback.examTip),
+          plain: sanitizePlainText(parsed.plain) || fallback.plain,
+          myth: sanitizePlainText(parsed.myth) || fallback.myth,
+          examTip: sanitizePlainText(parsed.examTip) || fallback.examTip,
         };
       }
     } catch {
