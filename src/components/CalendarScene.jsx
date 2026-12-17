@@ -7,6 +7,9 @@ import {
   Trash2,
   Clock,
   Tag,
+  ChevronLeft,
+  ChevronRight,
+  Target,
 } from 'lucide-react';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
 
@@ -44,6 +47,18 @@ export function computeExamDayBadge(targetDateStr) {
   };
 }
 
+function formatYmd(year, monthIndexZeroBased, day) {
+  const y = String(year);
+  const m = String(monthIndexZeroBased + 1).padStart(2, '0');
+  const d = String(day).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getTodayYmd() {
+  const now = new Date();
+  return formatYmd(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
 export default function CalendarScene({
   examTargetDate = '2027-11-13',
   setExamTargetDate,
@@ -52,45 +67,136 @@ export default function CalendarScene({
   onToggleEvent,
   onDeleteEvent,
 }) {
+  const todayYmd = useMemo(() => getTodayYmd(), []);
+
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState(() => {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  });
+  const [date, setDate] = useState(() => todayYmd);
+  const [selectedDayYmd, setSelectedDayYmd] = useState(() => todayYmd);
   const [subject, setSubject] = useState(
     CORE_SUBJECTS[0] || '土地法及相關稅法概要'
   );
   const [filterSubject, setFilterSubject] = useState('全部科目');
+  const [onlySelectedDay, setOnlySelectedDay] = useState(false);
+
+  const [viewMonthDate, setViewMonthDate] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
 
   const examBadge = useMemo(
     () => computeExamDayBadge(examTargetDate),
     [examTargetDate]
   );
 
+  const eventsByDate = useMemo(() => {
+    const map = {};
+    (Array.isArray(studyEvents) ? studyEvents : []).forEach((ev) => {
+      const key = String(ev?.date || '').trim();
+      if (!key) return;
+      if (!map[key]) map[key] = [];
+      map[key].push(ev);
+    });
+    return map;
+  }, [studyEvents]);
+
+  const calendarCells = useMemo(() => {
+    const year = viewMonthDate.getFullYear();
+    const month = viewMonthDate.getMonth();
+    const firstWeekday = new Date(year, month, 1).getDay(); // 0=日 ~ 6=六
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    const cells = [];
+    for (let i = 0; i < firstWeekday; i += 1) {
+      cells.push({ type: 'empty', key: `empty-${year}-${month}-${i}` });
+    }
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const ymd = formatYmd(year, month, day);
+      cells.push({
+        type: 'day',
+        key: ymd,
+        day,
+        ymd,
+        events: eventsByDate[ymd] || [],
+        isToday: ymd === todayYmd,
+        isExamDay: Boolean(examTargetDate) && ymd === examTargetDate,
+        isSelected: ymd === selectedDayYmd,
+      });
+    }
+
+    while (cells.length % 7 !== 0) {
+      const tailIdx = cells.length;
+      cells.push({
+        type: 'empty',
+        key: `tail-${year}-${month}-${tailIdx}`,
+      });
+    }
+
+    return cells;
+  }, [viewMonthDate, eventsByDate, todayYmd, examTargetDate, selectedDayYmd]);
+
+  const monthHeading = useMemo(() => {
+    const y = viewMonthDate.getFullYear();
+    const m = viewMonthDate.getMonth() + 1;
+    return `${y} 年 ${m} 月`;
+  }, [viewMonthDate]);
+
+  const handleShiftMonth = (deltaMonths) => {
+    setViewMonthDate(
+      (prev) => new Date(prev.getFullYear(), prev.getMonth() + deltaMonths, 1)
+    );
+  };
+
+  const handleJumpToTodayMonth = () => {
+    const now = new Date();
+    setViewMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
+    setSelectedDayYmd(todayYmd);
+    setDate(todayYmd);
+  };
+
+  const handleSelectCalendarDay = (ymd) => {
+    setSelectedDayYmd(ymd);
+    setDate(ymd);
+  };
+
   const visibleEvents = useMemo(() => {
     const list = Array.isArray(studyEvents) ? [...studyEvents] : [];
     list.sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')));
-    if (filterSubject === '全部科目') return list;
-    return list.filter((ev) => (ev?.subject || '一般／跨科') === filterSubject);
-  }, [studyEvents, filterSubject]);
+    return list.filter((ev) => {
+      if (filterSubject !== '全部科目') {
+        const evSubj = ev?.subject || '一般／跨科';
+        if (evSubj !== filterSubject) return false;
+      }
+      if (onlySelectedDay && selectedDayYmd) {
+        if (String(ev?.date || '') !== selectedDayYmd) return false;
+      }
+      return true;
+    });
+  }, [studyEvents, filterSubject, onlySelectedDay, selectedDayYmd]);
 
   const handleCreateEvent = async (e) => {
     e.preventDefault();
     const cleanTitle = title.trim();
     if (!cleanTitle || typeof onAddEvent !== 'function') return;
 
+    const targetDate = date || selectedDayYmd || examTargetDate;
     await onAddEvent({
       id: `ev-${Date.now()}`,
       title: cleanTitle,
-      date: date || examTargetDate,
+      date: targetDate,
       subject: subject || CORE_SUBJECTS[0] || '土地法及相關稅法概要',
       done: false,
     });
+
+    const parts = String(targetDate).split('-').map(Number);
+    if (parts.length === 3 && parts.every(Number.isFinite)) {
+      setViewMonthDate(new Date(parts[0], parts[1] - 1, 1));
+      setSelectedDayYmd(targetDate);
+    }
     setTitle('');
   };
+
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
 
   return (
     <div className="space-y-4">
@@ -131,6 +237,143 @@ export default function CalendarScene({
           </div>
         </div>
 
+        {/* 月曆檢視區塊 */}
+        <div className="rounded-2xl border-2 border-amber-900/15 bg-[#fffdf8] p-3.5 sm:p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-black text-amber-950">
+                {monthHeading}
+              </h2>
+              {selectedDayYmd && (
+                <span className="rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-[11px] font-black text-amber-950">
+                  已選日期：{selectedDayYmd}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleShiftMonth(-1)}
+                aria-label="上個月"
+                className="min-h-[34px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2.5 py-1 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                <span className="hidden sm:inline ml-0.5">上月</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleJumpToTodayMonth}
+                className="min-h-[34px] rounded-xl border border-amber-900/25 bg-amber-100/80 px-3 py-1 text-xs font-black text-amber-950 hover:bg-amber-200/80 cursor-pointer whitespace-nowrap"
+              >
+                今天
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleShiftMonth(1)}
+                aria-label="下個月"
+                className="min-h-[34px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2.5 py-1 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer"
+              >
+                <span className="hidden sm:inline mr-0.5">下月</span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* 星期標題 */}
+          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-black text-amber-900/80 pb-1">
+            {weekdays.map((wd) => (
+              <div key={wd} className="py-1">
+                {wd}
+              </div>
+            ))}
+          </div>
+
+          {/* 日期格子 */}
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+            {calendarCells.map((cell) => {
+              if (cell.type === 'empty') {
+                return (
+                  <div
+                    key={cell.key}
+                    className="min-h-[74px] sm:min-h-[96px] rounded-xl bg-stone-50/60 border border-stone-200/50"
+                  />
+                );
+              }
+
+              const dayEvents = cell.events || [];
+
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  onClick={() => handleSelectCalendarDay(cell.ymd)}
+                  className={`min-h-[74px] sm:min-h-[96px] rounded-xl border p-1.5 sm:p-2 text-left flex flex-col justify-between transition cursor-pointer ${
+                    cell.isSelected
+                      ? 'border-amber-800 bg-amber-100/60 ring-2 ring-amber-600/30'
+                      : cell.isToday
+                      ? 'border-amber-600 bg-amber-50/70'
+                      : 'border-amber-900/10 bg-white hover:bg-amber-50/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 w-full">
+                    <span
+                      className={`inline-flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full text-[11px] sm:text-xs font-black ${
+                        cell.isToday
+                          ? 'bg-amber-900 text-amber-50'
+                          : 'text-stone-800'
+                      }`}
+                    >
+                      {cell.day}
+                    </span>
+
+                    <div className="flex items-center gap-1">
+                      {cell.isExamDay && (
+                        <span
+                          title="考試目標日"
+                          className="inline-flex items-center gap-0.5 rounded-full bg-rose-100 border border-rose-300 px-1.5 py-0.2 text-[9px] font-black text-rose-900 whitespace-nowrap"
+                        >
+                          <Target className="h-2.5 w-2.5 shrink-0" />
+                          <span className="hidden sm:inline">考期</span>
+                        </span>
+                      )}
+                      {dayEvents.length > 0 && (
+                        <span className="rounded-full bg-amber-200/80 px-1.5 py-0.2 text-[10px] font-black text-amber-950">
+                          {dayEvents.length}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 當日行程摘要列 */}
+                  <div className="mt-1 space-y-0.5 w-full overflow-hidden">
+                    {dayEvents.slice(0, 2).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className={`truncate rounded px-1 py-0.5 text-[10px] font-bold leading-tight ${
+                          ev.done
+                            ? 'bg-emerald-100/80 text-emerald-900 line-through'
+                            : 'bg-amber-100/90 text-amber-950'
+                        }`}
+                      >
+                        {ev.subject ? `【${ev.subject.slice(0, 2)}】` : ''}
+                        {ev.title}
+                      </div>
+                    ))}
+                    {dayEvents.length > 2 && (
+                      <div className="text-[10px] font-extrabold text-amber-800 px-0.5">
+                        +{dayEvents.length - 2} 項行程
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* 新增讀書／練功行程表單 */}
         <form
           onSubmit={handleCreateEvent}
@@ -142,7 +385,10 @@ export default function CalendarScene({
             <input
               type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(e) => {
+                setDate(e.target.value);
+                setSelectedDayYmd(e.target.value);
+              }}
               aria-label="行程日期"
               className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-stone-900 focus:border-amber-700 focus:outline-none"
             />
@@ -181,12 +427,30 @@ export default function CalendarScene({
           </div>
         </form>
 
-        {/* 科目篩選與行程列 */}
+        {/* 保留完整排程清單＋科目與單日篩選 */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-black text-amber-950">
-              已排定行程（{visibleEvents.length} 筆）
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-black text-amber-950">
+                排程清單（{visibleEvents.length} 筆）
+              </span>
+              {selectedDayYmd && (
+                <button
+                  type="button"
+                  onClick={() => setOnlySelectedDay((prev) => !prev)}
+                  className={`min-h-[30px] rounded-xl px-2.5 py-0.5 text-[11px] font-black transition cursor-pointer ${
+                    onlySelectedDay
+                      ? 'bg-amber-900 text-amber-50'
+                      : 'bg-white border border-amber-900/20 text-amber-950 hover:bg-amber-50'
+                  }`}
+                >
+                  {onlySelectedDay
+                    ? `只看 ${selectedDayYmd}（點此顯示全部）`
+                    : `篩選 ${selectedDayYmd}`}
+                </button>
+              )}
             </div>
+
             <select
               value={filterSubject}
               onChange={(e) => setFilterSubject(e.target.value)}
@@ -205,7 +469,7 @@ export default function CalendarScene({
 
           {visibleEvents.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-amber-900/20 bg-[#fffdf8] p-6 text-center text-xs text-stone-500">
-              目前尚無排定行程，上方輸入日期、科目與內容即可新增。
+              目前尚無符合條件的排程，點選月曆日期或上方表單即可新增。
             </div>
           ) : (
             <div className="space-y-2">
