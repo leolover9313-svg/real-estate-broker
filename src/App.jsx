@@ -59,11 +59,12 @@ import NotesScene from './components/NotesScene.jsx';
 import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.jsx';
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
-const APP_VERSION = 'v4.8.3 · 宗師登峰版';
+const APP_VERSION = 'v4.8.4 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
 const MAX_TRIAL_VISITS = 5;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
 const TRIAL_SESSION_KEY = 'qbro_trial_session_counted_v1';
+const GUEST_LOCAL_DATA_KEY = 'qbro_guest_local_data_v1';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyCMVznz5Xe9Te2q53lUYpOV1109KlH8pOg',
@@ -160,6 +161,25 @@ function generateRandomKeyCode(prefix = 'QBRO') {
   return `${prefix}-${randPart(4)}-${randPart(4)}`;
 }
 
+function loadGuestLocalData() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(GUEST_LOCAL_DATA_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistGuestLocalData(payload) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(GUEST_LOCAL_DATA_KEY, JSON.stringify(payload));
+  } catch {
+    // 忽略儲存空間例外
+  }
+}
+
 export default function App() {
   useEffect(() => {
     document.title = `菜鳥私塾．不動產經紀人練功房（${APP_VERSION}）`;
@@ -181,6 +201,19 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [loginBusy, setLoginBusy] = useState(false);
   const [inAppBrowser] = useState(() => isInAppWebView());
+  const [toastMessage, setToastMessage] = useState('');
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+  };
+
+  useEffect(() => {
+    if (!toastMessage) return undefined;
+    const timer = setTimeout(() => {
+      setToastMessage('');
+    }, 2600);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
 
   const [trialVisitsUsed, setTrialVisitsUsed] = useState(() => {
     if (typeof window === 'undefined') return 0;
@@ -250,7 +283,14 @@ export default function App() {
   const [wrongRecords, setWrongRecords] = useState({});
   const [notebooks, setNotebooks] = useState(DEFAULT_NOTEBOOKS);
   const [activeNotebookId, setActiveNotebookId] = useState(DEFAULT_NOTEBOOKS[0].id);
-  const [syncStatus, setSyncStatus] = useState('尚未同步');
+
+  // 同步文案嚴格綁定登入狀態
+  const syncStatus = useMemo(() => {
+    if (!user) {
+      return '僅存本機，清除瀏覽器資料會消失';
+    }
+    return '已同步至個人 Firebase 雲端';
+  }, [user]);
 
   const [abacusTab, setAbacusTab] = useState('landTax');
   const [landTaxMode, setLandTaxMode] = useState('progressive');
@@ -325,7 +365,6 @@ export default function App() {
     );
   };
 
-  // 切換模組時重置捲動位置至最上方
   const navigateScene = (nextScene) => {
     setScene(nextScene);
     setDrawerOpen(false);
@@ -375,11 +414,26 @@ export default function App() {
         setLoginLawGateOpen(false);
         setLawGatePassedThisSession(false);
         setLicenseChecking(false);
-        setNotebooks(DEFAULT_NOTEBOOKS);
-        setActiveNotebookId(DEFAULT_NOTEBOOKS[0].id);
-        setWrongRecords({});
-        setStudyEvents([]);
-        setSyncStatus('試用模式（資料僅暫存本機，登入後享雲端同步）');
+
+        const guestData = loadGuestLocalData();
+        if (guestData) {
+          if (Array.isArray(guestData.notebooks) && guestData.notebooks.length > 0) {
+            setNotebooks(guestData.notebooks);
+            setActiveNotebookId(guestData.activeNotebookId || guestData.notebooks[0].id);
+          } else {
+            setNotebooks(DEFAULT_NOTEBOOKS);
+            setActiveNotebookId(DEFAULT_NOTEBOOKS[0].id);
+          }
+          setWrongRecords(normalizeWrongRecords(null, guestData.wrongRecords));
+          if (guestData.examTargetDate) setExamTargetDate(guestData.examTargetDate);
+          if (Array.isArray(guestData.studyEvents)) setStudyEvents(guestData.studyEvents);
+        } else {
+          setNotebooks(DEFAULT_NOTEBOOKS);
+          setActiveNotebookId(DEFAULT_NOTEBOOKS[0].id);
+          setWrongRecords({});
+          setStudyEvents([]);
+        }
+
         if (!introShownThisSession) {
           setIntroModalOpen(true);
           setIntroShownThisSession(true);
@@ -399,7 +453,6 @@ export default function App() {
 
     setLicenseChecking(true);
     try {
-      setSyncStatus('讀取雲端中...');
       const snap = await getDoc(doc(db, 'users', uid));
       if (snap.exists()) {
         const data = snap.data();
@@ -435,14 +488,12 @@ export default function App() {
           setLoginLawGateOpen(true);
         }
       }
-      setSyncStatus('已同步至個人 Firebase 雲端');
     } catch (err) {
       console.error(err);
       setIsLicenseVerified(userIsAdmin);
       if (userIsAdmin && !lawGatePassedThisSession) {
         setLoginLawGateOpen(true);
       }
-      setSyncStatus('雲端同步失敗（請確認 Firestore 規則）');
     } finally {
       setLicenseChecking(false);
     }
@@ -507,6 +558,7 @@ export default function App() {
         setLoginLawGateOpen(true);
       }
       setKeyInput('');
+      showToast('金鑰啟用成功，已開啟雲端同步');
     } catch (err) {
       console.error(err);
       setKeyError(`金鑰驗證失敗：${err?.message || '請確認 Firestore 規則與網路連線'}`);
@@ -549,6 +601,7 @@ export default function App() {
       });
       setAdminNoteInput('');
       await loadAdminKeys();
+      showToast(`已產生新金鑰：${code}`);
     } catch (err) {
       console.error(err);
       alert(`產生金鑰失敗：${err?.message || '請稍後再試'}`);
@@ -576,18 +629,28 @@ export default function App() {
     nextWrongRecords = wrongRecords,
     nextActiveId = activeNotebook?.id || DEFAULT_NOTEBOOKS[0].id,
     nextExamDate = examTargetDate,
-    nextStudyEvents = studyEvents
+    nextStudyEvents = studyEvents,
+    notifySuccess = false
   ) => {
     const currentNb =
       nextNotebooks.find((n) => n.id === nextActiveId) || nextNotebooks[0];
     const wrongIdsArr = Object.keys(nextWrongRecords);
 
     if (!user) {
-      setSyncStatus('試用模式（資料僅暫存本機，登入後享雲端同步）');
+      persistGuestLocalData({
+        notebooks: nextNotebooks,
+        activeNotebookId: nextActiveId,
+        wrongRecords: nextWrongRecords,
+        examTargetDate: nextExamDate,
+        studyEvents: nextStudyEvents,
+      });
+      if (notifySuccess) {
+        showToast('已儲存至本機（清除瀏覽器資料會消失）');
+      }
       return;
     }
+
     try {
-      setSyncStatus('儲存至雲端中...');
       await setDoc(
         doc(db, 'users', user.uid),
         {
@@ -603,19 +666,35 @@ export default function App() {
         },
         { merge: true }
       );
-      setSyncStatus('已同步至個人 Firebase 雲端');
+      if (notifySuccess) {
+        showToast('已同步至個人 Firebase 雲端');
+      }
     } catch (err) {
       console.error(err);
-      setSyncStatus('雲端同步失敗（請確認 Firestore 規則）');
+      if (notifySuccess) {
+        showToast('雲端同步失敗，請稍後再試');
+      }
     }
   };
 
   const handleManualSave = async (nextNote, nextWrong) => {
-    if (!user) {
-      alert('目前為免登入體驗模式，資料僅暫存於本機。\n請點擊右上角「登入」並啟用金鑰以永久同步至雲端！');
-      return;
+    const updatedNotebooks =
+      typeof nextNote === 'string'
+        ? notebooks.map((nb) =>
+            nb.id === activeNotebook?.id ? { ...nb, content: nextNote } : nb
+          )
+        : notebooks;
+    if (typeof nextNote === 'string') {
+      setNotebooks(updatedNotebooks);
     }
-    await saveUserCloudData(notebooks, nextWrong || wrongRecords, activeNotebook?.id);
+    await saveUserCloudData(
+      updatedNotebooks,
+      nextWrong || wrongRecords,
+      activeNotebook?.id,
+      examTargetDate,
+      studyEvents,
+      true
+    );
   };
 
   const handleQuickSaveNote = async (snippet, meta = {}) => {
@@ -633,7 +712,14 @@ export default function App() {
       };
     });
     setNotebooks(updatedNotebooks);
-    await saveUserCloudData(updatedNotebooks, wrongRecords, targetNb?.id);
+    await saveUserCloudData(
+      updatedNotebooks,
+      wrongRecords,
+      targetNb?.id,
+      examTargetDate,
+      studyEvents,
+      true
+    );
   };
 
   const handleCreateNotebook = async ({ title, subject }) => {
@@ -642,7 +728,14 @@ export default function App() {
     const nextList = [created, ...notebooks];
     setNotebooks(nextList);
     setActiveNotebookId(newId);
-    await saveUserCloudData(nextList, wrongRecords, newId);
+    await saveUserCloudData(
+      nextList,
+      wrongRecords,
+      newId,
+      examTargetDate,
+      studyEvents,
+      true
+    );
   };
 
   const handleDeleteNotebook = async (targetId) => {
@@ -652,7 +745,14 @@ export default function App() {
       activeNotebookId === targetId ? filtered[0].id : activeNotebookId;
     setNotebooks(filtered);
     setActiveNotebookId(nextActive);
-    await saveUserCloudData(filtered, wrongRecords, nextActive);
+    await saveUserCloudData(
+      filtered,
+      wrongRecords,
+      nextActive,
+      examTargetDate,
+      studyEvents,
+      true
+    );
   };
 
   const copyCurrentUrlGuide = async () => {
@@ -840,6 +940,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800">
+      {/* 儲存／操作成功 Toast 提示 */}
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-2xl border-2 border-emerald-700/30 bg-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-50 shadow-xl">
+          <CheckCircle className="h-4 w-4 text-emerald-300 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
       <ClassicLawGateModal
         open={
           !showLicenseGate &&
@@ -902,9 +1010,15 @@ export default function App() {
                 })}
               </div>
 
-              <div className="rounded-2xl border border-amber-900/15 bg-amber-50/70 px-4 py-3 text-xs text-stone-700 leading-relaxed">
-                <strong className="text-amber-950">備考提醒：</strong>
-                本系統為考生日常自修、法條對照與試算練習工具；涉及最新修法、個案稅務核定或官方簡章，仍請以主管機關最新公告為準。
+              <div className="rounded-2xl border border-amber-900/15 bg-amber-50/70 px-4 py-3 text-xs text-stone-700 leading-relaxed space-y-1">
+                <div>
+                  <strong className="text-amber-950">訪客體驗說明：</strong>
+                  免登入可體驗 {MAX_TRIAL_VISITS} 次（每次新開工作階段計 1 次）；超過 {MAX_TRIAL_VISITS} 次後畫面會鎖定，僅能登入 Google 帳號並啟用金鑰繼續使用。訪客期間資料僅存本機，清除瀏覽器資料會消失；本機既有資料仍保留於瀏覽器本機（登入後改使用個人雲端資料）。
+                </div>
+                <div>
+                  <strong className="text-amber-950">備考提醒：</strong>
+                  本系統為考生日常自修、法條對照與試算練習工具；涉及最新修法、個案稅務核定或官方簡章，仍請以主管機關最新公告為準。
+                </div>
               </div>
 
               <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-1">
@@ -1025,7 +1139,7 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           navigator.clipboard?.writeText(item.id);
-                          alert(`已複製金鑰：${item.id}`);
+                          showToast(`已複製金鑰：${item.id}`);
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-100 cursor-pointer whitespace-nowrap"
                       >
@@ -1150,12 +1264,13 @@ export default function App() {
         </div>
       )}
 
+      {/* 訪客模式提示條（清楚說明 5 次體驗限制與用完後果） */}
       {isTrialMode && !isTrialExpired && (
         <div className="bg-amber-900 text-amber-50 px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold flex flex-wrap items-center justify-center gap-2">
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 leading-snug">
             <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
             <span>
-              免登入體驗中（第 {Math.min(trialVisitsUsed, MAX_TRIAL_VISITS)} / {MAX_TRIAL_VISITS} 次，剩餘 {trialRemaining} 次）｜未綁定帳號無雲端備份
+              訪客體驗第 {Math.min(trialVisitsUsed, MAX_TRIAL_VISITS)} / {MAX_TRIAL_VISITS} 次（剩餘 {trialRemaining} 次，用完即鎖定需登入啟用金鑰；僅存本機，清除瀏覽器資料會消失）
             </span>
           </span>
           <button
@@ -1199,7 +1314,7 @@ export default function App() {
                     </span>
                   </div>
                   <p className="hidden sm:block truncate text-xs text-stone-600">
-                    全國法規資料庫逐條原文 × 隔壁專業房仲夫子解說 × 雲端錯題筆記
+                    全國法規資料庫逐條原文 × 隔壁專業房仲夫子解說 × {syncStatus}
                   </p>
                 </div>
               </button>
@@ -1323,10 +1438,15 @@ export default function App() {
               <KeyRound className="h-6 w-6 text-amber-800" />
             </div>
             <h1 className="text-lg sm:text-xl font-black text-amber-950">
-              免費試用體驗（{MAX_TRIAL_VISITS} 次）已結束
+              訪客免費體驗（{MAX_TRIAL_VISITS} 次）已用完，功能已鎖定
             </h1>
-            <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-              感謝體驗菜鳥私塾！若要繼續使用全部功能並享有個人 Firebase 雲端錯題、筆記與武林戰報曆永久同步，請登入 Google 帳號並輸入專屬啟動金鑰。
+            <p className="text-xs sm:text-sm text-stone-600 leading-relaxed space-y-1">
+              <span className="block">
+                訪客體驗次數已達 {MAX_TRIAL_VISITS} 次上限，目前無法操作練功功能；請先登入 Google 帳號並輸入專屬啟動金鑰繼續使用。
+              </span>
+              <span className="block text-stone-500 text-xs">
+                說明：訪客期間僅存本機（清除瀏覽器資料會消失）；既有本機資料仍保留於瀏覽器本機中，登入後則改為讀取與同步個人雲端資料。
+              </span>
             </p>
             <button
               type="button"
@@ -1516,6 +1636,7 @@ export default function App() {
 
             {scene === 'notes' && (
               <NotesScene
+                isLoggedIn={Boolean(user)}
                 noteText={noteText}
                 setNoteText={setNoteText}
                 notebooks={notebooks}
