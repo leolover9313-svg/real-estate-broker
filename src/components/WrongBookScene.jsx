@@ -11,6 +11,29 @@ import {
   Trophy,
 } from 'lucide-react';
 import { isCorrectOption } from '../utils/lawLibrary.js';
+import * as questionBankModule from '../../data/questions/index.js';
+
+function extractQuestionsFromModule(mod) {
+  if (!mod || typeof mod !== 'object') return [];
+  if (Array.isArray(mod.QUESTION_BANK)) return mod.QUESTION_BANK;
+  if (Array.isArray(mod.QUESTIONS)) return mod.QUESTIONS;
+  if (Array.isArray(mod.ALL_QUESTIONS)) return mod.ALL_QUESTIONS;
+  if (Array.isArray(mod.default)) return mod.default;
+  if (mod.default && typeof mod.default === 'object') {
+    if (Array.isArray(mod.default.QUESTION_BANK)) return mod.default.QUESTION_BANK;
+    if (Array.isArray(mod.default.QUESTIONS)) return mod.default.QUESTIONS;
+    if (Array.isArray(mod.default.ALL_QUESTIONS)) return mod.default.ALL_QUESTIONS;
+  }
+  const merged = [];
+  for (const val of Object.values(mod)) {
+    if (Array.isArray(val) && val.length > 0 && val[0]?.question) {
+      merged.push(...val);
+    }
+  }
+  return merged;
+}
+
+const BUNDLED_QUESTION_BANK = extractQuestionsFromModule(questionBankModule);
 
 function shuffleOnce(items) {
   const arr = [...items];
@@ -38,15 +61,14 @@ function buildShuffledOptions(question) {
 
   let candidate = shuffleOnce(indexed);
   let tries = 0;
-  while (isSameOrderAsOriginal(candidate) && tries < 12) {
+  while (isSameOrderAsOriginal(candidate) && tries < 15) {
     candidate = shuffleOnce(indexed);
     tries += 1;
   }
 
   if (isSameOrderAsOriginal(candidate)) {
-    const swapped = [...candidate];
-    [swapped[0], swapped[1]] = [swapped[1], swapped[0]];
-    return swapped;
+    // 最後保險：強制旋轉一位，確保絕不等於原題順序
+    return [...candidate.slice(1), candidate[0]];
   }
 
   return candidate;
@@ -64,7 +86,7 @@ export default function WrongBookScene({
   );
 
   const [queueIds, setQueueIds] = useState([]);
-  const [shuffledOptions, setShuffledOptions] = useState([]);
+  const [roundCounter, setRoundCounter] = useState(0);
   const [attemptState, setAttemptState] = useState({
     answered: false,
     chosenOrigIdx: null,
@@ -73,8 +95,18 @@ export default function WrongBookScene({
     afterStreak: 0,
     graduated: false,
   });
-  const [roundCounter, setRoundCounter] = useState(0);
   const [savedToast, setSavedToast] = useState(false);
+
+  const questionBank = useMemo(() => {
+    if (BUNDLED_QUESTION_BANK.length > 0) return BUNDLED_QUESTION_BANK;
+    if (
+      typeof window !== 'undefined' &&
+      Array.isArray(window.__QBRO_QUESTION_BANK__)
+    ) {
+      return window.__QBRO_QUESTION_BANK__;
+    }
+    return [];
+  }, []);
 
   useEffect(() => {
     setQueueIds((prev) => {
@@ -91,11 +123,9 @@ export default function WrongBookScene({
 
   const currentQuestion = useMemo(() => {
     if (!currentQuestionId) return null;
-    const globalBank =
-      typeof window !== 'undefined' && Array.isArray(window.__QBRO_QUESTION_BANK__)
-        ? window.__QBRO_QUESTION_BANK__
-        : [];
-    const found = globalBank.find((q) => q && q.id === currentQuestionId);
+    const found = questionBank.find(
+      (q) => q && String(q.id) === String(currentQuestionId)
+    );
     if (found) return found;
 
     return {
@@ -113,14 +143,16 @@ export default function WrongBookScene({
       explanation:
         '此題為雪恥試煉場排隊訓練題目，第一次點擊即鎖定選項；答對推進畢業進度，答錯則排至隊伍後面隔幾題再出現。',
     };
-  }, [currentQuestionId]);
+  }, [currentQuestionId, questionBank]);
+
+  // 同步計算洗牌選項：每次題目或 roundCounter 變更都必定重新洗牌且不同於原序
+  const shuffledOptions = useMemo(() => {
+    if (!currentQuestion) return [];
+    return buildShuffledOptions(currentQuestion);
+  }, [currentQuestion?.id, roundCounter]);
 
   useEffect(() => {
-    if (!currentQuestion) {
-      setShuffledOptions([]);
-      return;
-    }
-    setShuffledOptions(buildShuffledOptions(currentQuestion));
+    if (!currentQuestion) return;
     const currentStreak =
       Number(wrongRecords?.[currentQuestion.id]?.streak) || 0;
     setAttemptState({
@@ -138,6 +170,7 @@ export default function WrongBookScene({
 
     const beforeStreak =
       Number(wrongRecords?.[currentQuestion.id]?.streak) || 0;
+    // 以原題選項索引 origIdx 判定正解，完全跟著選項內容走
     const correct = isCorrectOption(currentQuestion, origIdx);
     const afterStreak = correct ? beforeStreak + 1 : 0;
     const graduated = correct && afterStreak >= 3;
@@ -334,10 +367,10 @@ export default function WrongBookScene({
               >
                 <div className="font-black">
                   {attemptState.graduated
-                    ? `🎉 答對了！畢業進度 ${attemptState.afterStreak} / 3，恭喜本題正式畢業！`
+                    ? `答對了！畢業進度 ${attemptState.afterStreak} / 3，恭喜本題正式畢業！`
                     : attemptState.isCorrect
-                    ? `✅ 第一次點擊答對！畢業進度推進為 ${attemptState.afterStreak} / 3（繼續保持，再答對 ${3 - attemptState.afterStreak} 次即畢業）。`
-                    : `❌ 答錯了，本題選項已鎖定（防止看答案重選刷畢業）。目前畢業進度：${attemptState.afterStreak} / 3，該題將排到隊伍後面隔幾題再出現！`}
+                    ? `第一次點擊答對！畢業進度推進為 ${attemptState.afterStreak} / 3（繼續保持，再答對 ${3 - attemptState.afterStreak} 次即畢業）。`
+                    : `答錯了，本題選項已鎖定。目前畢業進度：${attemptState.afterStreak} / 3，該題將排到隊伍後面隔幾題再出現。`}
                 </div>
 
                 {currentQuestion.explanation && (
