@@ -49,6 +49,8 @@ import EssayScene from './components/EssayScene.jsx';
 import WrongBookScene from './components/WrongBookScene.jsx';
 import AbacusScene from './components/AbacusScene.jsx';
 import NotesScene from './components/NotesScene.jsx';
+import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.jsx';
+import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
 // 請將下方信箱改為你的管理者 Google 帳號信箱（可放多個）
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
@@ -143,6 +145,17 @@ export default function App() {
   const [keyInput, setKeyInput] = useState('');
   const [keySubmitting, setKeySubmitting] = useState(false);
   const [keyError, setKeyError] = useState('');
+
+  // 每次登入 AI 抽經典法條過門檻
+  const [loginLawGateOpen, setLoginLawGateOpen] = useState(false);
+
+  // 考試日 D-N / D+N 與讀書行事曆
+  const [examTargetDate, setExamTargetDate] = useState('2027-11-13');
+  const [studyEvents, setStudyEvents] = useState([]);
+  const examBadge = useMemo(
+    () => computeExamDayBadge(examTargetDate),
+    [examTargetDate]
+  );
 
   // 管理者金鑰控管狀態
   const [adminModalOpen, setAdminModalOpen] = useState(false);
@@ -279,10 +292,12 @@ export default function App() {
         await loadUserCloudData(currentUser);
       } else {
         setIsLicenseVerified(false);
+        setLoginLawGateOpen(false);
         setLicenseChecking(false);
         setNotebooks(DEFAULT_NOTEBOOKS);
         setActiveNotebookId(DEFAULT_NOTEBOOKS[0].id);
         setWrongRecords({});
+        setStudyEvents([]);
         setSyncStatus('未登入（登入後可同步至雲端）');
       }
     });
@@ -303,7 +318,18 @@ export default function App() {
       const snap = await getDoc(doc(db, 'users', uid));
       if (snap.exists()) {
         const data = snap.data();
-        setIsLicenseVerified(Boolean(data.licenseActivated) || userIsAdmin);
+        const verified = Boolean(data.licenseActivated) || userIsAdmin;
+        setIsLicenseVerified(verified);
+        if (verified) {
+          setLoginLawGateOpen(true);
+        }
+
+        if (data.examTargetDate) {
+          setExamTargetDate(data.examTargetDate);
+        }
+        if (Array.isArray(data.studyEvents)) {
+          setStudyEvents(data.studyEvents);
+        }
 
         const normalizedWrong = normalizeWrongRecords(data.wrongIds, data.wrongRecords);
         setWrongRecords(normalizedWrong);
@@ -320,11 +346,17 @@ export default function App() {
         }
       } else {
         setIsLicenseVerified(userIsAdmin);
+        if (userIsAdmin) {
+          setLoginLawGateOpen(true);
+        }
       }
       setSyncStatus('已同步至個人 Firebase 雲端');
     } catch (err) {
       console.error(err);
       setIsLicenseVerified(userIsAdmin);
+      if (userIsAdmin) {
+        setLoginLawGateOpen(true);
+      }
       setSyncStatus('雲端同步失敗（請確認 Firestore 規則）');
     } finally {
       setLicenseChecking(false);
@@ -387,6 +419,7 @@ export default function App() {
       );
 
       setIsLicenseVerified(true);
+      setLoginLawGateOpen(true);
       setKeyInput('');
     } catch (err) {
       console.error(err);
@@ -458,7 +491,9 @@ export default function App() {
   const saveUserCloudData = async (
     nextNotebooks = notebooks,
     nextWrongRecords = wrongRecords,
-    nextActiveId = activeNotebook?.id || DEFAULT_NOTEBOOKS[0].id
+    nextActiveId = activeNotebook?.id || DEFAULT_NOTEBOOKS[0].id,
+    nextExamDate = examTargetDate,
+    nextStudyEvents = studyEvents
   ) => {
     const currentNb =
       nextNotebooks.find((n) => n.id === nextActiveId) || nextNotebooks[0];
@@ -478,6 +513,8 @@ export default function App() {
           activeNotebookId: nextActiveId,
           wrongIds: wrongIdsArr,
           wrongRecords: nextWrongRecords,
+          examTargetDate: nextExamDate,
+          studyEvents: nextStudyEvents,
           updatedAt: serverTimestamp(),
           email: user.email || '',
         },
@@ -700,6 +737,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800">
+      {/* 每次登入 AI 抽經典法條過門檻 */}
+      <ClassicLawGateModal
+        open={!showLicenseGate && loginLawGateOpen}
+        lawLibrary={normalizedLawLibrary}
+        seconds={4}
+        onComplete={() => setLoginLawGateOpen(false)}
+      />
+
       {/* 管理者金鑰管理室彈窗 */}
       {adminModalOpen && isAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -859,6 +904,7 @@ export default function App() {
                   { key: 'wrongbook', label: `🔥 雪恥試煉場（錯題 ${wrongCount}）` },
                   { key: 'abacus', label: '🧮 神算錢莊' },
                   { key: 'notes', label: '📜 隨身秘笈' },
+                  { key: 'calendar', label: `📅 讀書行事曆（${examBadge.label}）` },
                 ].map((item) => (
                   <button
                     key={item.key}
@@ -942,6 +988,15 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigateScene('calendar')}
+                title="查看讀書行事曆與考試倒數／正數"
+                className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-amber-700/40 bg-amber-100/90 px-2.5 py-1.5 text-xs font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer"
+              >
+                {examBadge.label}
+              </button>
+
               {isAdmin && (
                 <button
                   type="button"
@@ -1005,6 +1060,7 @@ export default function App() {
               { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})` },
               { key: 'abacus', label: '神算錢莊' },
               { key: 'notes', label: '隨身秘笈' },
+              { key: 'calendar', label: `行事曆(${examBadge.label})` },
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -1218,6 +1274,58 @@ export default function App() {
                 wrongRecords={wrongRecords}
                 syncStatus={syncStatus}
                 onSaveNotes={handleManualSave}
+              />
+            )}
+
+            {scene === 'calendar' && (
+              <CalendarScene
+                examTargetDate={examTargetDate}
+                setExamTargetDate={async (nextDate) => {
+                  setExamTargetDate(nextDate);
+                  await saveUserCloudData(
+                    notebooks,
+                    wrongRecords,
+                    activeNotebook?.id,
+                    nextDate,
+                    studyEvents
+                  );
+                }}
+                studyEvents={studyEvents}
+                onAddEvent={async (ev) => {
+                  const nextList = [...studyEvents, ev];
+                  setStudyEvents(nextList);
+                  await saveUserCloudData(
+                    notebooks,
+                    wrongRecords,
+                    activeNotebook?.id,
+                    examTargetDate,
+                    nextList
+                  );
+                }}
+                onToggleEvent={async (evId) => {
+                  const nextList = studyEvents.map((item) =>
+                    item.id === evId ? { ...item, done: !item.done } : item
+                  );
+                  setStudyEvents(nextList);
+                  await saveUserCloudData(
+                    notebooks,
+                    wrongRecords,
+                    activeNotebook?.id,
+                    examTargetDate,
+                    nextList
+                  );
+                }}
+                onDeleteEvent={async (evId) => {
+                  const nextList = studyEvents.filter((item) => item.id !== evId);
+                  setStudyEvents(nextList);
+                  await saveUserCloudData(
+                    notebooks,
+                    wrongRecords,
+                    activeNotebook?.id,
+                    examTargetDate,
+                    nextList
+                  );
+                }}
               />
             )}
           </>
