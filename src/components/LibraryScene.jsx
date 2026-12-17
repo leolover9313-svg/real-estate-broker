@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ListFilter,
+  Swords,
 } from 'lucide-react';
 import { getDisplayArticleCount } from '../utils/lawLibrary.js';
 
@@ -36,6 +37,13 @@ function saveSavedLawAiMap(map) {
   } catch {
     // 忽略儲存空間上限例外
   }
+}
+
+function formatFullArticleLabel(rawNum) {
+  const s = String(rawNum || '').trim();
+  if (!s) return '未標示條號';
+  if (/^第.+條/.test(s)) return s;
+  return `第 ${s} 條`;
 }
 
 function renderInlineHighlight(text, accentTextClass = 'text-amber-950') {
@@ -88,7 +96,9 @@ function RichLawSegment({ segment, segIndex }) {
     : [];
 
   return (
-    <div className={`rounded-2xl border-2 p-4 sm:p-5 space-y-3 shadow-2xs ${cardBorderClass}`}>
+    <div
+      className={`rounded-2xl border-2 p-4 sm:p-5 space-y-3 shadow-2xs ${cardBorderClass}`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span
           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-black ${
@@ -262,6 +272,13 @@ export default function LibraryScene({
     ).length;
   }, [savedAiMap, currentLaw]);
 
+  const totalLawArticles = (currentLaw?.articles || []).length;
+  const remainingArticles = Math.max(0, totalLawArticles - currentLawSavedCount);
+  const progressPercent =
+    totalLawArticles > 0
+      ? Math.min(100, Math.round((currentLawSavedCount / totalLawArticles) * 100))
+      : 0;
+
   const handleSaveAiToNotesAndCache = async () => {
     if (!currentLaw || !activeArticle || !displayedAiResult || !cacheKey) return;
 
@@ -311,7 +328,6 @@ export default function LibraryScene({
 
   return (
     <div className="space-y-4">
-      {/* 頂部法典選擇、章節、搜尋與快速條號跳轉 */}
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -379,7 +395,34 @@ export default function LibraryScene({
           </div>
         </div>
 
-        {/* 精簡條號跳轉列：下拉選單跳條＋上一條／下一條＋只看已收藏切換 */}
+        {/* 國考修煉壓力條：顯示目前第幾條／總條數／剩餘未啃條數 */}
+        <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-r from-[#fffaf0] to-[#f8ebd2]/70 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5 font-black text-amber-950">
+              <Swords className="h-4 w-4 text-amber-800 shrink-0" />
+              <span>
+                {activeIndex >= 0
+                  ? `正啃第 ${activeIndex + 1} / ${filteredArticles.length} 條`
+                  : '無符合條文'}
+              </span>
+              <span className="text-rose-800 font-extrabold">
+                （本典剩餘 {remainingArticles} 條未收藏）
+              </span>
+            </div>
+            <span className="text-[11px] font-black text-amber-900 whitespace-nowrap">
+              已收錄 {currentLawSavedCount} / {totalLawArticles} 條（{progressPercent}%）
+            </span>
+          </div>
+
+          <div className="h-2 w-full overflow-hidden rounded-full bg-amber-950/10">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-amber-700 to-emerald-700 transition-all duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+        </div>
+
+        {/* 精簡條號跳轉列 */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fffaf0] border border-amber-900/15 p-2.5">
           <div className="flex items-center gap-1.5 flex-1 min-w-[210px]">
             <ListFilter className="h-4 w-4 text-amber-800 shrink-0" />
@@ -401,7 +444,7 @@ export default function LibraryScene({
                   );
                   return (
                     <option key={art.num} value={art.num}>
-                      {art.num} {hasSaved ? '★已藏' : ''}
+                      {formatFullArticleLabel(art.num)} {hasSaved ? '★已藏' : ''}
                     </option>
                   );
                 })
@@ -430,33 +473,29 @@ export default function LibraryScene({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold text-stone-600 whitespace-nowrap">
-              共 {filteredArticles.length} 條
-            </span>
-            <button
-              type="button"
-              onClick={() => setOnlySavedMode((prev) => !prev)}
-              className={`min-h-[34px] rounded-xl px-2.5 py-1 text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
-                onlySavedMode
-                  ? 'bg-emerald-800 text-emerald-50'
-                  : 'bg-emerald-50 text-emerald-950 border border-emerald-700/25 hover:bg-emerald-100'
-              }`}
-            >
-              只看已收藏（{currentLawSavedCount}）
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setOnlySavedMode((prev) => !prev)}
+            className={`min-h-[34px] rounded-xl px-2.5 py-1 text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
+              onlySavedMode
+                ? 'bg-emerald-800 text-emerald-50'
+                : 'bg-emerald-50 text-emerald-950 border border-emerald-700/25 hover:bg-emerald-100'
+            }`}
+          >
+            只看已收藏（{currentLawSavedCount}）
+          </button>
         </div>
 
-        {/* 緊湊條號快選格（控制高度不佔滿手機直屏） */}
+        {/* 完整「第 X 條」快選格 */}
         {filteredArticles.length > 0 && (
-          <div className="max-h-28 overflow-y-auto rounded-2xl border border-amber-900/10 bg-[#fffdf9] p-2">
-            <div className="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-8 gap-1.5">
+          <div className="max-h-32 overflow-y-auto rounded-2xl border border-amber-900/10 bg-[#fffdf9] p-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5">
               {filteredArticles.map((art) => {
                 const isActive = activeArticle?.num === art.num;
                 const hasSaved = Boolean(
                   savedAiMap[`${currentLaw?.id}_${art.num}`]
                 );
+                const fullLabel = formatFullArticleLabel(art.num);
                 return (
                   <button
                     key={art.num}
@@ -465,16 +504,17 @@ export default function LibraryScene({
                       setActiveArticleNum(art.num);
                       if (setAiError) setAiError('');
                     }}
-                    className={`min-h-[32px] rounded-lg px-2 py-1 text-[11px] font-extrabold truncate transition cursor-pointer ${
+                    className={`min-h-[34px] rounded-lg px-2 py-1 text-[11px] sm:text-xs font-extrabold truncate transition cursor-pointer ${
                       isActive
-                        ? 'bg-amber-900 text-amber-50 shadow-2xs'
+                        ? 'bg-amber-900 text-amber-50 shadow-2xs font-black'
                         : hasSaved
                         ? 'bg-emerald-100/90 text-emerald-950 border border-emerald-700/30 hover:bg-emerald-200/70'
-                        : 'bg-white text-stone-800 border border-amber-900/10 hover:bg-amber-50'
+                        : 'bg-white text-stone-800 border border-amber-900/15 hover:bg-amber-50'
                     }`}
-                    title={art.num}
+                    title={fullLabel}
                   >
-                    {art.num.replace(/^第\s*|\s*條$/g, '') || art.num}
+                    {fullLabel}
+                    {hasSaved && !isActive ? ' ★' : ''}
                   </button>
                 );
               })}
@@ -498,7 +538,7 @@ export default function LibraryScene({
                   {activeArticle.chapter ? `｜ ${activeArticle.chapter}` : ''}
                 </div>
                 <h2 className="text-lg sm:text-xl font-black text-amber-950">
-                  {activeArticle.num}
+                  {formatFullArticleLabel(activeArticle.num)}
                 </h2>
               </div>
 
