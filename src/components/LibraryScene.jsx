@@ -59,6 +59,19 @@ function escapeRegExp(str) {
   return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function stripLatexAndQuoteArtifacts(raw) {
+  let s = String(raw || '');
+  s = s.replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '$1/$2');
+  s = s.replace(/\$\$([\s\S]*?)\$\$/g, '$1');
+  s = s.replace(/\$([^$\n]+)\$/g, '$1');
+  s = s.replace(/\\rightarrow/g, ' → ');
+  s = s.replace(/\\[a-zA-Z]+/g, '');
+  s = s.replace(/[{}]/g, '');
+  s = s.replace(/^\s*>\s*(?:⚠️\s*)?/gm, '');
+  s = s.replace(/⚠️/g, '');
+  return s;
+}
+
 function renderHighlightedText(
   text,
   {
@@ -67,10 +80,7 @@ function renderHighlightedText(
     highlightBgClass = 'bg-amber-200/90 text-amber-950',
   } = {}
 ) {
-  const normalized = String(text || '')
-    .replace(/\$\s*\\rightarrow\s*\$/g, ' → ')
-    .replace(/\\rightarrow/g, ' → ')
-    .replace(/\s*->\s*/g, ' → ');
+  const normalized = stripLatexAndQuoteArtifacts(text).replace(/\s*->\s*/g, ' → ');
 
   const cleanKw = String(keyword || '').trim();
   if (cleanKw) {
@@ -88,7 +98,7 @@ function renderHighlightedText(
           </mark>
         );
       }
-      return <React.Fragment key={idx}>{part}</React.Fragment>;
+      return <React.Fragment key="{idx}">{part}</React.Fragment>;
     });
   }
 
@@ -124,12 +134,12 @@ function renderHighlightedText(
         </span>
       );
     }
-    return <React.Fragment key={idx}>{part.replace(/\*/g, '')}</React.Fragment>;
+    return <React.Fragment key="{idx}">{part.replace(/\*/g, '')}</React.Fragment>;
   });
 }
 
 function extractMatchSnippet(text, keyword, radius = 28) {
-  const plain = String(text || '').replace(/\s+/g, ' ').trim();
+  const plain = stripLatexAndQuoteArtifacts(text).replace(/\s+/g, ' ').trim();
   if (!plain) return '';
   const kw = String(keyword || '').trim();
   if (!kw) {
@@ -157,7 +167,7 @@ function MarkdownBlockRenderer({
 }) {
   const lines = [];
   paragraphs.forEach((p) => {
-    String(p || '')
+    stripLatexAndQuoteArtifacts(p)
       .split(/\r?\n/)
       .forEach((ln) => lines.push(ln));
   });
@@ -251,31 +261,6 @@ function MarkdownBlockRenderer({
       continue;
     }
 
-    if (/^>\s*/.test(trimmed)) {
-      const quoteLines = [];
-      while (i < lines.length && /^>\s*/.test(String(lines[i] || '').trim())) {
-        quoteLines.push(String(lines[i]).trim().replace(/^>\s*/, ''));
-        i += 1;
-      }
-      elements.push(
-        <blockquote
-          key={`bq-${i}`}
-          className={`rounded-r-xl border-l-4 px-3.5 py-2.5 text-sm leading-7 font-semibold ${
-            isTrap
-              ? 'border-rose-600 bg-rose-50/90 text-rose-950'
-              : 'border-amber-700 bg-amber-50/90 text-amber-950'
-          }`}
-        >
-          {quoteLines.map((ql, qIdx) => (
-            <p key={qIdx} className={qIdx > 0 ? 'mt-1' : ''}>
-              {renderHighlightedText(ql, { accentTextClass })}
-            </p>
-          ))}
-        </blockquote>
-      );
-      continue;
-    }
-
     if (/^#{1,4}\s+/.test(trimmed)) {
       const level = trimmed.match(/^(#{1,4})\s+/)[1].length;
       const content = trimmed.replace(/^#{1,4}\s+/, '');
@@ -359,9 +344,12 @@ function MarkdownBlockRenderer({
 }
 
 function RichLawSegment({ segment, segIndex }) {
+  const cleanBadge = stripLatexAndQuoteArtifacts(segment?.badge || '').trim();
+  const cleanTitle = stripLatexAndQuoteArtifacts(segment?.title || '').trim();
+
   const isTrap =
-    /陷阱|易錯|地雷|干擾|例外/.test(segment?.badge || '') ||
-    /陷阱|易錯|地雷|干擾|例外/.test(segment?.title || '');
+    /陷阱|易錯|地雷|干擾|例外/.test(cleanBadge) ||
+    /陷阱|易錯|地雷|干擾|例外/.test(cleanTitle);
 
   const barClass = isTrap
     ? 'border-l-4 border-rose-700 bg-rose-50/90 text-rose-950'
@@ -399,27 +387,23 @@ function RichLawSegment({ segment, segIndex }) {
           }`}
         >
           {isTrap ? (
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0"/>
           ) : (
-            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <Sparkles className="h-3.5 w-3.5 shrink-0"/>
           )}
-          <span>{segment?.badge || (isTrap ? '考場陷阱與例外' : '白話拆解')}</span>
+          <span>{cleanBadge || (isTrap ? '考場陷阱與例外' : '白話拆解')}</span>
         </span>
       </div>
 
-      {segment?.title && (
+      {cleanTitle && (
         <div
           className={`rounded-r-xl px-3.5 py-2 text-sm sm:text-base font-black tracking-wide ${barClass}`}
         >
-          {renderHighlightedText(segment.title, { accentTextClass })}
+          {renderHighlightedText(cleanTitle, { accentTextClass })}
         </div>
       )}
 
-      <MarkdownBlockRenderer
-        paragraphs={paragraphs}
-        isTrap={isTrap}
-        accentTextClass={accentTextClass}
-      />
+      <MarkdownBlockRenderer accentTextClass="{accentTextClass}" isTrap="{isTrap}" paragraphs="{paragraphs}"/>
     </div>
   );
 }
@@ -611,7 +595,7 @@ export default function LibraryScene({
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-start gap-2.5 min-w-0">
-            <BookOpen className="h-5 w-5 text-amber-800 shrink-0 mt-0.5" />
+            <BookOpen className="h-5 w-5 text-amber-800 shrink-0 mt-0.5"/>
             <div className="space-y-0.5 min-w-0">
               <h1 className="text-base sm:text-xl font-black text-amber-950 leading-snug break-words">
                 藏經閣．逐條法典與夫子白話拆解
@@ -629,7 +613,7 @@ export default function LibraryScene({
               className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 hover:text-amber-950 whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <span>全國法規資料庫原文</span>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              <ExternalLink className="h-3.5 w-3.5 shrink-0"/>
             </a>
           )}
         </div>
@@ -672,7 +656,7 @@ export default function LibraryScene({
           </select>
 
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400"/>
             <input
               type="text"
               value={searchTerm}
@@ -686,7 +670,7 @@ export default function LibraryScene({
         <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-r from-[#fffaf0] to-[#f8ebd2]/70 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
             <div className="flex items-center gap-1.5 font-black text-amber-950">
-              <Swords className="h-4 w-4 text-amber-800 shrink-0" />
+              <Swords className="h-4 w-4 text-amber-800 shrink-0"/>
               <span className="whitespace-nowrap">
                 {activeIndex >= 0
                   ? `目前第 ${activeIndex + 1} / ${filteredArticles.length} 條次`
@@ -717,7 +701,7 @@ export default function LibraryScene({
 
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fffaf0] border border-amber-900/15 p-2.5">
           <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
-            <ListFilter className="h-4 w-4 text-amber-800 shrink-0" />
+            <ListFilter className="h-4 w-4 text-amber-800 shrink-0"/>
             <select
               value={activeArticle?.num || ''}
               onChange={(e) => handleSelectArticle(e.target.value)}
@@ -752,7 +736,7 @@ export default function LibraryScene({
               aria-label="上一條"
               className="min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2 text-xs font-extrabold text-amber-950 hover:bg-amber-100/60 disabled:opacity-40 cursor-pointer shrink-0"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-4 w-4"/>
             </button>
             <button
               type="button"
@@ -763,7 +747,7 @@ export default function LibraryScene({
               aria-label="下一條"
               className="min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2 text-xs font-extrabold text-amber-950 hover:bg-amber-100/60 disabled:opacity-40 cursor-pointer shrink-0"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4 w-4"/>
             </button>
           </div>
 
@@ -775,9 +759,9 @@ export default function LibraryScene({
             >
               <span>條文目錄（{filteredArticles.length} 條次）</span>
               {mobileDrawerOpen ? (
-                <ChevronUp className="h-3.5 w-3.5" />
+                <ChevronUp className="h-3.5 w-3.5"/>
               ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ChevronDown className="h-3.5 w-3.5"/>
               )}
             </button>
 
@@ -799,7 +783,7 @@ export default function LibraryScene({
                 onClick={handleClearCurrentLawSaved}
                 className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
               >
-                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                <Trash2 className="h-3.5 w-3.5 shrink-0"/>
                 <span>清除本典收藏</span>
               </button>
             )}
@@ -961,7 +945,7 @@ export default function LibraryScene({
                   {savedAiResult && (
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-3 py-1 text-[11px] font-black text-emerald-950">
-                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
+                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-800 shrink-0"/>
                         <span>已收藏解析・免消耗 Token</span>
                       </span>
                       <button
@@ -969,7 +953,7 @@ export default function LibraryScene({
                         onClick={handleDeleteSavedArticle}
                         className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
                       >
-                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                        <Trash2 className="h-3.5 w-3.5 shrink-0"/>
                         <span>刪除收藏</span>
                       </button>
                     </div>
@@ -990,7 +974,7 @@ export default function LibraryScene({
                         onClick={handleSaveAiToNotesAndCache}
                         className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-black text-emerald-50 hover:bg-emerald-900 cursor-pointer"
                       >
-                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0"/>
                         <span>
                           {savedNoticeKey === cacheKey
                             ? '已再次同步至隨身秘笈！'
@@ -1004,11 +988,7 @@ export default function LibraryScene({
                         disabled={isLoading}
                         className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-900/25 bg-white px-4 py-2 text-xs font-extrabold text-stone-700 hover:bg-amber-50 disabled:opacity-60 cursor-pointer whitespace-nowrap"
                       >
-                        <RefreshCw
-                          className={`h-3.5 w-3.5 shrink-0 ${
-                            isLoading ? 'animate-spin' : ''
-                          }`}
-                        />
+                        <RefreshCw ${ '' 'animate-spin' : ? className="{`h-3.5" isLoading shrink-0 w-3.5 }`}/>
                         <span>{isLoading ? '生成中...' : '重跑 AI 覆蓋（耗 Token）'}</span>
                       </button>
                     </>
@@ -1028,12 +1008,12 @@ export default function LibraryScene({
                       >
                         {isLoading ? (
                           <>
-                            <RefreshCw className="h-4 w-4 animate-spin shrink-0" />
+                            <RefreshCw className="h-4 w-4 animate-spin shrink-0"/>
                             <span>夫子正在白話拆解與準備情境...</span>
                           </>
                         ) : (
                           <>
-                            <Sparkles className="h-4 w-4 text-amber-300 shrink-0" />
+                            <Sparkles className="h-4 w-4 text-amber-300 shrink-0"/>
                             <span>
                               {freshAiResult
                                 ? '重新請夫子白話解說與情境'
@@ -1051,12 +1031,12 @@ export default function LibraryScene({
                         >
                           {savedNoticeKey === cacheKey ? (
                             <>
-                              <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                              <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0"/>
                               <span>已收納並快取！</span>
                             </>
                           ) : (
                             <>
-                              <BookmarkPlus className="h-4 w-4 text-emerald-800 shrink-0" />
+                              <BookmarkPlus className="h-4 w-4 text-emerald-800 shrink-0"/>
                               <span>收納進隨身秘笈（下次免 AI）</span>
                             </>
                           )}
@@ -1076,20 +1056,18 @@ export default function LibraryScene({
                   <div className="space-y-3.5 pt-2">
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-2 text-[11px] font-black text-amber-950">
                       <span className="inline-flex items-center gap-1.5">
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0"/>
                         <span>AI 生成，請對照條文原文</span>
                       </span>
                       <span className="font-bold text-stone-600">
                         {isUsingSavedCache
-                          ? '來源：已收藏秘笈快取（未消耗本次 API Token）'
-                          : `來源：AI 夫子即時解析（模型：${
-                              displayedAiResult.usedModel || 'Gemini'
-                            }）`}
+                          ? '來源：已收藏秘笈快取'
+                          : '來源：AI 生成'}
                       </span>
                     </div>
 
                     {(displayedAiResult.plainSegments || []).map((seg, idx) => (
-                      <RichLawSegment key={idx} segment={seg} segIndex={idx} />
+                      <RichLawSegment key="{idx}" segIndex="{idx}" segment="{seg}"/>
                     ))}
                   </div>
                 )}
@@ -1108,7 +1086,7 @@ export default function LibraryScene({
                       }
                       className="inline-flex items-center gap-1 rounded-lg border border-sky-900/20 bg-white px-2.5 py-1 text-xs font-bold text-sky-900 hover:bg-sky-50 cursor-pointer"
                     >
-                      <Shuffle className="h-3.5 w-3.5" />
+                      <Shuffle className="h-3.5 w-3.5"/>
                       <span>換一題</span>
                     </button>
                   </div>
