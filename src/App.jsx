@@ -59,7 +59,7 @@ import NotesScene from './components/NotesScene.jsx';
 import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.jsx';
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
-const APP_VERSION = 'v4.8.2 · 宗師登峰版';
+const APP_VERSION = 'v4.8.3 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
 const MAX_TRIAL_VISITS = 5;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
@@ -325,9 +325,13 @@ export default function App() {
     );
   };
 
+  // 切換模組時重置捲動位置至最上方
   const navigateScene = (nextScene) => {
     setScene(nextScene);
     setDrawerOpen(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo(0, 0);
+    }
   };
 
   const openLawDirectly = (lawId) => {
@@ -340,6 +344,9 @@ export default function App() {
     setAiError('');
     setScene('library');
     setDrawerOpen(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo(0, 0);
+    }
   };
 
   const lawsGroupedBySubject = useMemo(() => {
@@ -833,7 +840,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800">
-      {/* 第一關：每次登入 7 秒 AI 經典法條過門檻 */}
       <ClassicLawGateModal
         open={
           !showLicenseGate &&
@@ -846,7 +852,6 @@ export default function App() {
         onComplete={handleCompleteLawGate}
       />
 
-      {/* 第二關：首頁 App 簡介與六大武功特色彈窗 */}
       {!showLicenseGate &&
         !isTrialExpired &&
         !loginLawGateOpen &&
@@ -926,7 +931,6 @@ export default function App() {
           </div>
         )}
 
-      {/* 管理者金鑰管理室彈窗 */}
       {adminModalOpen && isAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
           <div
@@ -1055,7 +1059,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 側邊導覽抽屜 */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
           <div
@@ -1147,7 +1150,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 試用模式溫馨提示條 */}
       {isTrialMode && !isTrialExpired && (
         <div className="bg-amber-900 text-amber-50 px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold flex flex-wrap items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1">
@@ -1308,7 +1310,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 py-4 sm:py-6">
+      <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 pb-4 sm:pb-6">
         {licenseChecking ? (
           <div className="mx-auto max-w-md rounded-3xl border-2 border-amber-900/20 bg-white p-8 text-center shadow-sm">
             <div className="text-sm font-extrabold text-amber-950">
