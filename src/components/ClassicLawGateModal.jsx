@@ -1,152 +1,206 @@
-import React, { useEffect, useState } from 'react';
-import { ScrollText, Clock, ArrowRight, Sparkles, Loader2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ScrollText,
+  Clock,
+  Sparkles,
+  ArrowRight,
+  CheckCircle2,
+} from 'lucide-react';
 import { generateQuickLoginLawCard } from '../../services/geminiService.js';
 
-function pickRandomArticle(lawLibrary = [], excludeKey = '') {
+function isDeletedArticle(art) {
+  if (!art || typeof art !== 'object') return true;
+  const text = String(art.text || '').trim();
+  const num = String(art.num || '').trim();
+  const chapter = String(art.chapter || '').trim();
+  if (!text) return true;
+  return /\(?\s*已刪除\s*\)?/i.test(`${num} ${chapter} ${text}`);
+}
+
+function pickRandomValidLawArticle(lawLibrary) {
   const pool = [];
-  lawLibrary.forEach((law) => {
-    const arts = Array.isArray(law?.articles) ? law.articles : [];
-    arts.forEach((art, idx) => {
-      if (art?.text) {
-        const key = `${law.id}_${art.num || idx}`;
-        if (key !== excludeKey) {
+  if (Array.isArray(lawLibrary)) {
+    lawLibrary.forEach((law) => {
+      const lawName = String(law?.name || '').trim() || '不動產相關法規';
+      const articles = Array.isArray(law?.articles) ? law.articles : [];
+      articles.forEach((art) => {
+        if (!isDeletedArticle(art)) {
           pool.push({
-            key,
-            lawName: law.name || '不動產法規',
-            articleNum: art.num || `第 ${idx + 1} 條`,
-            articleText: art.text,
+            lawName,
+            articleNum: String(art?.num || '').trim() || '條文',
+            articleText: String(art?.text || '').trim(),
           });
         }
-      }
+      });
     });
-  });
-
-  if (pool.length === 0) {
-    return {
-      key: 'default-354',
-      lawName: '民法',
-      articleNum: '第 354 條',
-      articleText:
-        '物之出賣人對於買受人，應擔保其物依第三百七十三條之規定危險移轉時無滅失或減少其價值之瑕疵，亦無滅失或減少其通常效用或契約預定效用之瑕疵。',
-    };
   }
 
-  return pool[Math.floor(Math.random() * pool.length)];
+  if (pool.length > 0) {
+    const idx = Math.floor(Math.random() * pool.length);
+    return pool[idx];
+  }
+
+  return {
+    lawName: '公平交易法',
+    articleNum: '第 2 條',
+    articleText:
+      '本法所稱事業，指公司、獨資或合伙工商行號、其他提供商品或服務從事交易之人或團體。前項規定，於同業公會或其他團體視為事業。',
+  };
 }
 
 export default function ClassicLawGateModal({
-  open,
+  open = false,
   lawLibrary = [],
   seconds = 7,
   onComplete,
 }) {
-  const [card, setCard] = useState(null);
-  const [loadingAi, setLoadingAi] = useState(false);
   const [remaining, setRemaining] = useState(seconds);
-  const [lastKey, setLastKey] = useState('');
+  const [pickedArticle, setPickedArticle] = useState(null);
+  const [cardData, setCardData] = useState({
+    lawTitle: '',
+    plain: '',
+    examTip: '',
+  });
+  const [loadingCard, setLoadingCard] = useState(false);
+
+  const initialDuration = useMemo(() => {
+    const n = Number(seconds);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 7;
+  }, [seconds]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
 
-    let cancelled = false;
-    const picked = pickRandomArticle(lawLibrary, lastKey);
-    setLastKey(picked.key);
-    setRemaining(seconds);
-    setLoadingAi(true);
-    setCard({
-      lawTitle: `${picked.lawName} ${picked.articleNum}`,
-      plain: 'AI 夫子正在為你快速抽取白話重點...',
-      examTip: '請先留意條文主體與要件。',
+    const chosen = pickRandomValidLawArticle(lawLibrary);
+    setPickedArticle(chosen);
+    setRemaining(initialDuration);
+
+    const fallbackTitle = `${chosen.lawName} ${chosen.articleNum}`.trim();
+    setCardData({
+      lawTitle: fallbackTitle,
+      plain: chosen.articleText,
+      examTip: '請對照條文完整內容，留意法定要件、期間門檻與例外規定。',
     });
 
-    generateQuickLoginLawCard(picked)
-      .then((aiCard) => {
-        if (!cancelled && aiCard) {
-          setCard(aiCard);
-        }
+    let cancelled = false;
+    setLoadingCard(true);
+
+    generateQuickLoginLawCard({
+      lawName: chosen.lawName,
+      articleNum: chosen.articleNum,
+      articleText: chosen.articleText,
+    })
+      .then((res) => {
+        if (cancelled || !res) return;
+        setCardData({
+          lawTitle: res.lawTitle || fallbackTitle,
+          plain: res.plain || chosen.articleText,
+          examTip:
+            res.examTip ||
+            '請對照條文完整內容，留意法定要件、期間門檻與例外規定。',
+        });
+      })
+      .catch(() => {
+        // 失敗時維持完整原始法條與預設提醒
       })
       .finally(() => {
-        if (!cancelled) {
-          setLoadingAi(false);
-        }
+        if (!cancelled) setLoadingCard(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [open, seconds, lawLibrary]);
+  }, [open, lawLibrary, initialDuration]);
 
   useEffect(() => {
-    if (!open || remaining <= 0) return;
-    const t = setTimeout(() => {
-      setRemaining((prev) => Math.max(0, prev - 1));
+    if (!open) return undefined;
+    if (remaining <= 0) return undefined;
+
+    const timer = setInterval(() => {
+      setRemaining((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
-    return () => clearTimeout(t);
+
+    return () => clearInterval(timer);
   }, [open, remaining]);
 
-  if (!open || !card) return null;
+  if (!open) return null;
 
-  const canEnter = remaining <= 0;
+  const isReady = remaining <= 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/65 backdrop-blur-[2px]">
-      <div className="w-full max-w-lg rounded-3xl border-2 border-amber-900/35 bg-[#fffdf7] p-5 sm:p-6 shadow-2xl space-y-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-stone-950/65 backdrop-blur-[2px]">
+      <div className="w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-3xl border-2 border-amber-900/25 bg-[#fffdf8] p-4 sm:p-6 shadow-2xl space-y-4">
         <div className="flex items-center justify-between gap-2 border-b border-amber-900/15 pb-3">
-          <div className="flex items-center gap-2 text-amber-950">
+          <div className="flex items-center gap-2 min-w-0">
             <ScrollText className="h-5 w-5 text-amber-800 shrink-0" />
-            <span className="text-sm sm:text-base font-black">
+            <h2 className="text-base sm:text-lg font-black text-amber-950 truncate">
               入塾悟道．金鐘護體條文關
-            </span>
+            </h2>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-950 shrink-0">
-            <Clock className="h-3.5 w-3.5 text-amber-800" />
-            {canEnter ? '功力已成' : `${remaining} 秒`}
+
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black whitespace-nowrap shrink-0 ${
+              isReady
+                ? 'bg-amber-100 text-amber-950 border border-amber-300'
+                : 'bg-amber-50 text-amber-900 border border-amber-200'
+            }`}
+          >
+            {isReady ? (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+                <span>功力已成</span>
+              </>
+            ) : (
+              <>
+                <Clock className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+                <span>悟道中 {remaining}s</span>
+              </>
+            )}
           </span>
         </div>
 
-        <div className="rounded-2xl border-l-4 border-amber-800 bg-amber-50/80 p-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-base sm:text-lg font-black text-amber-950">
-              {card.lawTitle}
+        <div className="rounded-2xl border-l-4 border-amber-800 bg-[#fffaf0] border border-amber-900/15 p-4 sm:p-5 space-y-3">
+          <div className="text-base sm:text-lg font-black text-amber-950">
+            {cardData.lawTitle ||
+              (pickedArticle
+                ? `${pickedArticle.lawName} ${pickedArticle.articleNum}`
+                : '法規條文')}
+          </div>
+
+          {pickedArticle?.articleText && (
+            <div className="rounded-xl bg-white/90 border border-amber-900/10 p-3 text-xs sm:text-sm leading-7 text-stone-800 whitespace-pre-line break-words">
+              <div className="text-[11px] font-black text-amber-800 mb-1">
+                條文原文：
+              </div>
+              {pickedArticle.articleText}
             </div>
-            {loadingAi && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                AI 精煉中
-              </span>
-            )}
+          )}
+
+          <div className="space-y-1 text-xs sm:text-sm leading-7 text-stone-800">
+            <div className="font-black text-amber-900">
+              白話說{loadingCard ? '（整理中…）' : '：'}
+            </div>
+            <p className="whitespace-pre-line break-words">{cardData.plain}</p>
           </div>
 
-          <div className="space-y-1 text-xs sm:text-sm leading-relaxed text-stone-800">
-            <div className="font-extrabold text-amber-900">白話說：</div>
-            <p>{card.plain}</p>
-          </div>
-
-          <div className="rounded-xl bg-white/90 border border-amber-900/15 p-3 text-xs leading-relaxed text-stone-700">
-            <span className="inline-flex items-center gap-1 font-extrabold text-sky-900 mr-1">
-              <Sparkles className="h-3.5 w-3.5 text-sky-700" />
-              考場重點：
-            </span>
-            <span>{card.examTip}</span>
-          </div>
+          {cardData.examTip && (
+            <div className="rounded-2xl border border-stone-200 bg-white px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed text-stone-700 flex items-start gap-2">
+              <Sparkles className="h-4 w-4 text-sky-700 shrink-0 mt-0.5" />
+              <div className="min-w-0 break-words">
+                <strong className="font-black text-sky-900">考場重點：</strong>
+                <span>{cardData.examTip}</span>
+              </div>
+            </div>
+          )}
         </div>
 
         <button
           type="button"
-          disabled={!canEnter}
-          onClick={onComplete}
-          className={`w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-black transition ${
-            canEnter
-              ? 'bg-amber-900 text-amber-50 hover:bg-amber-950 shadow cursor-pointer'
-              : 'bg-stone-200 text-stone-500 cursor-not-allowed'
-          }`}
+          onClick={() => onComplete?.()}
+          className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-2xl bg-amber-950 px-5 py-2.5 text-sm font-black text-amber-50 shadow hover:bg-stone-900 transition cursor-pointer"
         >
-          <span>
-            {canEnter
-              ? '已悟透此條，踏入私塾首頁'
-              : `凝神悟法中（${remaining} 秒後解鎖踏入）`}
-          </span>
-          <ArrowRight className="h-4 w-4" />
+          <span>已悟透此條，踏入私塾首頁</span>
+          <ArrowRight className="h-4 w-4 shrink-0" />
         </button>
       </div>
     </div>
