@@ -432,7 +432,7 @@ function buildStaticOutline(question) {
 }
 
 export default function EssayScene({ onQuickSaveNote }) {
-  const [selectedSubject, setSelectedSubject] = useState('全部考科');
+  const [selectedSubject, setSelectedSubject] = useState(CORE_SUBJECTS[0]);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [expandedId, setExpandedId] = useState('');
   const [draftsMap, setDraftsMap] = useState(loadDraftsMap);
@@ -451,7 +451,7 @@ export default function EssayScene({ onQuickSaveNote }) {
     const kw = String(searchKeyword || '').trim().toLowerCase();
     return ESSAY_QUESTIONS.filter((q, idx) => {
       if (!q) return false;
-      if (selectedSubject !== '全部考科' && q.subject !== selectedSubject) {
+      if (selectedSubject && q.subject !== selectedSubject) {
         return false;
       }
       if (kw) {
@@ -552,12 +552,10 @@ export default function EssayScene({ onQuickSaveNote }) {
     setTimeout(() => setSavedId(''), 2000);
   };
 
-  const hasFilterOrSearch =
-    selectedSubject !== '全部考科' || Boolean(String(searchKeyword || '').trim());
+  const hasFilterOrSearch = Boolean(String(searchKeyword || '').trim());
 
   const handleClearSearch = () => {
     setSearchKeyword('');
-    setSelectedSubject('全部考科');
   };
 
   return (
@@ -577,7 +575,7 @@ export default function EssayScene({ onQuickSaveNote }) {
 
         <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
-            {['全部考科', ...CORE_SUBJECTS].map((subj) => (
+            {CORE_SUBJECTS.map((subj) => (
               <button
                 key={subj}
                 type="button"
@@ -613,7 +611,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                 : '找不到符合目前搜尋或篩選條件的申論題目'}
             </div>
             <p className="text-xs text-stone-600">
-              可嘗試更換關鍵字，或點選下方按鈕重設篩選條件。
+              可嘗試更換關鍵字，或點選下方按鈕重設搜尋條件。
             </p>
             {hasFilterOrSearch && (
               <button
