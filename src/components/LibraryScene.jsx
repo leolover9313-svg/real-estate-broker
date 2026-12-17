@@ -48,14 +48,17 @@ function formatFullArticleLabel(rawNum) {
   return `第 ${s} 條`;
 }
 
+function formatArticleSpanHint(articles = []) {
+  if (!Array.isArray(articles) || articles.length === 0) return '';
+  const firstLabel = formatFullArticleLabel(articles[0]?.num);
+  const lastLabel = formatFullArticleLabel(articles[articles.length - 1]?.num);
+  return `條號範圍：${firstLabel} ～ ${lastLabel}（含增訂子條，故條次可能大於末條編號）`;
+}
+
 function escapeRegExp(str) {
   return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * 行內 Markdown 與搜尋關鍵字 Highlight 渲染
- * 支援：**粗體**、`行內程式碼/條號標記`、箭頭正規化、搜尋關鍵字高亮
- */
 function renderHighlightedText(
   text,
   {
@@ -89,7 +92,6 @@ function renderHighlightedText(
     });
   }
 
-  // 解析 **粗體** 與 `行內強調`
   const tokens = normalized.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
   return tokens.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
@@ -138,11 +140,6 @@ function extractMatchSnippet(text, keyword, radius = 28) {
   return `${prefix}${plain.slice(start, end)}${suffix}`;
 }
 
-/**
- * 輕量 Markdown 區塊渲染器
- * 正確處理：--- 分隔線、> 引用區塊、### 標題、- / * 清單、1. 編號清單、一般段落
- * 並保留字型大小、粗細、色彩、眉註層次
- */
 function MarkdownBlockRenderer({
   paragraphs = [],
   isTrap = false,
@@ -167,7 +164,6 @@ function MarkdownBlockRenderer({
       continue;
     }
 
-    // 1. 分隔線 --- / *** / ___
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       elements.push(
         <hr
@@ -181,7 +177,6 @@ function MarkdownBlockRenderer({
       continue;
     }
 
-    // 2. 引用區塊 >（合併連續的 > 行）
     if (/^>\s*/.test(trimmed)) {
       const quoteLines = [];
       while (i < lines.length && /^>\s*/.test(String(lines[i] || '').trim())) {
@@ -207,7 +202,6 @@ function MarkdownBlockRenderer({
       continue;
     }
 
-    // 3. 標題 # ~ ####
     if (/^#{1,4}\s+/.test(trimmed)) {
       const level = trimmed.match(/^(#{1,4})\s+/)[1].length;
       const content = trimmed.replace(/^#{1,4}\s+/, '');
@@ -227,7 +221,6 @@ function MarkdownBlockRenderer({
       continue;
     }
 
-    // 4. 編號清單 1. / 2.
     if (/^\d+\.\s+/.test(trimmed)) {
       const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
       elements.push(
@@ -251,7 +244,6 @@ function MarkdownBlockRenderer({
       continue;
     }
 
-    // 5. 項目符號清單 - / * / •
     if (/^[-*•]\s+/.test(trimmed)) {
       elements.push(
         <div
@@ -274,7 +266,6 @@ function MarkdownBlockRenderer({
       continue;
     }
 
-    // 6. 一般段落
     elements.push(
       <p
         key={`p-${i}`}
@@ -286,7 +277,11 @@ function MarkdownBlockRenderer({
     i += 1;
   }
 
-  return <div className="space-y-2.5 text-sm sm:text-[15px] text-stone-800">{elements}</div>;
+  return (
+    <div className="space-y-2.5 text-sm sm:text-[15px] text-stone-800">
+      {elements}
+    </div>
+  );
 }
 
 function RichLawSegment({ segment, segIndex }) {
@@ -320,7 +315,6 @@ function RichLawSegment({ segment, segIndex }) {
     <div
       className={`rounded-2xl border-2 p-4 sm:p-5 space-y-3 shadow-2xs ${cardBorderClass}`}
     >
-      {/* 眉註徽章 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span
           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-black tracking-wide ${
@@ -459,6 +453,10 @@ export default function LibraryScene({
     totalLawArticles > 0
       ? Math.min(100, Math.round((currentLawSavedCount / totalLawArticles) * 100))
       : 0;
+  const articleSpanHint = useMemo(
+    () => formatArticleSpanHint(currentLaw?.articles || []),
+    [currentLaw]
+  );
 
   const handleSaveAiToNotesAndCache = async () => {
     if (!currentLaw || !activeArticle || !displayedAiResult || !cacheKey) return;
@@ -540,9 +538,14 @@ export default function LibraryScene({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-start gap-2.5 min-w-0">
             <BookOpen className="h-5 w-5 text-amber-800 shrink-0 mt-0.5" />
-            <h1 className="text-base sm:text-xl font-black text-amber-950 leading-snug break-words">
-              藏經閣．逐條法典與夫子白話拆解
-            </h1>
+            <div className="space-y-0.5 min-w-0">
+              <h1 className="text-base sm:text-xl font-black text-amber-950 leading-snug break-words">
+                藏經閣．逐條法典與夫子白話拆解
+              </h1>
+              <p className="text-[11px] font-bold text-stone-600">
+                {currentLaw?.name}｜共 {totalLawArticles} 條次（含增訂子條）
+              </p>
+            </div>
           </div>
           {currentLaw?.mojUrl && (
             <a
@@ -576,7 +579,7 @@ export default function LibraryScene({
               const dynCount = (law.articles || []).length;
               return (
                 <option key={law.id} value={law.id}>
-                  {law.name}（{dynCount} 條）
+                  {law.name}（共 {dynCount} 條次，含增訂子條）
                 </option>
               );
             })}
@@ -612,17 +615,22 @@ export default function LibraryScene({
               <Swords className="h-4 w-4 text-amber-800 shrink-0" />
               <span className="whitespace-nowrap">
                 {activeIndex >= 0
-                  ? `目前第 ${activeIndex + 1} / ${filteredArticles.length} 條`
+                  ? `目前第 ${activeIndex + 1} / ${filteredArticles.length} 條次`
                   : '無符合條文'}
               </span>
             </div>
             <span className="text-[11px] font-black text-amber-900 whitespace-nowrap">
-              已收錄 {currentLawSavedCount} / {totalLawArticles} 條（{progressPercent}%）
+              已收錄 {currentLawSavedCount} / {totalLawArticles} 條次（{progressPercent}%）
             </span>
           </div>
 
-          <div className="text-[11px] font-extrabold text-rose-800">
-            本典共 {totalLawArticles} 條，剩餘 {remainingArticles} 條未收藏
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-extrabold text-rose-800">
+            <span>
+              本典共 {totalLawArticles} 條次（含增訂子條），剩餘 {remainingArticles} 條次未收藏
+            </span>
+            {articleSpanHint && (
+              <span className="text-stone-600 font-bold">{articleSpanHint}</span>
+            )}
           </div>
 
           <div className="h-2 w-full overflow-hidden rounded-full bg-amber-950/10">
@@ -691,7 +699,7 @@ export default function LibraryScene({
               onClick={() => setMobileDrawerOpen((prev) => !prev)}
               className="lg:hidden min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-amber-900/25 bg-white px-2.5 py-1 text-[11px] font-black text-amber-950 hover:bg-amber-50 cursor-pointer whitespace-nowrap"
             >
-              <span>條文目錄（{filteredArticles.length}）</span>
+              <span>條文目錄（{filteredArticles.length} 條次）</span>
               {mobileDrawerOpen ? (
                 <ChevronUp className="h-3.5 w-3.5" />
               ) : (
@@ -789,9 +797,9 @@ export default function LibraryScene({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <aside className="hidden lg:block lg:col-span-4 rounded-3xl border-2 border-amber-900/15 bg-white p-3.5 shadow-sm space-y-2 max-h-[75vh] overflow-y-auto">
           <div className="text-[11px] font-extrabold text-amber-900 px-1 pb-1.5 border-b border-amber-900/10 flex items-center justify-between">
-            <span>符合條文（{filteredArticles.length} 條）</span>
+            <span>符合條文（{filteredArticles.length} 條次）</span>
             <span className="text-emerald-800">
-              已收藏 {currentLawSavedCount} / {totalLawArticles} 條
+              已收藏 {currentLawSavedCount} / {totalLawArticles} 條次
             </span>
           </div>
 
@@ -868,7 +876,7 @@ export default function LibraryScene({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
                   <div className="space-y-0.5">
                     <div className="text-xs font-extrabold text-amber-800">
-                      {currentLaw?.name}{' '}
+                      {currentLaw?.name}（共 {totalLawArticles} 條次，含增訂子條）
                       {activeArticle.chapter ? `｜ ${activeArticle.chapter}` : ''}
                     </div>
                     <h2 className="text-lg sm:text-xl font-black text-amber-950">
@@ -992,7 +1000,6 @@ export default function LibraryScene({
 
                 {displayedAiResult && (
                   <div className="space-y-3.5 pt-2">
-                    {/* 固定 AI 生成提醒眉註 */}
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-2 text-[11px] font-black text-amber-950">
                       <span className="inline-flex items-center gap-1.5">
                         <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0" />
