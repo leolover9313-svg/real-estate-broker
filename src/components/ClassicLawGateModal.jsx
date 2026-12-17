@@ -37,7 +37,7 @@ function pickRandomArticle(lawLibrary = [], excludeKey = '') {
 export default function ClassicLawGateModal({
   open,
   lawLibrary = [],
-  seconds = 4,
+  seconds = 7,
   onComplete,
 }) {
   const [card, setCard] = useState(null);
@@ -93,14 +93,14 @@ export default function ClassicLawGateModal({
       <div className="w-full max-w-lg rounded-3xl border-2 border-amber-900/35 bg-[#fffdf7] p-5 sm:p-6 shadow-2xl space-y-4">
         <div className="flex items-center justify-between gap-2 border-b border-amber-900/15 pb-3">
           <div className="flex items-center gap-2 text-amber-950">
-            <ScrollText className="h-5 w-5 text-amber-800 shrink-0"/>
+            <ScrollText className="h-5 w-5 text-amber-800 shrink-0" />
             <span className="text-sm sm:text-base font-black">
-              入塾前先啃一條．AI 經典法條過門檻
+              入塾悟道．金鐘護體條文關
             </span>
           </div>
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-950 shrink-0">
-            <Clock className="h-3.5 w-3.5 text-amber-800"/>
-            {canEnter ? '可進入首頁' : `${remaining} 秒`}
+            <Clock className="h-3.5 w-3.5 text-amber-800" />
+            {canEnter ? '功力已成' : `${remaining} 秒`}
           </span>
         </div>
 
@@ -111,7 +111,7 @@ export default function ClassicLawGateModal({
             </div>
             {loadingAi && (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800">
-                <Loader2 className="h-3.5 w-3.5 animate-spin"/>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 AI 精煉中
               </span>
             )}
@@ -124,7 +124,7 @@ export default function ClassicLawGateModal({
 
           <div className="rounded-xl bg-white/90 border border-amber-900/15 p-3 text-xs leading-relaxed text-stone-700">
             <span className="inline-flex items-center gap-1 font-extrabold text-sky-900 mr-1">
-              <Sparkles className="h-3.5 w-3.5 text-sky-700"/>
+              <Sparkles className="h-3.5 w-3.5 text-sky-700" />
               考場重點：
             </span>
             <span>{card.examTip}</span>
@@ -143,10 +143,10 @@ export default function ClassicLawGateModal({
         >
           <span>
             {canEnter
-              ? '已讀完法條，進入私塾首頁'
-              : `請先閱讀法條（${remaining} 秒後解鎖進入）`}
+              ? '已悟透此條，踏入私塾首頁'
+              : `凝神悟法中（${remaining} 秒後解鎖踏入）`}
           </span>
-          <ArrowRight className="h-4 w-4"/>
+          <ArrowRight className="h-4 w-4" />
         </button>
       </div>
     </div>
