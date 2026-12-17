@@ -59,7 +59,7 @@ import NotesScene from './components/NotesScene.jsx';
 import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.jsx';
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
-const APP_VERSION = 'v4.8 · 宗師登峰版';
+const APP_VERSION = 'v4.8.1 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
 const MAX_TRIAL_VISITS = 5;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
@@ -182,7 +182,6 @@ export default function App() {
   const [loginBusy, setLoginBusy] = useState(false);
   const [inAppBrowser] = useState(() => isInAppWebView());
 
-  // 試用次數計算（未登入時使用）
   const [trialVisitsUsed, setTrialVisitsUsed] = useState(() => {
     if (typeof window === 'undefined') return 0;
     try {
@@ -193,22 +192,18 @@ export default function App() {
     }
   });
 
-  // 首次啟動金鑰鎖狀態
   const [licenseChecking, setLicenseChecking] = useState(false);
   const [isLicenseVerified, setIsLicenseVerified] = useState(false);
   const [keyInput, setKeyInput] = useState('');
   const [keySubmitting, setKeySubmitting] = useState(false);
   const [keyError, setKeyError] = useState('');
 
-  // 入塾悟道．金鐘護體條文關（每次登入僅跳 1 次）
   const [loginLawGateOpen, setLoginLawGateOpen] = useState(false);
   const [lawGatePassedThisSession, setLawGatePassedThisSession] = useState(false);
 
-  // 首頁簡介與特色彈窗
   const [introModalOpen, setIntroModalOpen] = useState(false);
   const [introShownThisSession, setIntroShownThisSession] = useState(false);
 
-  // 破關排程．武林戰報曆與 D-N / D+N
   const [examTargetDate, setExamTargetDate] = useState('2027-11-13');
   const [studyEvents, setStudyEvents] = useState([]);
   const examBadge = useMemo(
@@ -216,7 +211,6 @@ export default function App() {
     [examTargetDate]
   );
 
-  // 管理者金鑰控管狀態
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [adminNoteInput, setAdminNoteInput] = useState('');
   const [adminCreating, setAdminCreating] = useState(false);
@@ -822,7 +816,7 @@ export default function App() {
     { key: 'library', label: '藏經閣' },
     { key: 'practice', label: '演武練功場' },
     { key: 'essay', label: '翰林申論閣' },
-    { key: 'wrongbook', label: `雪恥(${wrongCount})` },
+    { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})` },
     { key: 'abacus', label: '神算錢莊' },
     { key: 'notes', label: '隨身秘笈' },
     { key: 'calendar', label: `戰報曆(${examBadge.label})` },
@@ -1275,7 +1269,7 @@ export default function App() {
                 key={tab.key}
                 type="button"
                 onClick={() => navigateScene(tab.key)}
-                className={`min-h-[34px] rounded-lg px-1.5 py-1 text-center text-[11px] font-bold leading-tight transition whitespace-nowrap overflow-hidden text-ellipsis ${
+                className={`min-h-[34px] rounded-lg px-1 py-1 text-center text-[10px] font-bold leading-tight transition whitespace-nowrap overflow-hidden text-ellipsis ${
                   scene === tab.key
                     ? 'bg-amber-800 text-amber-50 shadow-sm'
                     : 'bg-white/80 text-amber-950/90 border border-amber-900/15 hover:bg-amber-900/10'
