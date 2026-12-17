@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ShieldAlert,
   BookOpen,
@@ -6,16 +6,19 @@ import {
   CheckCircle2,
   Lock,
   AlertTriangle,
+  HelpCircle,
+  Lightbulb,
 } from 'lucide-react';
 import { generateQuickLoginLawCard } from '../../services/geminiService.js';
 
-function pickFeaturedArticle(lawLibrary = [], seedOffset = 0) {
+function pickRandomArticle(lawLibrary = [], avoidKey = '', nonce = 0) {
   const list = Array.isArray(lawLibrary) ? lawLibrary : [];
   const lawsWithArticles = list.filter(
     (law) => Array.isArray(law?.articles) && law.articles.length > 0
   );
   if (lawsWithArticles.length === 0) {
     return {
+      key: 'fallback',
       lawName: '不動產相關法規',
       articleNum: '核心條文',
       articleText:
@@ -23,16 +26,33 @@ function pickFeaturedArticle(lawLibrary = [], seedOffset = 0) {
     };
   }
 
-  const now = new Date();
-  const daySeed =
-    now.getFullYear() * 372 +
-    (now.getMonth() + 1) * 31 +
-    now.getDate() +
-    seedOffset;
-  const law = lawsWithArticles[daySeed % lawsWithArticles.length];
-  const art = law.articles[daySeed % law.articles.length];
+  let chosenLaw = null;
+  let chosenArt = null;
+  let chosenKey = '';
 
-  const rawNum = String(art?.num || '').trim();
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const entropy =
+      Math.floor(Math.random() * 1000000) +
+      Date.now() +
+      nonce * 7919 +
+      attempt * 104729;
+    const lawIdx = Math.abs(entropy) % lawsWithArticles.length;
+    const law = lawsWithArticles[lawIdx];
+    const artIdx =
+      Math.abs(Math.floor(entropy / 97) + attempt * 13) % law.articles.length;
+    const art = law.articles[artIdx];
+    const candidateKey = `${law.id || law.name}__${art?.num ?? artIdx}`;
+
+    chosenLaw = law;
+    chosenArt = art;
+    chosenKey = candidateKey;
+
+    if (!avoidKey || candidateKey !== avoidKey) {
+      break;
+    }
+  }
+
+  const rawNum = String(chosenArt?.num || '').trim();
   const formattedNum = rawNum
     ? /^第.+條/.test(rawNum)
       ? rawNum
@@ -40,9 +60,10 @@ function pickFeaturedArticle(lawLibrary = [], seedOffset = 0) {
     : '法條原文';
 
   return {
-    lawName: law.name || '不動產相關法規',
+    key: chosenKey,
+    lawName: chosenLaw?.name || '不動產相關法規',
     articleNum: formattedNum,
-    articleText: String(art?.text || '').trim(),
+    articleText: String(chosenArt?.text || '').trim(),
   };
 }
 
@@ -54,23 +75,19 @@ export default function ClassicLawGateModal({
 }) {
   const totalSeconds = Math.max(1, Number(seconds) || 10);
   const [remaining, setRemaining] = useState(totalSeconds);
-  const [sessionSeed, setSessionSeed] = useState(0);
+  const [drawNonce, setDrawNonce] = useState(0);
   const [aiCard, setAiCard] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const lastArticleKeyRef = useRef('');
 
-  const featured = useMemo(
-    () => pickFeaturedArticle(lawLibrary, sessionSeed),
-    [lawLibrary, sessionSeed]
-  );
-
-  // 每次開啟關卡時重設倒數與種子，倒數期間不可跳過
+  // 每次開啟關卡時產生新隨機種子，並避開與上一條重複
   useEffect(() => {
     if (!open) {
       setRemaining(totalSeconds);
       return undefined;
     }
 
-    setSessionSeed((s) => s + 1);
+    setDrawNonce((n) => n + 1);
     setRemaining(totalSeconds);
 
     const timer = setInterval(() => {
@@ -86,19 +103,29 @@ export default function ClassicLawGateModal({
     return () => clearInterval(timer);
   }, [open, totalSeconds]);
 
-  // 載入 AI 快速白話解析
+  const featured = useMemo(() => {
+    if (!open) {
+      return {
+        key: '',
+        lawName: '不動產相關法規',
+        articleNum: '核心條文',
+        articleText: '',
+      };
+    }
+    return pickRandomArticle(lawLibrary, lastArticleKeyRef.current, drawNonce);
+  }, [open, lawLibrary, drawNonce]);
+
+  useEffect(() => {
+    if (open && featured?.key) {
+      lastArticleKeyRef.current = featured.key;
+    }
+  }, [open, featured?.key]);
+
+  // 載入 AI 白話拆解（重點、迷思、考試陷阱）
   useEffect(() => {
     if (!open || !featured?.articleText) return undefined;
 
     let cancelled = false;
-    const fallbackCard = {
-      lawTitle: `${featured.lawName} ${featured.articleNum}`.trim(),
-      plain: featured.articleText,
-      examTip:
-        '請對照法條中的法定期間、比例門檻、例外情形與權利義務主體，留意考題常見的文字偷換與例外反推。',
-    };
-
-    setAiCard(fallbackCard);
     setAiLoading(true);
 
     generateQuickLoginLawCard({
@@ -108,16 +135,18 @@ export default function ClassicLawGateModal({
     })
       .then((res) => {
         if (cancelled) return;
-        if (res && (res.plain || res.examTip)) {
+        if (res) {
           setAiCard({
-            lawTitle: res.lawTitle || fallbackCard.lawTitle,
-            plain: res.plain || fallbackCard.plain,
-            examTip: res.examTip || fallbackCard.examTip,
+            lawTitle:
+              res.lawTitle || `${featured.lawName} ${featured.articleNum}`.trim(),
+            plain: res.plain || '',
+            myth: res.myth || '',
+            examTip: res.examTip || '',
           });
         }
       })
       .catch(() => {
-        // 保留 fallbackCard
+        // 由 service 內建智慧解析備援處理
       })
       .finally(() => {
         if (!cancelled) {
@@ -128,7 +157,7 @@ export default function ClassicLawGateModal({
     return () => {
       cancelled = true;
     };
-  }, [open, featured.lawName, featured.articleNum, featured.articleText]);
+  }, [open, featured.key, featured.lawName, featured.articleNum, featured.articleText]);
 
   if (!open) return null;
 
@@ -148,7 +177,7 @@ export default function ClassicLawGateModal({
       aria-labelledby="classic-law-gate-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/75 backdrop-blur-[2px]"
     >
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border-2 border-amber-900/40 bg-[#fffdf7] p-5 sm:p-7 shadow-2xl space-y-5">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border-2 border-amber-900/40 bg-[#fffdf7] p-5 sm:p-7 shadow-2xl space-y-4">
         <div className="flex items-start justify-between gap-3 border-b border-amber-900/15 pb-3.5">
           <div className="space-y-1 min-w-0">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-0.5 text-[11px] font-black text-amber-950">
@@ -162,7 +191,7 @@ export default function ClassicLawGateModal({
               入塾悟道．金鐘護體條文關
             </h2>
             <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-              先看原條文，再讀夫子白話拆解；倒數 {totalSeconds} 秒結束後才能繼續前行。
+              先看原條文，再掌握重點、迷思與考試陷阱；倒數 {totalSeconds} 秒結束後才能繼續前行。
             </p>
           </div>
 
@@ -175,7 +204,7 @@ export default function ClassicLawGateModal({
         </div>
 
         {/* 1. 原條文區塊 */}
-        <div className="rounded-2xl border-2 border-amber-900/20 bg-[#fffaf0] p-4 sm:p-5 space-y-2.5">
+        <div className="rounded-2xl border-2 border-amber-900/20 bg-[#fffaf0] p-4 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-amber-900">
             <span className="inline-flex items-center gap-1.5">
               <BookOpen className="h-4 w-4 text-amber-800 shrink-0" />
@@ -186,33 +215,53 @@ export default function ClassicLawGateModal({
             </span>
           </div>
 
-          <div className="rounded-xl border-l-4 border-amber-900 border border-amber-900/10 bg-white p-3.5 text-sm leading-8 font-semibold text-stone-900 whitespace-pre-line break-words">
+          <div className="rounded-xl border-l-4 border-amber-900 border border-amber-900/10 bg-white p-3 text-xs sm:text-sm leading-7 font-semibold text-stone-900 whitespace-pre-line break-words">
             {featured.articleText || '請對照法規原文研讀本條要件與例外。'}
           </div>
         </div>
 
-        {/* 2. AI 快速白話解析與考點提醒 */}
-        <div className="rounded-2xl border-2 border-sky-900/20 bg-gradient-to-b from-sky-50/70 to-white p-4 sm:p-5 space-y-3">
+        {/* 2. AI 白話拆解：重點、迷思、考試陷阱 */}
+        <div className="rounded-2xl border-2 border-sky-900/20 bg-gradient-to-b from-sky-50/70 to-white p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 border border-sky-300 px-3 py-0.5 text-[11px] font-black text-sky-950">
               <Sparkles className="h-3.5 w-3.5 text-sky-800 shrink-0" />
-              <span>AI 快速白話解析</span>
+              <span>夫子白話拆解：重點．迷思．陷阱</span>
             </span>
             <span className="text-[11px] font-bold text-stone-500">
-              {aiLoading ? '夫子拆解中…' : '白話拆解與考點'}
+              {aiLoading ? '夫子拆解中…' : '考前防雷重點'}
             </span>
           </div>
 
-          <div className="rounded-xl bg-white border border-sky-900/10 p-3.5 text-sm leading-7 text-stone-800 whitespace-pre-line break-words">
-            {aiCard?.plain || featured.articleText}
+          <div className="rounded-xl bg-white border border-sky-900/10 p-3 space-y-1">
+            <div className="inline-flex items-center gap-1 text-xs font-black text-sky-950">
+              <Lightbulb className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+              <span>核心重點提示</span>
+            </div>
+            <div className="text-xs sm:text-sm leading-relaxed text-stone-800 whitespace-pre-line break-words">
+              {aiCard?.plain || '夫子正在整理本條關鍵要件與數字指標…'}
+            </div>
           </div>
 
+          {aiCard?.myth && (
+            <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-3 space-y-1">
+              <div className="inline-flex items-center gap-1 text-xs font-black text-amber-950">
+                <HelpCircle className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+                <span>常見備考迷思</span>
+              </div>
+              <div className="text-xs leading-relaxed text-stone-800 whitespace-pre-line break-words">
+                {aiCard.myth}
+              </div>
+            </div>
+          )}
+
           {aiCard?.examTip && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50/90 p-3 text-xs leading-relaxed text-amber-950 flex items-start gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <div className="font-black">考場重點與陷阱提醒</div>
-                <div className="font-semibold">{aiCard.examTip}</div>
+            <div className="rounded-xl border border-rose-200 bg-rose-50/85 p-3 space-y-1">
+              <div className="inline-flex items-center gap-1 text-xs font-black text-rose-950">
+                <AlertTriangle className="h-3.5 w-3.5 text-rose-700 shrink-0" />
+                <span>考試陷阱與例外提醒</span>
+              </div>
+              <div className="text-xs leading-relaxed font-semibold text-rose-950 whitespace-pre-line break-words">
+                {aiCard.examTip}
               </div>
             </div>
           )}
