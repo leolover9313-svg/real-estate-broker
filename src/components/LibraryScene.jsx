@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Search,
@@ -14,6 +14,7 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronUp,
+  ArrowUp,
   ListFilter,
   Swords,
   Trash2,
@@ -439,6 +440,8 @@ export default function LibraryScene({
   const [savedNoticeKey, setSavedNoticeKey] = useState('');
   const [onlySavedMode, setOnlySavedMode] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [asideScrolledDown, setAsideScrolledDown] = useState(false);
+  const asideRef = useRef(null);
 
   useEffect(() => {
     setSavedAiMap(loadSavedLawAiMap());
@@ -519,6 +522,26 @@ export default function LibraryScene({
     () => formatArticleSpanHint(currentLaw?.articles || []),
     [currentLaw]
   );
+
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!el) return undefined;
+    const onAsideScroll = () => {
+      setAsideScrolledDown(el.scrollTop > 160);
+    };
+    el.addEventListener('scroll', onAsideScroll, { passive: true });
+    onAsideScroll();
+    return () => el.removeEventListener('scroll', onAsideScroll);
+  }, [filteredArticles.length, selectedLawId]);
+
+  const handleScrollLibraryTop = () => {
+    if (asideRef.current) {
+      asideRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   const handleSaveAiToNotesAndCache = async () => {
     if (!currentLaw || !activeArticle || !displayedAiResult || !cacheKey) return;
@@ -857,75 +880,94 @@ export default function LibraryScene({
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <aside className="hidden lg:block lg:col-span-4 rounded-3xl border-2 border-amber-900/15 bg-white p-3.5 shadow-sm space-y-2 max-h-[75vh] overflow-y-auto">
-          <div className="text-[11px] font-extrabold text-amber-900 px-1 pb-1.5 border-b border-amber-900/10 flex items-center justify-between">
-            <span>符合條文（{filteredArticles.length} 條次）</span>
-            <span className="text-emerald-800">
-              已收藏 {currentLawSavedCount} / {totalLawArticles} 條次
-            </span>
-          </div>
-
-          {filteredArticles.length === 0 ? (
-            <div className="p-4 text-center text-xs text-stone-500">
-              目前篩選條件下沒有符合的條文。
+        <div className="hidden lg:block lg:col-span-4 relative">
+          <aside
+            ref={asideRef}
+            className="rounded-3xl border-2 border-amber-900/15 bg-white p-3.5 shadow-sm space-y-2 max-h-[75vh] overflow-y-auto"
+          >
+            <div className="text-[11px] font-extrabold text-amber-900 px-1 pb-1.5 border-b border-amber-900/10 flex items-center justify-between">
+              <span>符合條文（{filteredArticles.length} 條次）</span>
+              <span className="text-emerald-800">
+                已收藏 {currentLawSavedCount} / {totalLawArticles} 條次
+              </span>
             </div>
-          ) : (
-            <div className="space-y-1.5">
-              {filteredArticles.map((art) => {
-                const isActive = activeArticle?.num === art.num;
-                const hasSaved = Boolean(
-                  savedAiMap[`${currentLaw?.id}_${art.num}`]
-                );
-                const fullLabel = formatFullArticleLabel(art.num);
-                const snippet = cleanKeyword
-                  ? extractMatchSnippet(art.text, cleanKeyword, 26)
-                  : '';
 
-                return (
-                  <button
-                    key={art.num}
-                    type="button"
-                    onClick={() => handleSelectArticle(art.num)}
-                    className={`w-full text-left rounded-xl px-3 py-2 text-xs transition cursor-pointer space-y-0.5 ${
-                      isActive
-                        ? 'bg-amber-900 text-amber-50 font-black shadow-2xs'
-                        : 'bg-[#fffdf8] text-stone-800 border border-amber-900/10 hover:bg-amber-50 font-bold'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate">{fullLabel}</span>
-                      {hasSaved && (
-                        <span
-                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                            isActive
-                              ? 'bg-emerald-300 text-emerald-950'
-                              : 'bg-emerald-100 text-emerald-900'
+            {filteredArticles.length === 0 ? (
+              <div className="p-4 text-center text-xs text-stone-500">
+                目前篩選條件下沒有符合的條文。
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {filteredArticles.map((art) => {
+                  const isActive = activeArticle?.num === art.num;
+                  const hasSaved = Boolean(
+                    savedAiMap[`${currentLaw?.id}_${art.num}`]
+                  );
+                  const fullLabel = formatFullArticleLabel(art.num);
+                  const snippet = cleanKeyword
+                    ? extractMatchSnippet(art.text, cleanKeyword, 26)
+                    : '';
+
+                  return (
+                    <button
+                      key={art.num}
+                      type="button"
+                      onClick={() => handleSelectArticle(art.num)}
+                      className={`w-full text-left rounded-xl px-3 py-2 text-xs transition cursor-pointer space-y-0.5 ${
+                        isActive
+                          ? 'bg-amber-900 text-amber-50 font-black shadow-2xs'
+                          : 'bg-[#fffdf8] text-stone-800 border border-amber-900/10 hover:bg-amber-50 font-bold'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate">{fullLabel}</span>
+                        {hasSaved && (
+                          <span
+                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                              isActive
+                                ? 'bg-emerald-300 text-emerald-950'
+                                : 'bg-emerald-100 text-emerald-900'
+                            }`}
+                          >
+                            已藏
+                          </span>
+                        )}
+                      </div>
+                      {cleanKeyword && snippet && (
+                        <div
+                          className={`text-[11px] leading-snug ${
+                            isActive ? 'text-amber-100' : 'text-stone-600'
                           }`}
                         >
-                          已藏
-                        </span>
+                          {renderHighlightedText(snippet, {
+                            keyword: cleanKeyword,
+                            highlightBgClass: isActive
+                              ? 'bg-amber-300 text-amber-950'
+                              : 'bg-amber-200/90 text-amber-950',
+                          })}
+                        </div>
                       )}
-                    </div>
-                    {cleanKeyword && snippet && (
-                      <div
-                        className={`text-[11px] leading-snug ${
-                          isActive ? 'text-amber-100' : 'text-stone-600'
-                        }`}
-                      >
-                        {renderHighlightedText(snippet, {
-                          keyword: cleanKeyword,
-                          highlightBgClass: isActive
-                            ? 'bg-amber-300 text-amber-950'
-                            : 'bg-amber-200/90 text-amber-950',
-                        })}
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
+
+          {/* 監聽條文清單內部捲動：捲動超過 160px 即顯示快速回頂按鈕 */}
+          {asideScrolledDown && (
+            <button
+              type="button"
+              onClick={handleScrollLibraryTop}
+              aria-label="回到條文清單頂部"
+              title="回到條文清單頂部"
+              className="absolute bottom-4 right-5 z-20 inline-flex items-center gap-1 rounded-full border border-amber-900/30 bg-amber-900 px-3 py-1.5 text-[11px] font-black text-amber-50 shadow-md hover:bg-amber-950 cursor-pointer"
+            >
+              <ArrowUp className="h-3.5 w-3.5 shrink-0" />
+              <span>回頂部</span>
+            </button>
           )}
-        </aside>
+        </div>
 
         <div className="lg:col-span-8 space-y-4">
           {!activeArticle ? (
