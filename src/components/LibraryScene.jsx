@@ -12,11 +12,12 @@ import {
   ShieldCheck,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   ListFilter,
   Swords,
   Trash2,
 } from 'lucide-react';
-import { getDisplayArticleCount } from '../utils/lawLibrary.js';
 
 const SAVED_AI_STORAGE_KEY = 'qbro_saved_law_ai_v1';
 
@@ -47,11 +48,45 @@ function formatFullArticleLabel(rawNum) {
   return `第 ${s} 條`;
 }
 
-function renderInlineHighlight(text, accentTextClass = 'text-amber-950') {
+function escapeRegExp(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 關鍵字 Highlight 渲染（支援搜尋關鍵字高亮與 **粗體**／箭頭）
+ */
+function renderHighlightedText(
+  text,
+  {
+    keyword = '',
+    accentTextClass = 'text-amber-950',
+    highlightBgClass = 'bg-amber-200/90 text-amber-950',
+  } = {}
+) {
   const normalized = String(text || '')
     .replace(/\$\s*\\rightarrow\s*\$/g, ' → ')
     .replace(/\\rightarrow/g, ' → ')
     .replace(/\s*->\s*/g, ' → ');
+
+  const cleanKw = String(keyword || '').trim();
+  if (cleanKw) {
+    const regex = new RegExp(`(${escapeRegExp(cleanKw)})`, 'gi');
+    const parts = normalized.split(regex);
+    return parts.map((part, idx) => {
+      if (!part) return null;
+      if (part.toLowerCase() === cleanKw.toLowerCase()) {
+        return (
+          <mark
+            key={idx}
+            className={`rounded px-1 py-0.2 font-black ${highlightBgClass}`}
+          >
+            {part}
+          </mark>
+        );
+      }
+      return <React.Fragment key={idx}>{part}</React.Fragment>;
+    });
+  }
 
   const tokens = normalized.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
   return tokens.map((part, idx) => {
@@ -67,6 +102,31 @@ function renderInlineHighlight(text, accentTextClass = 'text-amber-950') {
     }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
+}
+
+/**
+ * 擷取搜尋命中片段（前後各留約 28 字）
+ */
+function extractMatchSnippet(text, keyword, radius = 28) {
+  const plain = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!plain) return '';
+  const kw = String(keyword || '').trim();
+  if (!kw) {
+    return plain.length > radius * 2 ? `${plain.slice(0, radius * 2)}…` : plain;
+  }
+
+  const lowerPlain = plain.toLowerCase();
+  const lowerKw = kw.toLowerCase();
+  const hitIdx = lowerPlain.indexOf(lowerKw);
+  if (hitIdx < 0) {
+    return plain.length > radius * 2 ? `${plain.slice(0, radius * 2)}…` : plain;
+  }
+
+  const start = Math.max(0, hitIdx - radius);
+  const end = Math.min(plain.length, hitIdx + kw.length + radius);
+  const prefix = start > 0 ? '…' : '';
+  const suffix = end < plain.length ? '…' : '';
+  return `${prefix}${plain.slice(start, end)}${suffix}`;
 }
 
 function RichLawSegment({ segment, segIndex }) {
@@ -122,7 +182,7 @@ function RichLawSegment({ segment, segIndex }) {
         <div
           className={`rounded-r-xl px-3.5 py-2 text-sm sm:text-base font-black tracking-wide ${barClass}`}
         >
-          {renderInlineHighlight(segment.title, accentTextClass)}
+          {renderHighlightedText(segment.title, { accentTextClass })}
         </div>
       )}
 
@@ -137,10 +197,9 @@ function RichLawSegment({ segment, segIndex }) {
                 key={i}
                 className={`pt-1 text-sm sm:text-base font-black border-b border-stone-200 pb-1 ${accentTextClass}`}
               >
-                {renderInlineHighlight(
-                  trimmed.replace(/^#{1,4}\s+/, ''),
-                  accentTextClass
-                )}
+                {renderHighlightedText(trimmed.replace(/^#{1,4}\s+/, ''), {
+                  accentTextClass,
+                })}
               </div>
             );
           }
@@ -157,10 +216,9 @@ function RichLawSegment({ segment, segIndex }) {
                   }`}
                 />
                 <span className="flex-1 leading-7">
-                  {renderInlineHighlight(
-                    trimmed.replace(/^[-*•]\s+/, ''),
-                    accentTextClass
-                  )}
+                  {renderHighlightedText(trimmed.replace(/^[-*•]\s+/, ''), {
+                    accentTextClass,
+                  })}
                 </span>
               </div>
             );
@@ -171,7 +229,7 @@ function RichLawSegment({ segment, segIndex }) {
               key={i}
               className="rounded-xl bg-white/85 border border-stone-200/70 px-3.5 py-2.5 leading-7"
             >
-              {renderInlineHighlight(trimmed, accentTextClass)}
+              {renderHighlightedText(trimmed, { accentTextClass })}
             </p>
           );
         })}
@@ -206,6 +264,8 @@ export default function LibraryScene({
   const [savedAiMap, setSavedAiMap] = useState(loadSavedLawAiMap);
   const [savedNoticeKey, setSavedNoticeKey] = useState('');
   const [onlySavedMode, setOnlySavedMode] = useState(false);
+  // 手機版預設收合條文目錄抽屜，內容優先顯示
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   useEffect(() => {
     setSavedAiMap(loadSavedLawAiMap());
@@ -227,8 +287,10 @@ export default function LibraryScene({
     return Array.from(set);
   }, [currentLaw]);
 
+  const cleanKeyword = String(searchTerm || '').trim();
+
   const filteredArticles = useMemo(() => {
-    const kw = String(searchTerm || '').trim().toLowerCase();
+    const kw = cleanKeyword.toLowerCase();
     return (currentLaw?.articles || []).filter((art) => {
       if (selectedChapter !== '全部' && art.chapter !== selectedChapter) {
         return false;
@@ -238,12 +300,14 @@ export default function LibraryScene({
         if (!savedAiMap[artKey]) return false;
       }
       if (kw) {
-        const hay = `${art.num || ''} ${art.chapter || ''} ${art.text || ''}`.toLowerCase();
+        const hay = `${art.num || ''} ${art.chapter || ''} ${
+          art.text || ''
+        }`.toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
     });
-  }, [currentLaw, selectedChapter, searchTerm, onlySavedMode, savedAiMap]);
+  }, [currentLaw, selectedChapter, cleanKeyword, onlySavedMode, savedAiMap]);
 
   const activeIndex = useMemo(() => {
     if (!filteredArticles.length) return -1;
@@ -267,13 +331,13 @@ export default function LibraryScene({
   const drawnQuiz = cacheKey ? drawnQuizByKey[cacheKey] : null;
   const selectedQuizOpt = cacheKey ? drawnAnswerByKey[cacheKey] : undefined;
 
+  // 全部用條文陣列長度動態計算
+  const totalLawArticles = (currentLaw?.articles || []).length;
   const currentLawSavedCount = useMemo(() => {
     return Object.keys(savedAiMap).filter((k) =>
       k.startsWith(`${currentLaw?.id}_`)
     ).length;
   }, [savedAiMap, currentLaw]);
-
-  const totalLawArticles = (currentLaw?.articles || []).length;
   const remainingArticles = Math.max(0, totalLawArticles - currentLawSavedCount);
   const progressPercent =
     totalLawArticles > 0
@@ -318,7 +382,6 @@ export default function LibraryScene({
     setTimeout(() => setSavedNoticeKey(''), 2500);
   };
 
-  // 手動刪除單一條文的已收藏解析
   const handleDeleteSavedArticle = () => {
     if (!cacheKey || !savedAiMap[cacheKey]) return;
     const nextMap = { ...savedAiMap };
@@ -327,7 +390,6 @@ export default function LibraryScene({
     saveSavedLawAiMap(nextMap);
   };
 
-  // 手動清除目前這部法規的所有收藏解析
   const handleClearCurrentLawSaved = () => {
     if (!currentLaw?.id || currentLawSavedCount === 0) return;
     const prefix = `${currentLaw.id}_`;
@@ -350,8 +412,15 @@ export default function LibraryScene({
     }
   };
 
+  const handleSelectArticle = (num) => {
+    setActiveArticleNum(num);
+    if (setAiError) setAiError('');
+    setMobileDrawerOpen(false);
+  };
+
   return (
     <div className="space-y-4">
+      {/* 頂部法典選擇、章節、搜尋與進度 */}
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -388,11 +457,14 @@ export default function LibraryScene({
             }}
             className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-stone-900 focus:border-amber-700 focus:outline-none"
           >
-            {normalizedLawLibrary.map((law) => (
-              <option key={law.id} value={law.id}>
-                {law.name}（{getDisplayArticleCount(law)} 條）
-              </option>
-            ))}
+            {normalizedLawLibrary.map((law) => {
+              const dynCount = (law.articles || []).length;
+              return (
+                <option key={law.id} value={law.id}>
+                  {law.name}（{dynCount} 條）
+                </option>
+              );
+            })}
           </select>
 
           <select
@@ -419,14 +491,14 @@ export default function LibraryScene({
           </div>
         </div>
 
-        {/* 國考修煉壓力條 */}
+        {/* 動態計算修煉進度條 */}
         <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-r from-[#fffaf0] to-[#f8ebd2]/70 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
             <div className="flex items-center gap-1.5 font-black text-amber-950">
               <Swords className="h-4 w-4 text-amber-800 shrink-0" />
               <span className="whitespace-nowrap">
                 {activeIndex >= 0
-                  ? `正啃第 ${activeIndex + 1} / ${filteredArticles.length} 條`
+                  ? `目前第 ${activeIndex + 1} / ${filteredArticles.length} 條`
                   : '無符合條文'}
               </span>
             </div>
@@ -436,7 +508,7 @@ export default function LibraryScene({
           </div>
 
           <div className="text-[11px] font-extrabold text-rose-800">
-            本典剩餘 {remainingArticles} 條未收藏
+            本典共 {totalLawArticles} 條，剩餘 {remainingArticles} 條未收藏
           </div>
 
           <div className="h-2 w-full overflow-hidden rounded-full bg-amber-950/10">
@@ -447,16 +519,13 @@ export default function LibraryScene({
           </div>
         </div>
 
-        {/* 精簡條號跳轉列 */}
+        {/* 精簡跳轉列＋手機版可展開條文目錄抽屜開關 */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fffaf0] border border-amber-900/15 p-2.5">
-          <div className="flex items-center gap-1.5 flex-1 min-w-[210px]">
+          <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
             <ListFilter className="h-4 w-4 text-amber-800 shrink-0" />
             <select
               value={activeArticle?.num || ''}
-              onChange={(e) => {
-                setActiveArticleNum(e.target.value);
-                if (setAiError) setAiError('');
-              }}
+              onChange={(e) => handleSelectArticle(e.target.value)}
               aria-label="快速跳轉條號"
               className="flex-1 min-h-[36px] rounded-xl border border-amber-900/20 bg-white px-2.5 py-1 text-xs font-black text-amber-950 focus:border-amber-700 focus:outline-none"
             >
@@ -467,9 +536,14 @@ export default function LibraryScene({
                   const hasSaved = Boolean(
                     savedAiMap[`${currentLaw?.id}_${art.num}`]
                   );
+                  const snippet = cleanKeyword
+                    ? ` — ${extractMatchSnippet(art.text, cleanKeyword, 14)}`
+                    : '';
                   return (
                     <option key={art.num} value={art.num}>
-                      {formatFullArticleLabel(art.num)} {hasSaved ? '★已藏' : ''}
+                      {formatFullArticleLabel(art.num)}
+                      {hasSaved ? ' ★已藏' : ''}
+                      {snippet}
                     </option>
                   );
                 })
@@ -498,7 +572,21 @@ export default function LibraryScene({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {/* 手機版條文目錄抽屜展開／收合按鈕 */}
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen((prev) => !prev)}
+              className="lg:hidden min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-amber-900/25 bg-white px-2.5 py-1 text-[11px] font-black text-amber-950 hover:bg-amber-50 cursor-pointer whitespace-nowrap"
+            >
+              <span>條文目錄（{filteredArticles.length}）</span>
+              {mobileDrawerOpen ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => setOnlySavedMode((prev) => !prev)}
@@ -524,252 +612,363 @@ export default function LibraryScene({
           </div>
         </div>
 
-        {/* 完整「第 X 條」快選格 */}
-        {filteredArticles.length > 0 && (
-          <div className="max-h-32 overflow-y-auto rounded-2xl border border-amber-900/10 bg-[#fffdf9] p-2">
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5">
+        {/* 手機版可展開條文目錄抽屜（預設收合，不擋內文） */}
+        {mobileDrawerOpen && (
+          <div className="lg:hidden max-h-64 overflow-y-auto rounded-2xl border-2 border-amber-900/20 bg-[#fffdf9] p-2.5 space-y-1.5">
+            {filteredArticles.length === 0 ? (
+              <div className="p-3 text-center text-xs text-stone-500">
+                無符合條文
+              </div>
+            ) : (
+              filteredArticles.map((art) => {
+                const isActive = activeArticle?.num === art.num;
+                const hasSaved = Boolean(
+                  savedAiMap[`${currentLaw?.id}_${art.num}`]
+                );
+                const fullLabel = formatFullArticleLabel(art.num);
+                const snippet = extractMatchSnippet(art.text, cleanKeyword, 24);
+
+                return (
+                  <button
+                    key={art.num}
+                    type="button"
+                    onClick={() => handleSelectArticle(art.num)}
+                    className={`w-full text-left rounded-xl px-3 py-2 text-xs transition cursor-pointer space-y-0.5 ${
+                      isActive
+                        ? 'bg-amber-900 text-amber-50 font-black'
+                        : 'bg-white text-stone-800 border border-amber-900/10 hover:bg-amber-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black">{fullLabel}</span>
+                      {hasSaved && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                            isActive
+                              ? 'bg-emerald-300 text-emerald-950'
+                              : 'bg-emerald-100 text-emerald-900'
+                          }`}
+                        >
+                          已藏
+                        </span>
+                      )}
+                    </div>
+                    {cleanKeyword && snippet && (
+                      <div
+                        className={`text-[11px] leading-snug ${
+                          isActive ? 'text-amber-100' : 'text-stone-600'
+                        }`}
+                      >
+                        {renderHighlightedText(snippet, {
+                          keyword: cleanKeyword,
+                          highlightBgClass: isActive
+                            ? 'bg-amber-300 text-amber-950'
+                            : 'bg-amber-200/90 text-amber-950',
+                        })}
+                      </div>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 主體：手機版內容優先（order-1），桌面版維持左右雙欄（lg:grid-cols-12） */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* 桌面左側條文目錄欄（手機版改由上方可展開抽屜提供） */}
+        <aside className="hidden lg:block lg:col-span-4 rounded-3xl border-2 border-amber-900/15 bg-white p-3.5 shadow-sm space-y-2 max-h-[75vh] overflow-y-auto">
+          <div className="text-[11px] font-extrabold text-amber-900 px-1 pb-1.5 border-b border-amber-900/10 flex items-center justify-between">
+            <span>符合條文（{filteredArticles.length} 條）</span>
+            <span className="text-emerald-800">
+              已收藏 {currentLawSavedCount} / {totalLawArticles} 條
+            </span>
+          </div>
+
+          {filteredArticles.length === 0 ? (
+            <div className="p-4 text-center text-xs text-stone-500">
+              目前篩選條件下沒有符合的條文。
+            </div>
+          ) : (
+            <div className="space-y-1.5">
               {filteredArticles.map((art) => {
                 const isActive = activeArticle?.num === art.num;
                 const hasSaved = Boolean(
                   savedAiMap[`${currentLaw?.id}_${art.num}`]
                 );
                 const fullLabel = formatFullArticleLabel(art.num);
+                const snippet = cleanKeyword
+                  ? extractMatchSnippet(art.text, cleanKeyword, 26)
+                  : '';
+
                 return (
                   <button
                     key={art.num}
                     type="button"
-                    onClick={() => {
-                      setActiveArticleNum(art.num);
-                      if (setAiError) setAiError('');
-                    }}
-                    className={`min-h-[34px] rounded-lg px-2 py-1 text-[11px] sm:text-xs font-extrabold truncate transition cursor-pointer ${
+                    onClick={() => handleSelectArticle(art.num)}
+                    className={`w-full text-left rounded-xl px-3 py-2 text-xs transition cursor-pointer space-y-0.5 ${
                       isActive
-                        ? 'bg-amber-900 text-amber-50 shadow-2xs font-black'
-                        : hasSaved
-                        ? 'bg-emerald-100/90 text-emerald-950 border border-emerald-700/30 hover:bg-emerald-200/70'
-                        : 'bg-white text-stone-800 border border-amber-900/15 hover:bg-amber-50'
+                        ? 'bg-amber-900 text-amber-50 font-black shadow-2xs'
+                        : 'bg-[#fffdf8] text-stone-800 border border-amber-900/10 hover:bg-amber-50 font-bold'
                     }`}
-                    title={fullLabel}
                   >
-                    {fullLabel}
-                    {hasSaved && !isActive ? ' ★' : ''}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate">{fullLabel}</span>
+                      {hasSaved && (
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                            isActive
+                              ? 'bg-emerald-300 text-emerald-950'
+                              : 'bg-emerald-100 text-emerald-900'
+                          }`}
+                        >
+                          已藏
+                        </span>
+                      )}
+                    </div>
+                    {cleanKeyword && snippet && (
+                      <div
+                        className={`text-[11px] leading-snug ${
+                          isActive ? 'text-amber-100' : 'text-stone-600'
+                        }`}
+                      >
+                        {renderHighlightedText(snippet, {
+                          keyword: cleanKeyword,
+                          highlightBgClass: isActive
+                            ? 'bg-amber-300 text-amber-950'
+                            : 'bg-amber-200/90 text-amber-950',
+                        })}
+                      </div>
+                    )}
                   </button>
                 );
               })}
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </aside>
 
-      {/* 條文原文與 AI 拆解 */}
-      {!activeArticle ? (
-        <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-8 text-center text-xs text-stone-500">
-          目前篩選條件下沒有符合的條文，可切換章節或取消「只看已收藏」。
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <article className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
-              <div className="space-y-0.5">
-                <div className="text-xs font-extrabold text-amber-800">
-                  {currentLaw?.name}{' '}
-                  {activeArticle.chapter ? `｜ ${activeArticle.chapter}` : ''}
-                </div>
-                <h2 className="text-lg sm:text-xl font-black text-amber-950">
-                  {formatFullArticleLabel(activeArticle.num)}
-                </h2>
-              </div>
-
-              {savedAiResult && (
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-3 py-1 text-[11px] font-black text-emerald-950">
-                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
-                    <span>已收藏解析・免消耗 Token</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleDeleteSavedArticle}
-                    className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
-                  >
-                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                    <span>刪除收藏</span>
-                  </button>
-                </div>
-              )}
+        {/* 右側／手機首屏優先：條文原文與 AI 白話拆解 */}
+        <div className="lg:col-span-8 space-y-4">
+          {!activeArticle ? (
+            <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-8 text-center text-xs text-stone-500">
+              目前篩選條件下沒有符合的條文，可切換章節或取消「只看已收藏」。
             </div>
+          ) : (
+            <>
+              <article className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-extrabold text-amber-800">
+                      {currentLaw?.name}{' '}
+                      {activeArticle.chapter ? `｜ ${activeArticle.chapter}` : ''}
+                    </div>
+                    <h2 className="text-lg sm:text-xl font-black text-amber-950">
+                      {formatFullArticleLabel(activeArticle.num)}
+                    </h2>
+                  </div>
 
-            <div className="rounded-2xl border-l-4 border-amber-900 bg-[#fffdf7] border border-amber-900/15 p-4 text-sm sm:text-base font-semibold leading-8 text-stone-900 whitespace-pre-line break-words">
-              {activeArticle.text}
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              {isUsingSavedCache ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleSaveAiToNotesAndCache}
-                    className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-black text-emerald-50 hover:bg-emerald-900 cursor-pointer"
-                  >
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span>
-                      {savedNoticeKey === cacheKey
-                        ? '已再次同步至隨身秘笈！'
-                        : '已優先載入收藏解析（點此再存一份筆記）'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onAskMaster(currentLaw, activeArticle, true)}
-                    disabled={isLoading}
-                    className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-900/25 bg-white px-4 py-2 text-xs font-extrabold text-stone-700 hover:bg-amber-50 disabled:opacity-60 cursor-pointer whitespace-nowrap"
-                  >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 shrink-0 ${
-                        isLoading ? 'animate-spin' : ''
-                      }`}
-                    />
-                    <span>{isLoading ? '生成中...' : '重跑 AI 覆蓋（耗 Token）'}</span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onAskMaster(currentLaw, activeArticle, Boolean(freshAiResult))
-                    }
-                    disabled={isLoading}
-                    className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-900 to-amber-800 px-4 py-2.5 text-xs sm:text-sm font-black text-amber-50 shadow hover:brightness-110 disabled:opacity-60 cursor-pointer"
-                  >
-                    {isLoading ? (
-                      <>
-                        <RefreshCw className="h-4 w-4 animate-spin shrink-0" />
-                        <span>夫子正在白話拆解與準備情境...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-4 w-4 text-amber-300 shrink-0" />
-                        <span>
-                          {freshAiResult
-                            ? '重新請夫子白話解說與情境'
-                            : '請夫子白話解說與情境'}
-                        </span>
-                      </>
-                    )}
-                  </button>
-
-                  {displayedAiResult && (
-                    <button
-                      type="button"
-                      onClick={handleSaveAiToNotesAndCache}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-emerald-700/40 bg-emerald-50 px-4 py-2.5 text-xs font-black text-emerald-950 hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
-                    >
-                      {savedNoticeKey === cacheKey ? (
-                        <>
-                          <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
-                          <span>已收納並快取！</span>
-                        </>
-                      ) : (
-                        <>
-                          <BookmarkPlus className="h-4 w-4 text-emerald-800 shrink-0" />
-                          <span>收納進隨身秘笈（下次免 AI）</span>
-                        </>
-                      )}
-                    </button>
+                  {savedAiResult && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-3 py-1 text-[11px] font-black text-emerald-950">
+                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
+                        <span>已收藏解析・免消耗 Token</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleDeleteSavedArticle}
+                        className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                        <span>刪除收藏</span>
+                      </button>
+                    </div>
                   )}
-                </>
-              )}
-            </div>
-
-            {aiError && (
-              <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-900">
-                {aiError}
-              </div>
-            )}
-
-            {displayedAiResult && (
-              <div className="space-y-3.5 pt-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-stone-500">
-                  <span>
-                    {isUsingSavedCache
-                      ? '來源：已收藏秘笈快取（未消耗本次 API Token）'
-                      : `來源：AI 夫子即時解析（模型：${displayedAiResult.usedModel || 'Gemini'}）`}
-                  </span>
                 </div>
 
-                {(displayedAiResult.plainSegments || []).map((seg, idx) => (
-                  <RichLawSegment key={idx} segment={seg} segIndex={idx} />
-                ))}
-              </div>
-            )}
-          </article>
-
-          {drawnQuiz && (
-            <section className="rounded-2xl sm:rounded-3xl border-2 border-sky-900/20 bg-gradient-to-b from-sky-50/70 to-white p-4 sm:p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs sm:text-sm font-black text-sky-950">
-                  隨堂歷屆試題抽考
+                <div className="rounded-2xl border-l-4 border-amber-900 bg-[#fffdf7] border border-amber-900/15 p-4 text-sm sm:text-base font-semibold leading-8 text-stone-900 whitespace-pre-line break-words">
+                  {renderHighlightedText(activeArticle.text, {
+                    keyword: cleanKeyword,
+                  })}
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onRedrawInstantQuiz(cacheKey, currentLaw, activeArticle)
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg border border-sky-900/20 bg-white px-2.5 py-1 text-xs font-bold text-sky-900 hover:bg-sky-50 cursor-pointer"
-                >
-                  <Shuffle className="h-3.5 w-3.5" />
-                  <span>換一題</span>
-                </button>
-              </div>
 
-              <div className="text-xs sm:text-sm font-bold text-stone-900 leading-relaxed">
-                {drawnQuiz.question}
-              </div>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  {isUsingSavedCache ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleSaveAiToNotesAndCache}
+                        className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-black text-emerald-50 hover:bg-emerald-900 cursor-pointer"
+                      >
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span>
+                          {savedNoticeKey === cacheKey
+                            ? '已再次同步至隨身秘笈！'
+                            : '已優先載入收藏解析（點此再存一份筆記）'}
+                        </span>
+                      </button>
 
-              <div className="space-y-1.5">
-                {(drawnQuiz.options || []).map((opt, idx) => {
-                  const chosen = selectedQuizOpt === idx;
-                  const isAns =
-                    drawnQuiz.answerIndex === idx || drawnQuiz.answer === idx;
-                  const showResult = selectedQuizOpt !== undefined;
-
-                  let btnStyle =
-                    'border-stone-200 bg-white text-stone-800 hover:bg-sky-50';
-                  if (showResult) {
-                    if (isAns) {
-                      btnStyle =
-                        'border-emerald-600 bg-emerald-50 text-emerald-950 font-black';
-                    } else if (chosen && !isAns) {
-                      btnStyle =
-                        'border-rose-500 bg-rose-50 text-rose-950 font-bold';
-                    }
-                  }
-
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setDrawnAnswerByKey((prev) => ({
-                          ...prev,
-                          [cacheKey]: idx,
-                        }));
-                        if (!isAns && onRecordWrongQuestion && drawnQuiz.id) {
-                          onRecordWrongQuestion(drawnQuiz.id);
+                      <button
+                        type="button"
+                        onClick={() => onAskMaster(currentLaw, activeArticle, true)}
+                        disabled={isLoading}
+                        className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-900/25 bg-white px-4 py-2 text-xs font-extrabold text-stone-700 hover:bg-amber-50 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            isLoading ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>{isLoading ? '生成中...' : '重跑 AI 覆蓋（耗 Token）'}</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAskMaster(
+                            currentLaw,
+                            activeArticle,
+                            Boolean(freshAiResult)
+                          )
                         }
-                      }}
-                      className={`w-full text-left rounded-xl border-2 px-3.5 py-2.5 text-xs sm:text-sm transition cursor-pointer ${btnStyle}`}
+                        disabled={isLoading}
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-900 to-amber-800 px-4 py-2.5 text-xs sm:text-sm font-black text-amber-50 shadow hover:brightness-110 disabled:opacity-60 cursor-pointer"
+                      >
+                        {isLoading ? (
+                          <>
+                            <RefreshCw className="h-4 w-4 animate-spin shrink-0" />
+                            <span>夫子正在白話拆解與準備情境...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-4 w-4 text-amber-300 shrink-0" />
+                            <span>
+                              {freshAiResult
+                                ? '重新請夫子白話解說與情境'
+                                : '請夫子白話解說與情境'}
+                            </span>
+                          </>
+                        )}
+                      </button>
+
+                      {displayedAiResult && (
+                        <button
+                          type="button"
+                          onClick={handleSaveAiToNotesAndCache}
+                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-emerald-700/40 bg-emerald-50 px-4 py-2.5 text-xs font-black text-emerald-950 hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
+                        >
+                          {savedNoticeKey === cacheKey ? (
+                            <>
+                              <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                              <span>已收納並快取！</span>
+                            </>
+                          ) : (
+                            <>
+                              <BookmarkPlus className="h-4 w-4 text-emerald-800 shrink-0" />
+                              <span>收納進隨身秘笈（下次免 AI）</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {aiError && (
+                  <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-900">
+                    {aiError}
+                  </div>
+                )}
+
+                {displayedAiResult && (
+                  <div className="space-y-3.5 pt-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-stone-500">
+                      <span>
+                        {isUsingSavedCache
+                          ? '來源：已收藏秘笈快取（未消耗本次 API Token）'
+                          : `來源：AI 夫子即時解析（模型：${
+                              displayedAiResult.usedModel || 'Gemini'
+                            }）`}
+                      </span>
+                    </div>
+
+                    {(displayedAiResult.plainSegments || []).map((seg, idx) => (
+                      <RichLawSegment key={idx} segment={seg} segIndex={idx} />
+                    ))}
+                  </div>
+                )}
+              </article>
+
+              {drawnQuiz && (
+                <section className="rounded-2xl sm:rounded-3xl border-2 border-sky-900/20 bg-gradient-to-b from-sky-50/70 to-white p-4 sm:p-5 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs sm:text-sm font-black text-sky-950">
+                      隨堂歷屆試題抽考
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onRedrawInstantQuiz(cacheKey, currentLaw, activeArticle)
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-sky-900/20 bg-white px-2.5 py-1 text-xs font-bold text-sky-900 hover:bg-sky-50 cursor-pointer"
                     >
-                      {opt}
+                      <Shuffle className="h-3.5 w-3.5" />
+                      <span>換一題</span>
                     </button>
-                  );
-                })}
-              </div>
-            </section>
+                  </div>
+
+                  <div className="text-xs sm:text-sm font-bold text-stone-900 leading-relaxed">
+                    {drawnQuiz.question}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {(drawnQuiz.options || []).map((opt, idx) => {
+                      const chosen = selectedQuizOpt === idx;
+                      const isAns =
+                        drawnQuiz.answerIndex === idx ||
+                        drawnQuiz.answer === idx;
+                      const showResult = selectedQuizOpt !== undefined;
+
+                      let btnStyle =
+                        'border-stone-200 bg-white text-stone-800 hover:bg-sky-50';
+                      if (showResult) {
+                        if (isAns) {
+                          btnStyle =
+                            'border-emerald-600 bg-emerald-50 text-emerald-950 font-black';
+                        } else if (chosen && !isAns) {
+                          btnStyle =
+                            'border-rose-500 bg-rose-50 text-rose-950 font-bold';
+                        }
+                      }
+
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            setDrawnAnswerByKey((prev) => ({
+                              ...prev,
+                              [cacheKey]: idx,
+                            }));
+                            if (!isAns && onRecordWrongQuestion && drawnQuiz.id) {
+                              onRecordWrongQuestion(drawnQuiz.id);
+                            }
+                          }}
+                          className={`w-full text-left rounded-xl border-2 px-3.5 py-2.5 text-xs sm:text-sm transition cursor-pointer ${btnStyle}`}
+                        >
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </>
           )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
