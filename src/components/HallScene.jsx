@@ -118,7 +118,6 @@ export default function HallScene({
     [normalizedLawLibrary.length, essayCount, wrongCount]
   );
 
-  // 手機與小螢幕滑動時，自動追蹤目前最靠近畫面中央的建築卡片並更新底部簡介
   useEffect(() => {
     const updateClosestByScroll = () => {
       if (typeof window === 'undefined') return;
@@ -181,9 +180,9 @@ export default function HallScene({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between border-b border-amber-900/15 pb-5">
           <div className="space-y-2 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-amber-900">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1 border border-amber-900/15">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/85 px-3 py-1 border border-amber-900/15 leading-snug">
                 <Compass className="h-3.5 w-3.5 text-amber-800 shrink-0" />
-                <span>菜鳥私塾．武林練功園區・點選建築圖卡直接進入各功能分頁</span>
+                <span>菜鳥私塾．武林練功園區</span>
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-950/85 px-3 py-1 text-amber-50 whitespace-nowrap">
                 <Clock className="h-3.5 w-3.5 shrink-0" />
@@ -219,7 +218,6 @@ export default function HallScene({
           </div>
         </div>
 
-        {/* 六座立體建築圖卡 */}
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {buildings.map((b) => {
             const isSelected = hoveredKey === b.key;
@@ -295,7 +293,6 @@ export default function HallScene({
           })}
         </div>
 
-        {/* 底部建築導覽簡介列 */}
         <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-amber-900/15 bg-white/85 px-4 py-3 text-xs text-stone-700">
           <div className="flex items-start sm:items-center gap-2 min-w-0">
             <Sparkles className="h-4 w-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
