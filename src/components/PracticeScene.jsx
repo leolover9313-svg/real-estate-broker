@@ -145,6 +145,7 @@ export default function PracticeScene({
   onClearAnswers,
   wrongRecords,
   onSelectOption,
+  onComplete25QuizScore,
 }) {
   const [questionCount, setQuestionCount] = useState(10);
   const [drawSeed, setDrawSeed] = useState(0);
@@ -333,6 +334,9 @@ export default function PracticeScene({
       if (!ok) return;
     }
     setSubmitted(true);
+    if (questionCount === 25 && totalCount >= 25 && summaryStats.unanswered === 0) {
+      onComplete25QuizScore?.(selectedSubject, summaryStats.score);
+    }
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
