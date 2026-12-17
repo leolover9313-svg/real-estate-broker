@@ -13,6 +13,8 @@ import {
 import { isCorrectOption } from '../utils/lawLibrary.js';
 import * as questionBankModule from '../../data/questions/index.js';
 
+const WRONG_OPTION_ORDERS_STORAGE_KEY = 'qbro_wrong_option_orders_v1';
+
 function extractQuestionsFromModule(mod) {
   if (!mod || typeof mod !== 'object') return [];
   if (Array.isArray(mod.QUESTION_BANK)) return mod.QUESTION_BANK;
@@ -35,6 +37,26 @@ function extractQuestionsFromModule(mod) {
 
 const BUNDLED_QUESTION_BANK = extractQuestionsFromModule(questionBankModule);
 
+function loadOptionOrdersMap() {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(WRONG_OPTION_ORDERS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveOptionOrdersMap(map) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(WRONG_OPTION_ORDERS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // 忽略儲存空間上限例外
+  }
+}
+
 function shuffleOnce(items) {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i -= 1) {
@@ -44,33 +66,37 @@ function shuffleOnce(items) {
   return arr;
 }
 
-function isSameOrderAsOriginal(shuffledList) {
-  return shuffledList.every((item, idx) => item.origIdx === idx);
+function isOrderSameAsOriginal(orderIndices) {
+  if (!Array.isArray(orderIndices) || orderIndices.length <= 1) return false;
+  return orderIndices.every((origIdx, idx) => origIdx === idx);
 }
 
-function buildShuffledOptions(question) {
-  const rawOptions = Array.isArray(question?.options) ? question.options : [];
-  const indexed = rawOptions.map((text, origIdx) => ({
-    text,
-    origIdx,
-  }));
-
-  if (indexed.length <= 1) {
-    return indexed;
+function isValidOrderForLength(orderIndices, len) {
+  if (!Array.isArray(orderIndices) || orderIndices.length !== len || len <= 1) {
+    return false;
   }
+  const seen = new Set(orderIndices);
+  if (seen.size !== len) return false;
+  for (let i = 0; i < len; i += 1) {
+    if (!seen.has(i)) return false;
+  }
+  return !isOrderSameAsOriginal(orderIndices);
+}
 
-  let candidate = shuffleOnce(indexed);
+function generateShuffledOrderIndices(optionCount) {
+  const base = Array.from({ length: optionCount }, (_, i) => i);
+  if (optionCount <= 1) return base;
+
+  let candidate = shuffleOnce(base);
   let tries = 0;
-  while (isSameOrderAsOriginal(candidate) && tries < 15) {
-    candidate = shuffleOnce(indexed);
+  while (isOrderSameAsOriginal(candidate) && tries < 16) {
+    candidate = shuffleOnce(base);
     tries += 1;
   }
 
-  if (isSameOrderAsOriginal(candidate)) {
-    // 最後保險：強制旋轉一位，確保絕不等於原題順序
+  if (isOrderSameAsOriginal(candidate)) {
     return [...candidate.slice(1), candidate[0]];
   }
-
   return candidate;
 }
 
@@ -86,7 +112,7 @@ export default function WrongBookScene({
   );
 
   const [queueIds, setQueueIds] = useState([]);
-  const [roundCounter, setRoundCounter] = useState(0);
+  const [optionOrdersMap, setOptionOrdersMap] = useState(loadOptionOrdersMap);
   const [attemptState, setAttemptState] = useState({
     answered: false,
     chosenOrigIdx: null,
@@ -107,6 +133,31 @@ export default function WrongBookScene({
     }
     return [];
   }, []);
+
+  useEffect(() => {
+    setOptionOrdersMap(loadOptionOrdersMap());
+  }, []);
+
+  // 清理已不在錯題本的選項順序快取
+  useEffect(() => {
+    const wrongSet = new Set(wrongIds.map(String));
+    setOptionOrdersMap((prev) => {
+      let changed = false;
+      const next = {};
+      Object.entries(prev || {}).forEach(([qid, order]) => {
+        if (wrongSet.has(String(qid))) {
+          next[qid] = order;
+        } else {
+          changed = true;
+        }
+      });
+      if (changed) {
+        saveOptionOrdersMap(next);
+        return next;
+      }
+      return prev;
+    });
+  }, [wrongIds]);
 
   useEffect(() => {
     setQueueIds((prev) => {
@@ -145,11 +196,50 @@ export default function WrongBookScene({
     };
   }, [currentQuestionId, questionBank]);
 
-  // 同步計算洗牌選項：每次題目或 roundCounter 變更都必定重新洗牌且不同於原序
+  // 確保每道錯題都有持久化且不同於原序的洗牌順序
+  useEffect(() => {
+    if (!currentQuestion) return;
+    const qKey = String(currentQuestion.id);
+    const rawOptions = Array.isArray(currentQuestion.options)
+      ? currentQuestion.options
+      : [];
+    if (rawOptions.length <= 1) return;
+
+    setOptionOrdersMap((prev) => {
+      const existingOrder = prev?.[qKey];
+      if (isValidOrderForLength(existingOrder, rawOptions.length)) {
+        return prev;
+      }
+      const freshOrder = generateShuffledOrderIndices(rawOptions.length);
+      const next = {
+        ...(prev || {}),
+        [qKey]: freshOrder,
+      };
+      saveOptionOrdersMap(next);
+      return next;
+    });
+  }, [currentQuestion]);
+
   const shuffledOptions = useMemo(() => {
     if (!currentQuestion) return [];
-    return buildShuffledOptions(currentQuestion);
-  }, [currentQuestion?.id, roundCounter]);
+    const rawOptions = Array.isArray(currentQuestion.options)
+      ? currentQuestion.options
+      : [];
+    if (rawOptions.length === 0) return [];
+
+    const qKey = String(currentQuestion.id);
+    const savedOrder = optionOrdersMap?.[qKey];
+    const order = isValidOrderForLength(savedOrder, rawOptions.length)
+      ? savedOrder
+      : rawOptions.length > 1
+      ? generateShuffledOrderIndices(rawOptions.length)
+      : [0];
+
+    return order.map((origIdx) => ({
+      text: rawOptions[origIdx],
+      origIdx,
+    }));
+  }, [currentQuestion, optionOrdersMap]);
 
   useEffect(() => {
     if (!currentQuestion) return;
@@ -163,14 +253,13 @@ export default function WrongBookScene({
       afterStreak: currentStreak,
       graduated: false,
     });
-  }, [currentQuestion?.id, roundCounter]);
+  }, [currentQuestion?.id]);
 
   const handleChooseOption = async (origIdx) => {
     if (!currentQuestion || attemptState.answered) return;
 
     const beforeStreak =
       Number(wrongRecords?.[currentQuestion.id]?.streak) || 0;
-    // 以原題選項索引 origIdx 判定正解，完全跟著選項內容走
     const correct = isCorrectOption(currentQuestion, origIdx);
     const afterStreak = correct ? beforeStreak + 1 : 0;
     const graduated = correct && afterStreak >= 3;
@@ -200,8 +289,25 @@ export default function WrongBookScene({
         return [...rest, currentQuestion.id];
       });
     }
+  };
 
-    setRoundCounter((c) => c + 1);
+  const handleReshuffleCurrentQuestionOptions = () => {
+    if (!currentQuestion) return;
+    const rawOptions = Array.isArray(currentQuestion.options)
+      ? currentQuestion.options
+      : [];
+    if (rawOptions.length <= 1) return;
+
+    const qKey = String(currentQuestion.id);
+    const nextOrder = generateShuffledOrderIndices(rawOptions.length);
+    setOptionOrdersMap((prev) => {
+      const next = {
+        ...(prev || {}),
+        [qKey]: nextOrder,
+      };
+      saveOptionOrdersMap(next);
+      return next;
+    });
   };
 
   const handleSaveCurrentNote = async () => {
@@ -330,7 +436,7 @@ export default function WrongBookScene({
 
                 return (
                   <button
-                    key={`${currentQuestion.id}-r${roundCounter}-o${optItem.origIdx}`}
+                    key={`${currentQuestion.id}-opt-${optItem.origIdx}-${displayIdx}`}
                     type="button"
                     disabled={attemptState.answered}
                     onClick={() => handleChooseOption(optItem.origIdx)}
@@ -402,7 +508,6 @@ export default function WrongBookScene({
                     setQueueIds((prev) =>
                       prev.filter((id) => id !== currentQuestion.id)
                     );
-                    setRoundCounter((c) => c + 1);
                   }}
                   className="min-h-[38px] inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-600 hover:bg-stone-100 cursor-pointer"
                 >
@@ -416,7 +521,7 @@ export default function WrongBookScene({
                   type="button"
                   onClick={() => {
                     setQueueIds((prev) => shuffleOnce(prev));
-                    setRoundCounter((c) => c + 1);
+                    handleReshuffleCurrentQuestionOptions();
                   }}
                   className="min-h-[38px] inline-flex items-center gap-1 rounded-xl border border-amber-900/20 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer"
                 >
