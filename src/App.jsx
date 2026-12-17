@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
@@ -237,6 +237,7 @@ export default function App() {
   const [inAppBrowser] = useState(() => isInAppWebView());
   const [toastMessage, setToastMessage] = useState('');
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const scrollStopTimerRef = useRef(null);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -254,12 +255,23 @@ export default function App() {
     if (typeof window === 'undefined') return undefined;
     const handleScroll = () => {
       const threshold = Math.max(320, Math.round(window.innerHeight * 0.75));
-      setShowScrollTop(window.scrollY > threshold);
+      setShowScrollTop(false);
+      if (scrollStopTimerRef.current) {
+        clearTimeout(scrollStopTimerRef.current);
+      }
+      if (window.scrollY > threshold) {
+        scrollStopTimerRef.current = setTimeout(() => {
+          setShowScrollTop(true);
+        }, 350);
+      }
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('resize', handleScroll, { passive: true });
     handleScroll();
     return () => {
+      if (scrollStopTimerRef.current) {
+        clearTimeout(scrollStopTimerRef.current);
+      }
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleScroll);
     };
@@ -1009,7 +1021,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800 pb-16 sm:pb-0">
       {toastMessage && (
-        <div className="fixed bottom-32 sm:bottom-20 right-4 sm:right-5 z-50 flex items-center gap-2 rounded-2xl border-2 border-emerald-700/30 bg-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-50 shadow-xl">
+        <div className="fixed bottom-32 sm:bottom-20 right-3 sm:right-5 z-50 flex items-center gap-2 rounded-2xl border-2 border-emerald-700/30 bg-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-50 shadow-xl">
           <CheckCircle className="h-4 w-4 text-emerald-300 shrink-0" />
           <span>{toastMessage}</span>
         </div>
@@ -1021,9 +1033,9 @@ export default function App() {
           onClick={scrollToTopSmooth}
           aria-label="回到頂部"
           title="回到頂部"
-          className="fixed bottom-28 sm:bottom-6 right-4 sm:right-6 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border-2 border-amber-900/30 bg-amber-900 text-amber-50 shadow-lg hover:bg-amber-950 active:scale-95 transition cursor-pointer"
+          className="fixed bottom-20 sm:bottom-6 right-2 sm:right-6 z-40 inline-flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full border border-amber-900/30 bg-amber-900/90 text-amber-50 shadow-md hover:bg-amber-950 active:scale-95 transition cursor-pointer"
         >
-          <ArrowUp className="h-5 w-5" />
+          <ArrowUp className="h-4 w-4 sm:h-5 sm:w-5" />
         </button>
       )}
 
@@ -1787,9 +1799,9 @@ export default function App() {
       {!isTrialExpired && !showLicenseGate && (
         <nav
           aria-label="手機底部導覽列"
-          className="sm:hidden fixed bottom-0 inset-x-0 z-40 border-t-2 border-amber-900/25 bg-[#f5ebd6]/98 backdrop-blur px-1.5 py-1.5"
+          className="sm:hidden fixed bottom-0 inset-x-0 z-40 border-t-2 border-amber-900/25 bg-[#f5ebd6]/98 backdrop-blur px-1 py-1.5"
         >
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-5 gap-0.5">
             {mobileBottomNavItems.map(({ key, label, Icon }) => {
               const active = scene === key;
               return (
@@ -1797,14 +1809,14 @@ export default function App() {
                   key={key}
                   type="button"
                   onClick={() => navigateScene(key)}
-                  className={`flex flex-col items-center justify-center rounded-xl py-1 px-0.5 text-[10px] font-black transition cursor-pointer ${
+                  className={`flex w-full min-w-0 flex-col items-center justify-center rounded-xl py-1 px-0.5 text-[10px] leading-tight font-black transition cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-amber-900 text-amber-50 shadow-2xs'
                       : 'text-amber-950/85 hover:bg-amber-900/10'
                   }`}
                 >
                   <Icon className="h-4 w-4 mb-0.5 shrink-0" />
-                  <span className="truncate max-w-full">{label}</span>
+                  <span>{label}</span>
                 </button>
               );
             })}
