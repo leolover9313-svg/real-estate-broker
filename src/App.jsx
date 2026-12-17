@@ -738,15 +738,15 @@ export default function App() {
       />
 
       {adminModalOpen && isAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
           <div
             className="fixed inset-0 bg-stone-950/50 backdrop-blur-[1px]"
             onClick={() => setAdminModalOpen(false)}
           />
-          <div className="relative z-10 w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl border-2 border-amber-900/30 bg-[#fffaf0] p-5 sm:p-6 shadow-2xl space-y-4">
+          <div className="relative z-10 w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl border-2 border-amber-900/30 bg-[#fffaf0] p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-amber-900/15 pb-3">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-amber-800" />
+                <ShieldCheck className="h-5 w-5 text-amber-800 shrink-0" />
                 <h2 className="text-base sm:text-lg font-black text-amber-950">
                   掌門金鑰管理室（管理者專屬）
                 </h2>
@@ -766,16 +766,18 @@ export default function App() {
                 value={adminNoteInput}
                 onChange={(e) => setAdminNoteInput(e.target.value)}
                 placeholder="輸入學員或批次備註（選填，例如：12月團購學員）"
-                className="flex-1 rounded-xl border border-amber-900/25 bg-white px-3 py-2 text-xs focus:border-amber-700 focus:outline-none"
+                className="flex-1 min-h-[40px] rounded-xl border border-amber-900/25 bg-white px-3 py-2 text-xs focus:border-amber-700 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleCreateAdminKey}
                 disabled={adminCreating}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-extrabold text-amber-50 hover:bg-amber-950 disabled:opacity-50 cursor-pointer"
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-extrabold text-amber-50 hover:bg-amber-950 disabled:opacity-50 cursor-pointer shrink-0"
               >
-                <PlusCircle className="h-4 w-4" />
-                <span>{adminCreating ? '產生中...' : '產生一組新金鑰'}</span>
+                <PlusCircle className="h-4 w-4 shrink-0" />
+                <span className="whitespace-nowrap">
+                  {adminCreating ? '產生中...' : '產生一組新金鑰'}
+                </span>
               </button>
             </div>
 
@@ -785,7 +787,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={loadAdminKeys}
-                  className="text-amber-800 underline hover:text-amber-950 cursor-pointer"
+                  className="text-amber-800 underline hover:text-amber-950 cursor-pointer whitespace-nowrap"
                 >
                   {adminLoadingList ? '重新整理中...' : '重新整理清單'}
                 </button>
@@ -797,13 +799,13 @@ export default function App() {
                     key={item.id}
                     className="rounded-xl border border-amber-900/15 bg-white p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs"
                   >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono text-sm font-black text-amber-950">
                           {item.id}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold whitespace-nowrap ${
                             item.status === 'unused'
                               ? 'bg-emerald-100 text-emerald-900'
                               : item.status === 'revoked'
@@ -831,25 +833,25 @@ export default function App() {
                           navigator.clipboard?.writeText(item.id);
                           alert(`已複製金鑰：${item.id}`);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-100 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-100 cursor-pointer whitespace-nowrap"
                       >
-                        <Copy className="h-3 w-3" />
+                        <Copy className="h-3 w-3 shrink-0" />
                         <span>複製</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleToggleKeyStatus(item)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-900/20 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-950 hover:bg-amber-100 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-900/20 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-950 hover:bg-amber-100 cursor-pointer whitespace-nowrap"
                       >
                         {item.status === 'revoked' ? (
                           <>
-                            <CheckCircle className="h-3 w-3 text-emerald-700" />
+                            <CheckCircle className="h-3 w-3 text-emerald-700 shrink-0" />
                             <span>恢復可用</span>
                           </>
                         ) : (
                           <>
-                            <Ban className="h-3 w-3 text-rose-700" />
+                            <Ban className="h-3 w-3 text-rose-700 shrink-0" />
                             <span>停用</span>
                           </>
                         )}
@@ -869,17 +871,19 @@ export default function App() {
             className="fixed inset-0 bg-stone-950/40 backdrop-blur-[1px]"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col justify-between border-r-2 border-amber-900/25 bg-[#fffaf0] p-5 shadow-2xl overflow-y-auto">
+          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col justify-between border-r-2 border-amber-900/25 bg-[#fffaf0] p-4 sm:p-5 shadow-2xl overflow-y-auto">
             <div className="space-y-5">
               <div className="flex items-center justify-between border-b border-amber-900/15 pb-3">
-                <div className="flex items-center gap-2">
-                  <Scale className="h-5 w-5 text-amber-800" />
-                  <span className="text-base font-black text-amber-950">菜鳥私塾．園區導覽</span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <Scale className="h-5 w-5 text-amber-800 shrink-0" />
+                  <span className="text-sm sm:text-base font-black text-amber-950 truncate">
+                    菜鳥私塾．園區導覽
+                  </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
-                  className="rounded-lg p-1.5 text-stone-600 hover:bg-amber-100"
+                  className="rounded-lg p-1.5 text-stone-600 hover:bg-amber-100 shrink-0"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -922,10 +926,10 @@ export default function App() {
                       key={law.id}
                       type="button"
                       onClick={() => openLawDirectly(law.id)}
-                      className="min-h-[40px] flex w-full items-center justify-between rounded-xl border border-amber-900/10 bg-white px-3 py-2 text-left text-xs hover:border-amber-700 hover:bg-amber-50"
+                      className="min-h-[40px] flex w-full items-center justify-between gap-2 rounded-xl border border-amber-900/10 bg-white px-3 py-2 text-left text-xs hover:border-amber-700 hover:bg-amber-50"
                     >
                       <span className="font-bold text-stone-900">{law.name}</span>
-                      <span className="text-[11px] font-bold text-amber-800">
+                      <span className="text-[11px] font-bold text-amber-800 shrink-0 whitespace-nowrap">
                         {getDisplayArticleCount(law)} 條
                       </span>
                     </button>
@@ -942,32 +946,32 @@ export default function App() {
       )}
 
       <header className="sticky top-0 z-40 border-b-2 border-amber-900/20 bg-[#f5ebd6]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-3 sm:px-4 py-2.5 sm:py-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-2.5 sm:px-4 py-2 sm:py-3">
+          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="開啟園區導覽選單"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50"
+                className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50"
               >
-                <Menu className="h-5 w-5" />
+                <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
               </button>
 
               <button
                 type="button"
                 onClick={() => navigateScene('hall')}
-                className="flex items-center gap-2.5 text-left min-w-0"
+                className="flex items-center gap-2 text-left min-w-0 flex-1"
               >
-                <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
+                <div className="hidden xs:flex sm:flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
                   <Scale className="h-5 w-5 sm:h-6 sm:w-6" />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm sm:text-lg font-extrabold text-amber-950">
+                    <span className="truncate text-[13px] sm:text-lg font-extrabold text-amber-950 leading-tight">
                       菜鳥私塾．不動產經紀人練功房
                     </span>
-                    <span className="hidden md:inline-block rounded-full bg-amber-900/10 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                    <span className="hidden md:inline-block rounded-full bg-amber-900/10 px-2.5 py-0.5 text-xs font-semibold text-amber-900 whitespace-nowrap">
                       立體園區版
                     </span>
                   </div>
@@ -978,12 +982,12 @@ export default function App() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => navigateScene('calendar')}
                 title="查看武林戰報曆與考試倒數／正數"
-                className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-amber-700/40 bg-amber-100/90 px-2.5 py-1.5 text-xs font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer"
+                className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-700/40 bg-amber-100/90 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 {examBadge.label}
               </button>
@@ -995,9 +999,9 @@ export default function App() {
                     setAdminModalOpen(true);
                     loadAdminKeys();
                   }}
-                  className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-amber-700 bg-amber-100 px-2.5 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer"
+                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-amber-700 bg-amber-100 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <KeyRound className="h-3.5 w-3.5 text-amber-800" />
+                  <KeyRound className="h-3.5 w-3.5 text-amber-800 shrink-0" />
                   <span className="hidden sm:inline">金鑰管理</span>
                 </button>
               )}
@@ -1006,37 +1010,33 @@ export default function App() {
                 type="button"
                 onClick={() => navigateScene('wrongbook')}
                 title="點擊進入雪恥試煉場（錯題本）"
-                className="pointer-events-auto min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-orange-400 bg-orange-50 px-2.5 py-1.5 text-xs font-extrabold text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer"
+                className="pointer-events-auto min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-orange-400 bg-orange-50 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-extrabold text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Flame className="h-3.5 w-3.5" />
-                錯題：{wrongCount}
+                <Flame className="h-3.5 w-3.5 shrink-0" />
+                <span>錯題：{wrongCount}</span>
               </button>
 
               {authLoading ? (
-                <span className="text-xs text-stone-500">驗證中...</span>
+                <span className="text-[11px] text-stone-500 whitespace-nowrap">驗證中</span>
               ) : user ? (
-                <div className="flex items-center gap-1.5">
-                  <span className="hidden sm:inline-block max-w-[110px] truncate rounded-xl border border-amber-900/20 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-950">
-                    {user.displayName || user.email}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleGoogleLogout}
-                    className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">登出</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleGoogleLogout}
+                  title={`已登入：${user.displayName || user.email}（點此登出）`}
+                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-stone-700 hover:bg-stone-100 whitespace-nowrap shrink-0"
+                >
+                  <LogOut className="h-3.5 w-3.5 shrink-0" />
+                  <span>登出</span>
+                </button>
               ) : (
                 <button
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={loginBusy}
-                  className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-amber-800 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60"
+                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl bg-amber-800 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60 whitespace-nowrap shrink-0"
                 >
-                  <LogIn className="h-3.5 w-3.5" />
-                  <span>{loginBusy ? '登入中...' : '登入'}</span>
+                  <LogIn className="h-3.5 w-3.5 shrink-0" />
+                  <span>{loginBusy ? '登入中' : '登入'}</span>
                 </button>
               )}
             </div>
@@ -1057,7 +1057,7 @@ export default function App() {
                 key={tab.key}
                 type="button"
                 onClick={() => navigateScene(tab.key)}
-                className={`min-h-[36px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                className={`min-h-[34px] sm:min-h-[36px] shrink-0 whitespace-nowrap rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-bold transition ${
                   scene === tab.key
                     ? 'bg-amber-800 text-amber-50 shadow-sm'
                     : 'bg-white/70 text-amber-950/85 hover:bg-amber-900/10'
@@ -1070,7 +1070,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 py-5 sm:py-6">
+      <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 py-4 sm:py-6">
         {licenseChecking ? (
           <div className="mx-auto max-w-md rounded-3xl border-2 border-amber-900/20 bg-white p-8 text-center shadow-sm">
             <div className="text-sm font-extrabold text-amber-950">
@@ -1078,15 +1078,15 @@ export default function App() {
             </div>
           </div>
         ) : showLicenseGate ? (
-          <div className="mx-auto max-w-lg rounded-3xl border-2 border-amber-900/30 bg-[#fffdf8] p-6 sm:p-8 shadow-lg space-y-4">
+          <div className="mx-auto max-w-lg rounded-3xl border-2 border-amber-900/30 bg-[#fffdf8] p-5 sm:p-8 shadow-lg space-y-4">
             <div className="flex items-center gap-2.5 text-amber-950">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-100 border border-amber-900/20">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-100 border border-amber-900/20 shrink-0">
                 <KeyRound className="h-5 w-5 text-amber-800" />
               </div>
-              <div>
-                <h1 className="text-lg font-black">菜鳥私塾．首次啟動金鑰驗證</h1>
-                <p className="text-xs text-stone-600">
-                  目前登入帳號：{user.email}（啟用一次後，未來登入免再輸入）
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-lg font-black">菜鳥私塾．首次啟動金鑰驗證</h1>
+                <p className="text-xs text-stone-600 break-all">
+                  目前登入帳號：{user.email}
                 </p>
               </div>
             </div>
@@ -1112,7 +1112,7 @@ export default function App() {
               <button
                 type="submit"
                 disabled={keySubmitting}
-                className="w-full rounded-xl bg-amber-900 py-2.5 text-xs font-black text-amber-50 shadow hover:bg-amber-950 disabled:opacity-50 cursor-pointer"
+                className="w-full min-h-[42px] rounded-xl bg-amber-900 py-2.5 text-xs font-black text-amber-50 shadow hover:bg-amber-950 disabled:opacity-50 cursor-pointer"
               >
                 {keySubmitting ? '驗證與綁定中...' : '驗證金鑰並進入菜鳥私塾'}
               </button>
