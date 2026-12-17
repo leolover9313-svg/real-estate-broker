@@ -2,219 +2,277 @@ import React, { useMemo, useState } from 'react';
 import {
   CalendarDays,
   Plus,
-  CheckSquare,
-  Square,
+  CheckCircle2,
+  Circle,
   Trash2,
-  Flag,
+  Clock,
+  Tag,
 } from 'lucide-react';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
 
 export function computeExamDayBadge(targetDateStr) {
   if (!targetDateStr) {
-    return { label: '未設定考期', diffDays: null, mode: 'none' };
+    return { label: '未設考期', diffDays: null, isPast: false };
   }
   const parts = String(targetDateStr).split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) {
-    return { label: '未設定考期', diffDays: null, mode: 'none' };
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return { label: '考期未定', diffDays: null, isPast: false };
   }
+
   const now = new Date();
-  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
   const targetMidnight = new Date(parts[0], parts[1] - 1, parts[2]);
+  const msPerDay = 24 * 60 * 60 * 1000;
   const diffDays = Math.round(
-    (targetMidnight.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24)
+    (targetMidnight.getTime() - todayMidnight.getTime()) / msPerDay
   );
 
   if (diffDays > 0) {
-    return { label: `D-${diffDays}`, diffDays, mode: 'countdown' };
+    return { label: `D-${diffDays}`, diffDays, isPast: false };
   }
   if (diffDays === 0) {
-    return { label: 'D-DAY', diffDays: 0, mode: 'today' };
+    return { label: 'D-DAY', diffDays: 0, isPast: false };
   }
-  return { label: `D+${Math.abs(diffDays)}`, diffDays, mode: 'elapsed' };
+  return {
+    label: `D+${Math.abs(diffDays)}`,
+    diffDays,
+    isPast: true,
+  };
 }
 
 export default function CalendarScene({
-  examTargetDate,
+  examTargetDate = '2027-11-13',
   setExamTargetDate,
   studyEvents = [],
   onAddEvent,
   onToggleEvent,
   onDeleteEvent,
 }) {
-  const todayIso = useMemo(() => {
+  const [title, setTitle] = useState('');
+  const [date, setDate] = useState(() => {
     const d = new Date();
+    const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
-    return `${d.getFullYear()}-${m}-${day}`;
-  }, []);
+    return `${y}-${m}-${day}`;
+  });
+  const [subject, setSubject] = useState(
+    CORE_SUBJECTS[0] || '土地法及相關稅法概要'
+  );
+  const [filterSubject, setFilterSubject] = useState('全部科目');
 
-  const [eventDate, setEventDate] = useState(todayIso);
-  const [eventSubject, setEventSubject] = useState(CORE_SUBJECTS[0]);
-  const [eventTitle, setEventTitle] = useState('');
-
-  const badge = useMemo(
+  const examBadge = useMemo(
     () => computeExamDayBadge(examTargetDate),
     [examTargetDate]
   );
 
-  const sortedEvents = useMemo(() => {
-    return [...studyEvents].sort((a, b) =>
-      String(a.date || '').localeCompare(String(b.date || ''))
-    );
-  }, [studyEvents]);
+  const visibleEvents = useMemo(() => {
+    const list = Array.isArray(studyEvents) ? [...studyEvents] : [];
+    list.sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')));
+    if (filterSubject === '全部科目') return list;
+    return list.filter((ev) => (ev?.subject || '一般／跨科') === filterSubject);
+  }, [studyEvents, filterSubject]);
 
-  const handleSubmit = (e) => {
+  const handleCreateEvent = async (e) => {
     e.preventDefault();
-    const cleanTitle = eventTitle.trim();
-    if (!cleanTitle || !eventDate) return;
-    onAddEvent({
+    const cleanTitle = title.trim();
+    if (!cleanTitle || typeof onAddEvent !== 'function') return;
+
+    await onAddEvent({
       id: `ev-${Date.now()}`,
-      date: eventDate,
-      subject: eventSubject,
       title: cleanTitle,
+      date: date || examTargetDate,
+      subject: subject || CORE_SUBJECTS[0] || '土地法及相關稅法概要',
       done: false,
     });
-    setEventTitle('');
+    setTitle('');
   };
 
   return (
     <div className="space-y-4">
-      {/* 考試日 D-N / D+N 看板 */}
-      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-gradient-to-r from-[#fffdf7] to-[#f8ebd2] p-4 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-xs font-black text-amber-900">
-            <Flag className="h-4 w-4 text-amber-800"/>
-            <span>不動產經紀人目標日節奏計數</span>
+      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <CalendarDays className="h-5 w-5 text-amber-800 shrink-0" />
+            <h1 className="text-base sm:text-xl font-black text-amber-950 truncate">
+              武林戰報曆．考期倒數與讀書排程
+            </h1>
           </div>
-          <h1 className="text-lg sm:text-2xl font-black text-amber-950">
-            讀書行事曆與考試倒數／正數（{badge.label}）
-          </h1>
-          <p className="text-xs text-stone-600">
-            {badge.mode === 'countdown' && `距離目標考試日還有 ${badge.diffDays} 天，穩紮穩打衝刺！`}
-            {badge.mode === 'today' && '今天就是目標考試日，沉著應戰、發揮實力！'}
-            {badge.mode === 'elapsed' && `已跨越目標日 ${Math.abs(badge.diffDays)} 天（D+${Math.abs(badge.diffDays)}），可用於考後複盤或下一階段備戰。`}
-            {badge.mode === 'none' && '請設定目標日期以啟用 D-N / D+N 計數。'}
-          </p>
+
+          <span className="rounded-full bg-amber-900 px-3.5 py-1 text-xs font-black text-amber-50 whitespace-nowrap">
+            {examBadge.label}
+          </span>
         </div>
 
-        <label className="flex flex-col gap-1 text-xs font-extrabold text-amber-950 shrink-0">
-          <span>目標考試日期</span>
-          <input
-            type="date"
-            value={examTargetDate || ''}
-            onChange={(e) => setExamTargetDate(e.target.value)}
-            className="min-h-[40px] rounded-xl border-2 border-amber-900/25 bg-white px-3 py-1.5 text-xs sm:text-sm font-bold text-stone-900 focus:border-amber-700 focus:outline-none"
-          />
-        </label>
-      </section>
-
-      {/* 新增讀書／練功行程 */}
-      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
-        <div className="flex items-center gap-2 border-b border-amber-900/10 pb-3">
-          <CalendarDays className="h-5 w-5 text-amber-800"/>
-          <h2 className="text-base sm:text-lg font-black text-amber-950">
-            新增讀書／模考行程
-          </h2>
+        {/* 考試目標日設定 + 考選部公告提醒 */}
+        <div className="rounded-2xl border border-amber-900/20 bg-[#fffaf0] p-4 space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+            <label
+              htmlFor="exam-target-date"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-black text-amber-950 shrink-0"
+            >
+              <Clock className="h-4 w-4 text-amber-800 shrink-0" />
+              <span>考試目標日：</span>
+            </label>
+            <input
+              id="exam-target-date"
+              type="date"
+              value={examTargetDate}
+              onChange={(e) => setExamTargetDate?.(e.target.value)}
+              className="min-h-[38px] rounded-xl border border-amber-900/25 bg-white px-3 py-1.5 text-xs sm:text-sm font-bold text-stone-900 focus:border-amber-700 focus:outline-none"
+            />
+            <span className="text-xs font-bold text-amber-900/85">
+              預估日期，以考選部公告為準
+            </span>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-          <input
-            type="date"
-            value={eventDate}
-            onChange={(e) => setEventDate(e.target.value)}
-            className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold focus:border-amber-700 focus:outline-none"
-          />
+        {/* 新增讀書／練功行程表單 */}
+        <form
+          onSubmit={handleCreateEvent}
+          className="rounded-2xl border border-amber-900/15 bg-[#fffdf8] p-4 space-y-3"
+        >
+          <div className="text-xs font-black text-amber-950">新增備考行程</div>
 
-          <select
-            value={eventSubject}
-            onChange={(e) => setEventSubject(e.target.value)}
-            className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold focus:border-amber-700 focus:outline-none"
-          >
-            {CORE_SUBJECTS.map((subj) => (
-              <option key={subj} value={subj}>
-                {subj}
-              </option>
-            ))}
-          </select>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              aria-label="行程日期"
+              className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-stone-900 focus:border-amber-700 focus:outline-none"
+            />
 
-          <input
-            type="text"
-            value={eventTitle}
-            onChange={(e) => setEventTitle(e.target.value)}
-            placeholder="例如：演武練功場 50 題、申論 1 題"
-            className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm focus:border-amber-700 focus:outline-none"
-          />
+            <select
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              aria-label="選擇科目"
+              className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-stone-900 focus:border-amber-700 focus:outline-none"
+            >
+              {CORE_SUBJECTS.map((subj) => (
+                <option key={subj} value={subj}>
+                  {subj}
+                </option>
+              ))}
+              <option value="一般／跨科">一般／跨科</option>
+            </select>
 
-          <button
-            type="submit"
-            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-black text-amber-50 hover:bg-amber-950 cursor-pointer"
-          >
-            <Plus className="h-4 w-4"/>
-            <span>加入行程</span>
-          </button>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="輸入行程內容（例如：土增稅重購退稅演練）"
+              className="sm:col-span-2 min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm focus:border-amber-700 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-black text-amber-50 hover:bg-amber-950 cursor-pointer"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span>新增行程</span>
+            </button>
+          </div>
         </form>
-      </section>
 
-      {/* 行程清單 */}
-      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-3">
-        <div className="text-xs font-extrabold text-amber-950">
-          已排定行程（共 {sortedEvents.length} 筆）
-        </div>
-
-        {sortedEvents.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-amber-900/20 bg-[#fffdf8] p-6 text-center text-xs text-stone-500">
-            目前還沒有讀書行程，上方輸入日期與任務即可新增並自動同步至雲端。
+        {/* 科目篩選與行程列 */}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-black text-amber-950">
+              已排定行程（{visibleEvents.length} 筆）
+            </div>
+            <select
+              value={filterSubject}
+              onChange={(e) => setFilterSubject(e.target.value)}
+              aria-label="篩選科目"
+              className="min-h-[34px] rounded-xl border border-amber-900/20 bg-white px-3 py-1 text-xs font-extrabold text-amber-950 focus:border-amber-700 focus:outline-none"
+            >
+              <option value="全部科目">全部科目</option>
+              {CORE_SUBJECTS.map((subj) => (
+                <option key={subj} value={subj}>
+                  {subj}
+                </option>
+              ))}
+              <option value="一般／跨科">一般／跨科</option>
+            </select>
           </div>
-        ) : (
-          <div className="space-y-2">
-            {sortedEvents.map((ev) => (
-              <div
-                key={ev.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-amber-900/15 bg-[#fffdf8] px-3.5 py-2.5"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => onToggleEvent(ev.id)}
-                    className="text-amber-900 shrink-0 cursor-pointer"
-                    aria-label="切換完成狀態"
-                  >
-                    {ev.done ? (
-                      <CheckSquare className="h-4 w-4 text-emerald-700"/>
-                    ) : (
-                      <Square className="h-4 w-4 text-stone-500"/>
-                    )}
-                  </button>
 
-                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-950 shrink-0">
-                    {ev.date}
-                  </span>
+          {visibleEvents.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-amber-900/20 bg-[#fffdf8] p-6 text-center text-xs text-stone-500">
+              目前尚無排定行程，上方輸入日期、科目與內容即可新增。
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {visibleEvents.map((ev) => {
+                const eventSubject = ev?.subject || '一般／跨科';
+                const isDone = Boolean(ev?.done);
 
-                  <span className="hidden sm:inline-block rounded-md border border-amber-900/15 bg-white px-2 py-0.5 text-[11px] font-bold text-stone-700 shrink-0">
-                    {ev.subject}
-                  </span>
-
-                  <span
-                    className={`text-xs sm:text-sm font-bold break-words ${
-                      ev.done ? 'line-through text-stone-400' : 'text-stone-900'
+                return (
+                  <div
+                    key={ev.id}
+                    className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 transition ${
+                      isDone
+                        ? 'border-emerald-300/70 bg-emerald-50/50'
+                        : 'border-amber-900/15 bg-[#fffdf9]'
                     }`}
                   >
-                    {ev.title}
-                  </span>
-                </div>
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => onToggleEvent?.(ev.id)}
+                        aria-label={isDone ? '標記為未完成' : '標記為已完成'}
+                        className="mt-0.5 text-amber-800 hover:text-amber-950 shrink-0 cursor-pointer"
+                      >
+                        {isDone ? (
+                          <CheckCircle2 className="h-5 w-5 text-emerald-700" />
+                        ) : (
+                          <Circle className="h-5 w-5 text-amber-700" />
+                        )}
+                      </button>
 
-                <button
-                  type="button"
-                  onClick={() => onDeleteEvent(ev.id)}
-                  className="rounded-lg p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-700 shrink-0 cursor-pointer"
-                  aria-label="刪除行程"
-                >
-                  <Trash2 className="h-4 w-4"/>
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                          <span className="rounded-md bg-stone-100 px-2 py-0.5 text-stone-700 font-mono">
+                            {ev.date || '未定日期'}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-amber-950 font-black">
+                            <Tag className="h-3 w-3 text-amber-800 shrink-0" />
+                            <span>{eventSubject}</span>
+                          </span>
+                        </div>
+
+                        <div
+                          className={`text-sm font-bold leading-snug break-words ${
+                            isDone
+                              ? 'line-through text-stone-400'
+                              : 'text-stone-900'
+                          }`}
+                        >
+                          {ev.title}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onDeleteEvent?.(ev.id)}
+                      aria-label="刪除行程"
+                      className="rounded-lg p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-700 shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );
