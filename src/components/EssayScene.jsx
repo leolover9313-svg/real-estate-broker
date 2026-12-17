@@ -15,6 +15,244 @@ import { ESSAY_QUESTIONS } from '../../data/essayQuestions.js';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
 import { askEssayMasterGemini } from '../../services/geminiService.js';
 
+/**
+ * 將行內 **粗體** 與箭頭符號轉換為 React 節點（避免出現原始 ** 或 $\rightarrow$）
+ */
+function renderInlineFormatted(text, accentClass = 'text-amber-950') {
+  const normalized = String(text || '')
+    .replace(/\$\s*\\rightarrow\s*\$/g, ' → ')
+    .replace(/\\rightarrow/g, ' → ')
+    .replace(/\s*->\s*/g, ' → ');
+
+  const tokens = normalized.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
+  return tokens.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong
+          key={idx}
+          className={`font-black ${accentClass} bg-amber-100/70 px-1 py-0.5 rounded`}
+        >
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+/**
+ * 國考申論與夫子解析專用富排版元件：
+ * 將標題、分隔線、條列與重點文字轉為有條棒、顏色與階層的閱讀版面
+ */
+function RichEssayContent({ content, theme = 'answer' }) {
+  const isTutor = theme === 'tutor';
+  const rawLines = String(content || '').split('\n');
+
+  const blocks = [];
+  let currentList = null;
+
+  const flushList = () => {
+    if (currentList && currentList.items.length > 0) {
+      blocks.push(currentList);
+      currentList = null;
+    }
+  };
+
+  rawLines.forEach((rawLine) => {
+    const line = rawLine.trim();
+
+    if (!line) {
+      flushList();
+      return;
+    }
+
+    // 水平分隔線 ---
+    if (/^-{3,}$/.test(line)) {
+      flushList();
+      blocks.push({ type: 'divider' });
+      return;
+    }
+
+    // 夫子叮嚀特別高亮框
+    if (/^(夫子叮嚀|【夫子叮嚀】)[:：]?/.test(line)) {
+      flushList();
+      blocks.push({
+        type: 'callouts',
+        text: line.replace(/^(夫子叮嚀|【夫子叮嚀】)[:：]?\s*/, ''),
+      });
+      return;
+    }
+
+    // 主標題（### ... 或 一、... 二、... 三、... 四、... 或 【1. ...】）
+    if (
+      /^#{1,4}\s+/.test(line) ||
+      /^[一二三四五六七八九十]+、/.test(line) ||
+      /^【\d+\.\s*[^】]+】/.test(line)
+    ) {
+      flushList();
+      const cleanedTitle = line
+        .replace(/^#{1,4}\s+/, '')
+        .replace(/^\*\*|\*\*$/g, '');
+      blocks.push({
+        type: 'heading',
+        text: cleanedTitle,
+      });
+      return;
+    }
+
+    // 子標題或獨立粗體行（例如 **1. 物之瑕疵...**）
+    if (/^\*\*[^*]+\*\*[:：]?$/.test(line)) {
+      flushList();
+      blocks.push({
+        type: 'subheading',
+        text: line.replace(/^\*\*|\*\*[:：]?$/g, ''),
+      });
+      return;
+    }
+
+    // 無序清單（- 或 * 開頭）
+    if (/^[-*•]\s+/.test(line)) {
+      const itemText = line.replace(/^[-*•]\s+/, '');
+      if (!currentList || currentList.kind !== 'ul') {
+        flushList();
+        currentList = { type: 'list', kind: 'ul', items: [] };
+      }
+      currentList.items.push(itemText);
+      return;
+    }
+
+    // 有序清單（1. 2. 等開頭，排除長段落句子）
+    if (/^\d+[.)、]\s+/.test(line) && line.length < 140) {
+      const itemText = line.replace(/^\d+[.)、]\s+/, '');
+      if (!currentList || currentList.kind !== 'ol') {
+        flushList();
+        currentList = { type: 'list', kind: 'ol', items: [] };
+      }
+      currentList.items.push(itemText);
+      return;
+    }
+
+    // 一般段落
+    flushList();
+    blocks.push({
+      type: 'paragraph',
+      text: line,
+    });
+  });
+
+  flushList();
+
+  const headingBarClass = isTutor
+    ? 'border-l-4 border-sky-700 bg-sky-100/80 text-sky-950'
+    : 'border-l-4 border-amber-800 bg-amber-100/80 text-amber-950';
+
+  const boldAccentClass = isTutor ? 'text-sky-950' : 'text-amber-950';
+
+  return (
+    <div className="space-y-3.5 text-sm sm:text-[15px] leading-7 text-stone-800">
+      {blocks.map((block, idx) => {
+        if (block.type === 'divider') {
+          return (
+            <hr
+              key={idx}
+              className="my-4 border-0 h-[1px] bg-gradient-to-r from-transparent via-amber-900/25 to-transparent"
+            />
+          );
+        }
+
+        if (block.type === 'heading') {
+          return (
+            <div
+              key={idx}
+              className={`rounded-r-xl px-3.5 py-2 text-base sm:text-[17px] font-black tracking-wide shadow-2xs ${headingBarClass}`}
+            >
+              {renderInlineFormatted(block.text, boldAccentClass)}
+            </div>
+          );
+        }
+
+        if (block.type === 'subheading') {
+          return (
+            <div
+              key={idx}
+              className={`pt-1 text-sm sm:text-base font-extrabold flex items-center gap-2 ${boldAccentClass}`}
+            >
+              <span
+                className={`inline-block h-2 w-2 rounded-full shrink-0 ${
+                  isTutor ? 'bg-sky-700' : 'bg-amber-800'
+                }`}
+              />
+              <span>{block.text}</span>
+            </div>
+          );
+        }
+
+        if (block.type === 'list' && block.kind === 'ol') {
+          return (
+            <ol
+              key={idx}
+              className="list-decimal pl-6 space-y-2 rounded-xl bg-white/90 border border-stone-200/80 p-3.5"
+            >
+              {block.items.map((item, i) => (
+                <li key={i} className="pl-1 leading-7">
+                  {renderInlineFormatted(item, boldAccentClass)}
+                </li>
+              ))}
+            </ol>
+          );
+        }
+
+        if (block.type === 'list') {
+          return (
+            <ul
+              key={idx}
+              className="space-y-2 rounded-xl bg-white/90 border border-stone-200/80 p-3.5"
+            >
+              {block.items.map((item, i) => (
+                <li key={i} className="flex items-start gap-2.5 leading-7">
+                  <span
+                    className={`mt-2.5 h-1.5 w-1.5 rounded-full shrink-0 ${
+                      isTutor ? 'bg-sky-700' : 'bg-amber-800'
+                    }`}
+                  />
+                  <span className="flex-1">
+                    {renderInlineFormatted(item, boldAccentClass)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          );
+        }
+
+        if (block.type === 'callouts') {
+          return (
+            <div
+              key={idx}
+              className="rounded-2xl border-l-4 border-emerald-700 bg-emerald-50/90 px-4 py-3 text-emerald-950 shadow-2xs"
+            >
+              <div className="text-xs font-black uppercase tracking-wider text-emerald-800 mb-1">
+                夫子考前叮嚀
+              </div>
+              <div className="font-semibold leading-7">
+                {renderInlineFormatted(block.text, 'text-emerald-950')}
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <p
+            key={idx}
+            className="rounded-xl bg-white/75 px-3.5 py-2.5 border border-amber-900/10 leading-7"
+          >
+            {renderInlineFormatted(block.text, boldAccentClass)}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function EssayScene({ onQuickSaveNote }) {
   const [selectedSubject, setSelectedSubject] = useState('全部考科');
   const [selectedYear, setSelectedYear] = useState('全部年份');
@@ -23,11 +261,9 @@ export default function EssayScene({ onQuickSaveNote }) {
     ESSAY_QUESTIONS[0]?.id || ''
   );
 
-  // 考生自擬草稿（選填，可讓 AI 夫子一併診斷）
   const [draftById, setDraftById] = useState({});
   const [showDraftInputById, setShowDraftInputById] = useState({});
 
-  // AI 串流與完整結果快取（包含 structuredAnswer 與 teachingAnalysis）
   const [aiEssayById, setAiEssayById] = useState({});
   const [loadingId, setLoadingId] = useState('');
   const [errorById, setErrorById] = useState({});
@@ -125,7 +361,6 @@ export default function EssayScene({ onQuickSaveNote }) {
 
   return (
     <div className="space-y-4">
-      {/* 頂部篩選區（手機版優化間距與換行） */}
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-center gap-2">
@@ -139,7 +374,6 @@ export default function EssayScene({ onQuickSaveNote }) {
           </span>
         </div>
 
-        {/* 1. 專業考科 */}
         <div className="space-y-1.5">
           <div className="text-[11px] font-extrabold text-amber-900">1. 篩選專業考科</div>
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2">
@@ -163,7 +397,6 @@ export default function EssayScene({ onQuickSaveNote }) {
           </div>
         </div>
 
-        {/* 2. 年份與關鍵字 */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <div className="text-[11px] font-extrabold text-amber-900">2. 篩選年份</div>
@@ -198,7 +431,6 @@ export default function EssayScene({ onQuickSaveNote }) {
         </div>
       </section>
 
-      {/* 申論題卡片列表 */}
       {filteredQuestions.length === 0 ? (
         <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-8 text-center text-xs text-stone-600">
           目前篩選條件下沒有符合的申論題。
@@ -217,7 +449,6 @@ export default function EssayScene({ onQuickSaveNote }) {
                 key={q.id}
                 className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/15 bg-white p-4 sm:p-6 shadow-sm space-y-4"
               >
-                {/* 題目標籤列 */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-lg bg-amber-900 px-2.5 py-1 text-[11px] font-black text-amber-50">
@@ -247,14 +478,12 @@ export default function EssayScene({ onQuickSaveNote }) {
                   </button>
                 </div>
 
-                {/* 題幹文字 */}
-                <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf8] p-3.5 sm:p-4 text-sm sm:text-[15px] font-extrabold text-stone-950 leading-7 break-words whitespace-pre-line">
+                <div className="rounded-2xl border-l-4 border-amber-900 border border-amber-900/15 bg-[#fffdf8] p-3.5 sm:p-4 text-sm sm:text-base font-extrabold text-stone-950 leading-7 break-words whitespace-pre-line">
                   {q.question}
                 </div>
 
                 {isExpanded && (
                   <div className="space-y-4 pt-1">
-                    {/* 操作按鈕區 */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <button
                         type="button"
@@ -314,7 +543,6 @@ export default function EssayScene({ onQuickSaveNote }) {
                       </button>
                     </div>
 
-                    {/* 考生自擬草稿區（選填） */}
                     {draftOpen && (
                       <div className="rounded-2xl border border-sky-900/20 bg-sky-50/60 p-3.5 space-y-2">
                         <div className="text-xs font-extrabold text-sky-950">
@@ -335,50 +563,56 @@ export default function EssayScene({ onQuickSaveNote }) {
                       </div>
                     )}
 
-                    {/* 錯誤訊息 */}
                     {errMsg && (
                       <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-900">
                         {errMsg}
                       </div>
                     )}
 
-                    {/* AI 輸出雙區塊：一、國考結構式擬答 ＋ 二、AI 夫子深度教學解析 */}
                     {aiRes && (
-                      <div className="space-y-4">
-                        {/* 第一部分：國考結構式擬答 */}
-                        <div className="rounded-2xl border-2 border-amber-800/25 bg-gradient-to-b from-[#fffdf7] to-[#fbf2de] p-4 sm:p-5 space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/15 pb-2.5">
-                            <div className="flex items-center gap-1.5 text-sm font-black text-amber-950">
+                      <div className="space-y-5">
+                        {/* 國考高分結構式擬答 */}
+                        <div className="rounded-2xl border-2 border-amber-800/30 bg-gradient-to-b from-[#fffdf7] to-[#fbf2de] p-4 sm:p-6 shadow-xs space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-amber-900/15 pb-3">
+                            <div className="flex items-center gap-2 text-base sm:text-lg font-black text-amber-950">
+                              <span className="h-5 w-1.5 rounded-full bg-amber-800" />
                               <BookOpen className="h-4 w-4 text-amber-800" />
                               <span>國考高分結構式擬答（四段論法完整詳解）</span>
                             </div>
-                            <span className="rounded-md bg-amber-900/10 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                            <span className="rounded-full bg-amber-900/10 px-3 py-1 text-[11px] font-extrabold text-amber-950">
                               {aiRes.streaming
                                 ? `即時撰寫中（${aiRes.usedModel || 'AI'}）...`
                                 : `模型：${aiRes.usedModel || 'AI 夫子'}`}
                             </span>
                           </div>
 
-                          <div className="rounded-xl bg-white/95 border border-amber-900/10 p-3.5 sm:p-4 text-xs sm:text-sm leading-7 text-stone-800 break-words whitespace-pre-line">
-                            {aiRes.structuredAnswer}
-                          </div>
+                          <RichEssayContent
+                            content={aiRes.structuredAnswer}
+                            theme="answer"
+                          />
                         </div>
 
-                        {/* 第二部分：AI 夫子深度教學解析 */}
-                        <div className="rounded-2xl border-2 border-sky-800/25 bg-gradient-to-b from-sky-50/90 to-white p-4 sm:p-5 space-y-3">
-                          <div className="flex items-center gap-1.5 border-b border-sky-900/15 pb-2.5 text-sm font-black text-sky-950">
-                            <GraduationCap className="h-4 w-4 text-sky-800" />
-                            <span>AI 夫子深度教學解析（審題引導 × 給分關鍵 × 扣分地雷）</span>
+                        {/* AI 夫子深度教學解析 */}
+                        <div className="rounded-2xl border-2 border-sky-800/30 bg-gradient-to-b from-sky-50/90 to-white p-4 sm:p-6 shadow-xs space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-sky-900/15 pb-3">
+                            <div className="flex items-center gap-2 text-base sm:text-lg font-black text-sky-950">
+                              <span className="h-5 w-1.5 rounded-full bg-sky-700" />
+                              <GraduationCap className="h-5 w-5 text-sky-800" />
+                              <span>AI 夫子深度教學解析（審題引導 × 給分關鍵 × 扣分地雷）</span>
+                            </div>
+                            <span className="rounded-full bg-sky-100 px-3 py-1 text-[11px] font-extrabold text-sky-900">
+                              夫子重點拆解
+                            </span>
                           </div>
 
-                          <div className="rounded-xl bg-white border border-sky-900/15 p-3.5 sm:p-4 text-xs sm:text-sm leading-7 text-stone-800 break-words whitespace-pre-line">
-                            {aiRes.teachingAnalysis}
-                          </div>
+                          <RichEssayContent
+                            content={aiRes.teachingAnalysis}
+                            theme="tutor"
+                          />
                         </div>
                       </div>
                     )}
 
-                    {/* 題庫內建參考擬答 */}
                     {!aiRes && q.answer && (
                       <details className="rounded-xl border border-stone-200 bg-stone-50/80 p-3 text-xs leading-relaxed text-stone-700">
                         <summary className="cursor-pointer font-extrabold text-stone-800">
