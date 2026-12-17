@@ -34,6 +34,13 @@ import {
   CheckCircle,
   Copy,
   Sparkles,
+  BookOpen,
+  Swords,
+  Feather,
+  Calculator,
+  CalendarDays,
+  ScrollText,
+  ArrowRight,
 } from 'lucide-react';
 import { askMasterGemini } from '../services/geminiService.js';
 import {
@@ -53,8 +60,9 @@ import NotesScene from './components/NotesScene.jsx';
 import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.jsx';
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
+const APP_VERSION = 'v4.8 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
-const MAX_TRIAL_VISITS = 5; // 可自行改成 3 或 5
+const MAX_TRIAL_VISITS = 5;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
 const TRIAL_SESSION_KEY = 'qbro_trial_session_counted_v1';
 
@@ -81,6 +89,39 @@ const DEFAULT_NOTEBOOKS = [
   { id: 'nb-civil', title: '民法概要', subject: '民法概要', content: '' },
   { id: 'nb-broker', title: '不動產經紀相關法規概要', subject: '不動產經紀相關法規概要', content: '' },
   { id: 'nb-appraisal', title: '不動產估價概要', subject: '不動產估價概要', content: '' },
+];
+
+const APP_FEATURES = [
+  {
+    icon: BookOpen,
+    title: '藏經閣．逐條法典與 AI 夫子',
+    desc: '彙整不動產經紀人核心法規，搭配白話拆解、考點提醒與即時抽考。',
+  },
+  {
+    icon: Swords,
+    title: '演武練功場．實戰題庫演練',
+    desc: '四大專業考科選擇題刷題演練，答錯自動收錄，練就考場穩定度。',
+  },
+  {
+    icon: Feather,
+    title: '翰林申論閣．四段擬答與批改',
+    desc: '結構式國考擬答搭配夫子深度教學解析，支援草稿診斷與重點收錄。',
+  },
+  {
+    icon: Flame,
+    title: '雪恥試煉場．連對三關破除盲點',
+    desc: '專攻歷次錯題與易混觀念，連續答對 3 次過關，把弱點變強項。',
+  },
+  {
+    icon: Calculator,
+    title: '神算錢莊．六大稅費與估價公式',
+    desc: '涵蓋地價稅、土增稅、物價指數、契稅、房地合一重購退稅、房屋稅 2.0 與估價四大法。',
+  },
+  {
+    icon: CalendarDays,
+    title: '武林戰報曆 & 隨身秘笈雲端同步',
+    desc: '支援 D-N / D+N 考期計數、月曆排程與分科筆記，登入後同步至個人雲端。',
+  },
 ];
 
 function isInAppWebView() {
@@ -122,7 +163,7 @@ function generateRandomKeyCode(prefix = 'QBRO') {
 
 export default function App() {
   useEffect(() => {
-    document.title = '菜鳥私塾．不動產經紀人練功房';
+    document.title = `菜鳥私塾．不動產經紀人練功房（${APP_VERSION}）`;
     const prodHost = 'real-estate-broker-swart.vercel.app';
     const { hostname, pathname, search, hash } = window.location;
     const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
@@ -160,8 +201,11 @@ export default function App() {
   const [keySubmitting, setKeySubmitting] = useState(false);
   const [keyError, setKeyError] = useState('');
 
-  // 入塾悟道．金鐘護體條文關
+  // 入塾悟道．金鐘護體條文關（7 秒）
   const [loginLawGateOpen, setLoginLawGateOpen] = useState(false);
+  // 首頁簡介與特色彈窗
+  const [introModalOpen, setIntroModalOpen] = useState(false);
+  const [introShownThisSession, setIntroShownThisSession] = useState(false);
 
   // 破關排程．武林戰報曆與 D-N / D+N
   const [examTargetDate, setExamTargetDate] = useState('2027-11-13');
@@ -247,7 +291,6 @@ export default function App() {
   const [devInterestRate, setDevInterestRate] = useState('0.04');
   const [devProfitRate, setDevProfitRate] = useState('0.15');
 
-  // 每次新開啟網頁且未登入時，計算 1 次試用次數
   useEffect(() => {
     if (authLoading || user) return;
     try {
@@ -334,10 +377,14 @@ export default function App() {
         setWrongRecords({});
         setStudyEvents([]);
         setSyncStatus('試用模式（資料僅暫存本機，登入後享雲端同步）');
+        if (!introShownThisSession) {
+          setIntroModalOpen(true);
+          setIntroShownThisSession(true);
+        }
       }
     });
     return () => unsub();
-  }, []);
+  }, [introShownThisSession]);
 
   const loadUserCloudData = async (currentUser) => {
     const uid = currentUser.uid;
@@ -777,13 +824,98 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800">
+      {/* 第一關：每次登入 7 秒 AI 經典法條過門檻 */}
       <ClassicLawGateModal
         open={!showLicenseGate && !isTrialExpired && loginLawGateOpen}
         lawLibrary={normalizedLawLibrary}
         seconds={7}
-        onComplete={() => setLoginLawGateOpen(false)}
+        onComplete={() => {
+          setLoginLawGateOpen(false);
+          if (!introShownThisSession) {
+            setIntroModalOpen(true);
+            setIntroShownThisSession(true);
+          }
+        }}
       />
 
+      {/* 第二關：首頁 App 簡介與六大武功特色彈窗 */}
+      {!showLicenseGate && !isTrialExpired && !loginLawGateOpen && introModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/65 backdrop-blur-[2px]">
+          <div className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl border-2 border-amber-900/35 bg-[#fffdf7] p-5 sm:p-7 shadow-2xl space-y-5">
+            <div className="flex items-start justify-between gap-3 border-b border-amber-900/15 pb-3.5">
+              <div className="space-y-1 min-w-0">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-0.5 text-[11px] font-black text-amber-950">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+                  <span>{APP_VERSION}</span>
+                </div>
+                <h2 className="text-lg sm:text-2xl font-black text-amber-950 leading-snug">
+                  菜鳥私塾．不動產經紀人練功房
+                </h2>
+                <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                  專為不動產經紀人備考者打造的武林練功自修平台——把生硬法條、歷屆題庫、申論架構與稅費估價公式整合成一座可隨時登塔修煉的線上道場。
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIntroModalOpen(false)}
+                className="rounded-xl p-1.5 text-stone-500 hover:bg-amber-100 hover:text-stone-900 shrink-0 cursor-pointer"
+                aria-label="關閉簡介彈窗"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {APP_FEATURES.map((feat) => {
+                const Icon = feat.icon;
+                return (
+                  <div
+                    key={feat.title}
+                    className="rounded-2xl border border-amber-900/15 bg-[#fffaf0] p-3.5 space-y-1"
+                  >
+                    <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-950">
+                      <Icon className="h-4 w-4 text-amber-800 shrink-0" />
+                      <span>{feat.title}</span>
+                    </div>
+                    <p className="text-xs text-stone-600 leading-relaxed">
+                      {feat.desc}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="rounded-2xl border border-amber-900/15 bg-amber-50/70 px-4 py-3 text-xs text-stone-700 leading-relaxed">
+              <strong className="text-amber-950">備考提醒：</strong>
+              本系統為考生日常自修、法條對照與試算練習工具；涉及最新修法、個案稅務核定或官方簡章，仍請以主管機關最新公告為準。
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setIntroModalOpen(false);
+                  navigateScene('calendar');
+                }}
+                className="w-full sm:w-auto min-h-[42px] rounded-xl border border-amber-900/25 bg-white px-4 py-2 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer"
+              >
+                先看武林戰報曆
+              </button>
+              <button
+                type="button"
+                onClick={() => setIntroModalOpen(false)}
+                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-900 px-5 py-2 text-xs sm:text-sm font-black text-amber-50 shadow hover:bg-amber-950 cursor-pointer"
+              >
+                <span>開始登塔練功</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 管理者金鑰管理室彈窗 */}
       {adminModalOpen && isAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
           <div
@@ -912,6 +1044,7 @@ export default function App() {
         </div>
       )}
 
+      {/* 側邊導覽抽屜 */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
           <div
@@ -963,6 +1096,17 @@ export default function App() {
                 ))}
               </div>
 
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setIntroModalOpen(true);
+                }}
+                className="min-h-[38px] w-full rounded-xl border border-amber-900/20 bg-amber-100/80 px-3 py-2 text-center text-xs font-black text-amber-950 hover:bg-amber-200/80 cursor-pointer"
+              >
+                查看 App 簡介與特色（{APP_VERSION}）
+              </button>
+
               <div className="space-y-2">
                 <div className="text-[11px] font-extrabold text-amber-800">
                   直達典籍（共 {normalizedLawLibrary.length} 部）
@@ -992,7 +1136,7 @@ export default function App() {
         </div>
       )}
 
-      {/* 試用模式溫馨提示條（未登入且尚在試用次數內） */}
+      {/* 試用模式溫馨提示條 */}
       {isTrialMode && !isTrialExpired && (
         <div className="bg-amber-900 text-amber-50 px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold flex flex-wrap items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1">
@@ -1037,8 +1181,8 @@ export default function App() {
                     <span className="truncate text-[13px] sm:text-lg font-extrabold text-amber-950 leading-tight">
                       菜鳥私塾．不動產經紀人練功房
                     </span>
-                    <span className="hidden md:inline-block rounded-full bg-amber-900/10 px-2.5 py-0.5 text-xs font-semibold text-amber-900 whitespace-nowrap">
-                      立體園區版
+                    <span className="hidden xl:inline-block rounded-full bg-amber-900/10 px-2.5 py-0.5 text-xs font-semibold text-amber-900 whitespace-nowrap">
+                      {APP_VERSION}
                     </span>
                   </div>
                   <p className="hidden sm:block truncate text-xs text-stone-600">
@@ -1431,6 +1575,9 @@ export default function App() {
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-amber-950">
           <div className="font-black flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5">
             <span className="whitespace-nowrap">菜鳥私塾．不動產經紀人練功房</span>
+            <span className="rounded-md bg-amber-900/10 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 whitespace-nowrap">
+              {APP_VERSION}
+            </span>
             <span className="hidden sm:inline">|</span>
             <span className="whitespace-nowrap">
               作者：<span className="text-amber-800 whitespace-nowrap">見習菜鳥不動產經紀人Q哥</span>
