@@ -728,6 +728,17 @@ export default function App() {
   const wrongCount = Object.keys(wrongRecords).length;
   const showLicenseGate = Boolean(user) && !licenseChecking && !isLicenseVerified;
 
+  const navItems = [
+    { key: 'hall', label: '私塾園區' },
+    { key: 'library', label: '藏經閣' },
+    { key: 'practice', label: '演武練功場' },
+    { key: 'essay', label: '翰林申論閣' },
+    { key: 'wrongbook', label: `雪恥(${wrongCount})` },
+    { key: 'abacus', label: '神算錢莊' },
+    { key: 'notes', label: '隨身秘笈' },
+    { key: 'calendar', label: `戰報曆(${examBadge.label})` },
+  ];
+
   return (
     <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800">
       <ClassicLawGateModal
@@ -963,8 +974,8 @@ export default function App() {
                 onClick={() => navigateScene('hall')}
                 className="flex items-center gap-2 text-left min-w-0 flex-1"
               >
-                <div className="hidden xs:flex sm:flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
-                  <Scale className="h-5 w-5 sm:h-6 sm:w-6" />
+                <div className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
+                  <Scale className="h-6 w-6" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
@@ -1042,7 +1053,26 @@ export default function App() {
             </div>
           </div>
 
-          <nav className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          {/* 手機版：4 欄網格直接攤開所有功能，免左右滑動 */}
+          <nav className="grid grid-cols-4 gap-1 sm:hidden">
+            {navItems.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => navigateScene(tab.key)}
+                className={`min-h-[34px] rounded-lg px-1.5 py-1 text-center text-[11px] font-bold leading-tight transition whitespace-nowrap overflow-hidden text-ellipsis ${
+                  scene === tab.key
+                    ? 'bg-amber-800 text-amber-50 shadow-sm'
+                    : 'bg-white/80 text-amber-950/90 border border-amber-900/15 hover:bg-amber-900/10'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+
+          {/* 桌機／平板版：單列橫向功能列 */}
+          <nav className="hidden sm:flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
             {[
               { key: 'hall', label: '私塾園區' },
               { key: 'library', label: '藏經閣' },
@@ -1057,7 +1087,7 @@ export default function App() {
                 key={tab.key}
                 type="button"
                 onClick={() => navigateScene(tab.key)}
-                className={`min-h-[34px] sm:min-h-[36px] shrink-0 whitespace-nowrap rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-bold transition ${
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                   scene === tab.key
                     ? 'bg-amber-800 text-amber-50 shadow-sm'
                     : 'bg-white/70 text-amber-950/85 hover:bg-amber-900/10'
@@ -1325,10 +1355,14 @@ export default function App() {
 
       <footer className="border-t-2 border-amber-900/20 bg-[#efe2c6] py-4 px-3 sm:px-4 text-center">
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-amber-950">
-          <div className="font-black">
-            菜鳥私塾．不動產經紀人練功房 ｜ 作者：<span className="text-amber-800">見習菜鳥不動產經紀人Q哥</span>
+          <div className="font-black flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5">
+            <span className="whitespace-nowrap">菜鳥私塾．不動產經紀人練功房</span>
+            <span className="hidden sm:inline">|</span>
+            <span className="whitespace-nowrap">
+              作者：<span className="text-amber-800 whitespace-nowrap">見習菜鳥不動產經紀人Q哥</span>
+            </span>
           </div>
-          <div className="font-bold text-rose-900 bg-rose-50/90 border border-rose-200 rounded-full px-3 py-1">
+          <div className="font-bold text-rose-900 bg-rose-50/90 border border-rose-200 rounded-full px-3 py-1 whitespace-nowrap">
             © 版權所有・非經作者同意禁止翻錄重製或商用散布
           </div>
         </div>
