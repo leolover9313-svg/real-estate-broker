@@ -92,7 +92,10 @@ function renderHighlightedText(
     });
   }
 
-  const tokens = normalized.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
+  const tokens = normalized
+    .split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g)
+    .filter(Boolean);
+
   return tokens.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
@@ -102,6 +105,13 @@ function renderHighlightedText(
         >
           {part.slice(2, -2)}
         </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className={`italic font-bold ${accentTextClass}`}>
+          {part.slice(1, -1)}
+        </em>
       );
     }
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
@@ -114,7 +124,7 @@ function renderHighlightedText(
         </span>
       );
     }
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
+    return <React.Fragment key={idx}>{part.replace(/\*/g, '')}</React.Fragment>;
   });
 }
 
@@ -162,6 +172,70 @@ function MarkdownBlockRenderer({
     if (!trimmed) {
       i += 1;
       continue;
+    }
+
+    if (/^\|.+\|$/.test(trimmed)) {
+      const tableLines = [];
+      while (
+        i < lines.length &&
+        /^\|.+\|$/.test(String(lines[i] || '').trim())
+      ) {
+        tableLines.push(String(lines[i]).trim());
+        i += 1;
+      }
+
+      const parsedRows = tableLines
+        .filter((row) => !/^\|[\s:|-]+\|$/.test(row))
+        .map((row) =>
+          row
+            .slice(1, -1)
+            .split('|')
+            .map((cell) => cell.trim())
+        );
+
+      if (parsedRows.length > 0) {
+        const headerRow = parsedRows[0];
+        const bodyRows = parsedRows.slice(1);
+        elements.push(
+          <div
+            key={`tbl-${i}`}
+            className="overflow-x-auto rounded-xl border border-amber-900/20 bg-white shadow-2xs"
+          >
+            <table className="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr className={isTrap ? 'bg-rose-100/80' : 'bg-amber-100/80'}>
+                  {headerRow.map((cell, cIdx) => (
+                    <th
+                      key={cIdx}
+                      className={`border-b border-amber-900/15 px-3 py-2 font-black whitespace-nowrap ${accentTextClass}`}
+                    >
+                      {renderHighlightedText(cell, { accentTextClass })}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {bodyRows.map((row, rIdx) => (
+                  <tr
+                    key={rIdx}
+                    className="border-b border-stone-200/70 last:border-b-0 even:bg-amber-50/30"
+                  >
+                    {row.map((cell, cIdx) => (
+                      <td
+                        key={cIdx}
+                        className="px-3 py-2 leading-relaxed text-stone-800"
+                      >
+                        {renderHighlightedText(cell, { accentTextClass })}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+        continue;
+      }
     }
 
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
