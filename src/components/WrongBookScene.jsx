@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Flame,
   CheckCircle2,
@@ -122,6 +122,7 @@ export default function WrongBookScene({
     graduated: false,
   });
   const [savedToast, setSavedToast] = useState(false);
+  const feedbackRef = useRef(null);
 
   const questionBank = useMemo(() => {
     if (BUNDLED_QUESTION_BANK.length > 0) return BUNDLED_QUESTION_BANK;
@@ -138,7 +139,6 @@ export default function WrongBookScene({
     setOptionOrdersMap(loadOptionOrdersMap());
   }, []);
 
-  // 清理已不在錯題本的選項順序快取
   useEffect(() => {
     const wrongSet = new Set(wrongIds.map(String));
     setOptionOrdersMap((prev) => {
@@ -196,7 +196,6 @@ export default function WrongBookScene({
     };
   }, [currentQuestionId, questionBank]);
 
-  // 確保每道錯題都有持久化且不同於原序的洗牌順序
   useEffect(() => {
     if (!currentQuestion) return;
     const qKey = String(currentQuestion.id);
@@ -254,6 +253,17 @@ export default function WrongBookScene({
       graduated: false,
     });
   }, [currentQuestion?.id]);
+
+  useEffect(() => {
+    if (!attemptState.answered) return undefined;
+    const timer = setTimeout(() => {
+      const el = feedbackRef.current;
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [attemptState.answered]);
 
   const handleChooseOption = async (origIdx) => {
     if (!currentQuestion || attemptState.answered) return;
@@ -339,7 +349,7 @@ export default function WrongBookScene({
 
   if (wrongIds.length === 0) {
     return (
-      <section className="rounded-3xl border-2 border-emerald-700/25 bg-gradient-to-b from-emerald-50/70 to-white p-8 sm:p-10 text-center shadow-sm space-y-3">
+      <section className="rounded-3xl border-2 border-emerald-700/25 bg-gradient-to-b from-emerald-50/70 to-white p-8 sm:p-10 pb-24 sm:pb-10 text-center shadow-sm space-y-3">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 border border-emerald-300">
           <Trophy className="h-7 w-7 text-emerald-800" />
         </div>
@@ -354,7 +364,7 @@ export default function WrongBookScene({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24 sm:pb-4">
       <section className="rounded-2xl sm:rounded-3xl border-2 border-orange-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-900/10 pb-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -463,6 +473,7 @@ export default function WrongBookScene({
 
             {attemptState.answered && (
               <div
+                ref={feedbackRef}
                 className={`rounded-2xl border-2 p-4 space-y-2 text-xs sm:text-sm ${
                   attemptState.graduated
                     ? 'border-emerald-400 bg-emerald-50/90 text-emerald-950'
