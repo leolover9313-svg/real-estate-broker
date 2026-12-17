@@ -233,11 +233,6 @@ function isEssayOutputTooShallow(parsed) {
   return ansLen < 350 || teachLen < 220;
 }
 
-/**
- * 申論題專用 SSE 串流呼叫：
- * - 只要持續有新內容串流進來，就重設閒置計時器（每次有新字元給足 25 秒），不會因為寫得仔細、字數多而中途被掐斷
- * - 單一模型總上限給足 90 秒，讓完整擬答＋完整教學解析得以從容寫完
- */
 async function streamGeminiContent({
   apiKey,
   model,
@@ -464,7 +459,9 @@ export async function askEssayMasterGemini({
   throw new Error(
     `申論 AI 夫子暫時無法取得回應。${summary ? `（${summary}）` : '請稍後再試。'}`
   );
-  export async function generateQuickLoginLawCard({ lawName, articleNum, articleText }) {
+}
+
+export async function generateQuickLoginLawCard({ lawName, articleNum, articleText }) {
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
   const fallback = {
     lawTitle: `${lawName || '不動產相關法規'} ${articleNum || ''}`.trim(),
