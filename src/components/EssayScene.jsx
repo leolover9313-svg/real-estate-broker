@@ -260,9 +260,6 @@ function saveDraftsMap(map) {
   }
 }
 
-/**
- * 逐題對應：依每題題幹實際考的法規與爭點列出相關法條（不按科目整科寫死）
- */
 function pickTopicSpecificStatutes(question) {
   if (
     question?.outline &&
@@ -567,10 +564,10 @@ export default function EssayScene({ onQuickSaveNote }) {
     <div className="space-y-4">
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <Feather className="h-5 w-5 text-amber-800 shrink-0" />
-            <h1 className="text-base sm:text-xl font-black text-amber-950 truncate">
-              翰林申論閣．四段架構、AI 解析與草稿演練
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <Feather className="h-5 w-5 text-amber-800 shrink-0 mt-0.5" />
+            <h1 className="text-base sm:text-xl font-black text-amber-950 leading-snug break-words">
+              翰林申論閣．四段架構與草稿
             </h1>
           </div>
           <span className="rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950 whitespace-nowrap">
