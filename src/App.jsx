@@ -59,7 +59,7 @@ import NotesScene from './components/NotesScene.jsx';
 import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.jsx';
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 
-const APP_VERSION = 'v4.8.1 · 宗師登峰版';
+const APP_VERSION = 'v4.8.2 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
 const MAX_TRIAL_VISITS = 5;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
