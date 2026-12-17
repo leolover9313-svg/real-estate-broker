@@ -10,8 +10,25 @@ import {
   Sparkles,
   Trophy,
 } from 'lucide-react';
-import { QUESTION_BANK } from '../../data/questionBank.js';
 import { isCorrectOption } from '../utils/lawLibrary.js';
+
+const questionBankModules = import.meta.glob('**/questionBank.js', {
+  eager: true,
+});
+
+function loadQuestionBankList() {
+  for (const mod of Object.values(questionBankModules)) {
+    if (Array.isArray(mod?.QUESTION_BANK)) {
+      return mod.QUESTION_BANK;
+    }
+    if (Array.isArray(mod?.default)) {
+      return mod.default;
+    }
+  }
+  return [];
+}
+
+const QUESTION_BANK = loadQuestionBankList();
 
 function shuffleArray(items) {
   const arr = [...items];
@@ -51,11 +68,8 @@ export default function WrongBookScene({
     return map;
   }, []);
 
-  // 排隊佇列（答錯的題目會被移到隊尾隔幾題再出現）
   const [queueIds, setQueueIds] = useState([]);
-  // 目前題目的隨機洗牌選項
   const [shuffledOptions, setShuffledOptions] = useState([]);
-  // 目前作答輪次狀態（鎖定避免重複點擊刷進度）
   const [attemptState, setAttemptState] = useState({
     answered: false,
     chosenOrigIdx: null,
@@ -67,7 +81,6 @@ export default function WrongBookScene({
   const [roundCounter, setRoundCounter] = useState(0);
   const [savedToast, setSavedToast] = useState(false);
 
-  // 當錯題清單初次載入或新增時，同步維持佇列有效性
   useEffect(() => {
     setQueueIds((prev) => {
       const validPrev = prev.filter((id) => wrongIds.includes(id));
@@ -84,14 +97,14 @@ export default function WrongBookScene({
     ? wrongQuestionsMap[currentQuestionId] || null
     : null;
 
-  // 每次切換題目或新一輪出題時，重新洗牌選項並解除鎖定
   useEffect(() => {
     if (!currentQuestion) {
       setShuffledOptions([]);
       return;
     }
     setShuffledOptions(buildShuffledOptions(currentQuestion));
-    const currentStreak = Number(wrongRecords?.[currentQuestion.id]?.streak) || 0;
+    const currentStreak =
+      Number(wrongRecords?.[currentQuestion.id]?.streak) || 0;
     setAttemptState({
       answered: false,
       chosenOrigIdx: null,
@@ -105,12 +118,12 @@ export default function WrongBookScene({
   const handleChooseOption = async (origIdx) => {
     if (!currentQuestion || attemptState.answered) return;
 
-    const beforeStreak = Number(wrongRecords?.[currentQuestion.id]?.streak) || 0;
+    const beforeStreak =
+      Number(wrongRecords?.[currentQuestion.id]?.streak) || 0;
     const correct = isCorrectOption(currentQuestion, origIdx);
     const afterStreak = correct ? beforeStreak + 1 : 0;
     const graduated = correct && afterStreak >= 3;
 
-    // 立即鎖定本題所有選項，防止看答案後再點正確選項刷畢業
     setAttemptState({
       answered: true,
       chosenOrigIdx: origIdx,
@@ -129,16 +142,13 @@ export default function WrongBookScene({
     if (!currentQuestion) return;
 
     if (attemptState.graduated) {
-      // 已達 3/3 畢業：移出佇列
       setQueueIds((prev) => prev.filter((id) => id !== currentQuestion.id));
     } else if (!attemptState.isCorrect) {
-      // 答錯：將該題排到隊伍後面（至少隔幾題再出現）
       setQueueIds((prev) => {
         const rest = prev.filter((id) => id !== currentQuestion.id);
         return [...rest, currentQuestion.id];
       });
     } else {
-      // 答對但未滿 3 次：也往後排，讓其他錯題輪流練習
       setQueueIds((prev) => {
         const rest = prev.filter((id) => id !== currentQuestion.id);
         return [...rest, currentQuestion.id];
@@ -215,7 +225,6 @@ export default function WrongBookScene({
           </div>
         ) : (
           <div className="space-y-4">
-            {/* 題目資訊與同步畢業進度徽章 */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                 {currentQuestion.subject && (
@@ -244,15 +253,13 @@ export default function WrongBookScene({
               </span>
             </div>
 
-            {/* 題幹 */}
             <div className="rounded-2xl border-l-4 border-orange-700 bg-[#fffaf3] border border-orange-900/15 p-4 text-sm sm:text-base font-bold leading-7 text-stone-900">
               {currentQuestion.question}
             </div>
 
-            {/* 隨機洗牌選項（點擊第一次後全部鎖定 disabled） */}
             <div className="space-y-2">
               {shuffledOptions.map((optItem, displayIdx) => {
-                const label = String.fromCharCode(65 + displayIdx); // A, B, C, D
+                const label = String.fromCharCode(65 + displayIdx);
                 const isChosen = attemptState.chosenOrigIdx === optItem.origIdx;
                 const isCorrectOpt = isCorrectOption(
                   currentQuestion,
@@ -282,7 +289,9 @@ export default function WrongBookScene({
                     disabled={attemptState.answered}
                     onClick={() => handleChooseOption(optItem.origIdx)}
                     className={`w-full text-left rounded-xl border-2 px-3.5 py-3 text-xs sm:text-sm transition flex items-start gap-2.5 ${
-                      attemptState.answered ? 'cursor-not-allowed' : 'cursor-pointer'
+                      attemptState.answered
+                        ? 'cursor-not-allowed'
+                        : 'cursor-pointer'
                     } ${styleClass}`}
                   >
                     <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current text-[11px] font-black mt-0.5">
@@ -300,7 +309,6 @@ export default function WrongBookScene({
               })}
             </div>
 
-            {/* 作答結果與同步進度訊息 */}
             {attemptState.answered && (
               <div
                 className={`rounded-2xl border-2 p-4 space-y-2 text-xs sm:text-sm ${
@@ -328,7 +336,6 @@ export default function WrongBookScene({
               </div>
             )}
 
-            {/* 底部操作列 */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-amber-900/10">
               <div className="flex items-center gap-2">
                 <button
