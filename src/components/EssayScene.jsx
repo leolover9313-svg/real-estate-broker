@@ -41,13 +41,26 @@ function resolveEssayAiCaller() {
 
 const callEssayMasterAi = resolveEssayAiCaller();
 
-function renderInlineFormatting(text) {
-  const normalized = String(text || '')
-    .replace(/\$\s*\\rightarrow\s*\$/g, ' → ')
-    .replace(/\\rightarrow/g, ' → ')
-    .replace(/\s*->\s*/g, ' → ');
+function stripLatexAndQuoteArtifacts(raw) {
+  let s = String(raw || '');
+  s = s.replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '$1/$2');
+  s = s.replace(/\$\$([\s\S]*?)\$\$/g, '$1');
+  s = s.replace(/\$([^$\n]+)\$/g, '$1');
+  s = s.replace(/\\rightarrow/g, ' → ');
+  s = s.replace(/\\[a-zA-Z]+/g, '');
+  s = s.replace(/[{}]/g, '');
+  s = s.replace(/^\s*>\s*(?:⚠️\s*)?/gm, '');
+  s = s.replace(/⚠️/g, '');
+  return s;
+}
 
-  const tokens = normalized.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
+function renderInlineFormatting(text) {
+  const normalized = stripLatexAndQuoteArtifacts(text).replace(/\s*->\s*/g, ' → ');
+
+  const tokens = normalized
+    .split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g)
+    .filter(Boolean);
+
   return tokens.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
@@ -57,6 +70,13 @@ function renderInlineFormatting(text) {
         >
           {part.slice(2, -2)}
         </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic font-bold text-amber-950">
+          {part.slice(1, -1)}
+        </em>
       );
     }
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
@@ -69,12 +89,12 @@ function renderInlineFormatting(text) {
         </span>
       );
     }
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
+    return <React.Fragment key="{idx}">{part.replace(/\*/g, '')}</React.Fragment>;
   });
 }
 
 function EssayMarkdownContent({ rawText }) {
-  const lines = String(rawText || '').split(/\r?\n/);
+  const lines = stripLatexAndQuoteArtifacts(rawText).split(/\r?\n/);
   const blocks = [];
   let i = 0;
 
@@ -85,6 +105,70 @@ function EssayMarkdownContent({ rawText }) {
       continue;
     }
 
+    if (/^\|.+\|$/.test(trimmed)) {
+      const tableLines = [];
+      while (
+        i < lines.length &&
+        /^\|.+\|$/.test(String(lines[i] || '').trim())
+      ) {
+        tableLines.push(String(lines[i]).trim());
+        i += 1;
+      }
+
+      const parsedRows = tableLines
+        .filter((row) => !/^\|[\s:|-]+\|$/.test(row))
+        .map((row) =>
+          row
+            .slice(1, -1)
+            .split('|')
+            .map((cell) => cell.trim())
+        );
+
+      if (parsedRows.length > 0) {
+        const headerRow = parsedRows[0];
+        const bodyRows = parsedRows.slice(1);
+        blocks.push(
+          <div
+            key={`tbl-${i}`}
+            className="overflow-x-auto rounded-xl border border-amber-900/20 bg-white shadow-2xs"
+          >
+            <table className="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr className="bg-amber-100/80">
+                  {headerRow.map((cell, cIdx) => (
+                    <th
+                      key={cIdx}
+                      className="border-b border-amber-900/15 px-3 py-2 font-black text-amber-950 whitespace-nowrap"
+                    >
+                      {renderInlineFormatting(cell)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {bodyRows.map((row, rIdx) => (
+                  <tr
+                    key={rIdx}
+                    className="border-b border-stone-200/70 last:border-b-0 even:bg-amber-50/30"
+                  >
+                    {row.map((cell, cIdx) => (
+                      <td
+                        key={cIdx}
+                        className="px-3 py-2 leading-relaxed text-stone-800"
+                      >
+                        {renderInlineFormatting(cell)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+        continue;
+      }
+    }
+
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       blocks.push(
         <hr
@@ -93,25 +177,6 @@ function EssayMarkdownContent({ rawText }) {
         />
       );
       i += 1;
-      continue;
-    }
-
-    if (/^>\s*/.test(trimmed)) {
-      const qLines = [];
-      while (i < lines.length && /^>\s*/.test(String(lines[i] || '').trim())) {
-        qLines.push(String(lines[i]).trim().replace(/^>\s*/, ''));
-        i += 1;
-      }
-      blocks.push(
-        <blockquote
-          key={`bq-${i}`}
-          className="rounded-r-xl border-l-4 border-amber-700 bg-amber-50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-amber-950 space-y-1"
-        >
-          {qLines.map((ql, idx) => (
-            <p key={idx}>{renderInlineFormatting(ql)}</p>
-          ))}
-        </blockquote>
-      );
       continue;
     }
 
@@ -195,99 +260,128 @@ function saveDraftsMap(map) {
   }
 }
 
-function buildStaticOutline(question) {
-  if (question?.outline && typeof question.outline === 'object') {
-    return {
-      issue: question.outline.issue || '本題核心法律爭點與要件適用範圍',
-      statutes:
-        Array.isArray(question.outline.statutes) &&
-        question.outline.statutes.length > 0
-          ? question.outline.statutes
-          : ['請對照考科相關法規條號'],
-      fourSteps:
-        Array.isArray(question.outline.fourSteps) &&
-        question.outline.fourSteps.length === 4
-          ? question.outline.fourSteps
-          : [
-              '第一段（爭點與前提）：點出題幹核心爭點、當事人法律關係與適用前提。',
-              '第二段（法源與要件）：援引相關法規條號，拆解構成要件、期間或比例門檻。',
-              '第三段（涵攝與例外）：將題幹事實代入要件分析，並補充例外情形、但書或易混陷阱。',
-              '第四段（結論與實務）：給出明確結論，並點出不動產實務或稅費／權利行使注意事項。',
-            ],
-    };
+/**
+ * 依每題「科目＋爭點」精準過濾相關法條，不使用整科通用大雜燴
+ */
+function pickTopicSpecificStatutes(question) {
+  if (
+    question?.outline &&
+    Array.isArray(question.outline.statutes) &&
+    question.outline.statutes.length > 0
+  ) {
+    return question.outline.statutes;
   }
 
   const subj = String(question?.subject || '');
-  const titleText = String(question?.question || question?.title || '');
+  const text = String(question?.question || question?.title || '');
 
   if (subj.includes('民法')) {
-    return {
-      issue:
-        titleText ||
-        '法律行為效力、物權變動要件、契約瑕疵或請求權基礎之成立與例外。',
-      statutes: [
-        '民法第 71 條、第 76 條、第 758 條、第 759 條',
-        '民法第 184 條、第 227 條、第 348 條、第 425 條（視題意對應）',
-      ],
-      fourSteps: [
-        '第一段（爭點與前提）：界定當事人間法律關係（買賣、租賃、共有、擔保或侵權）及爭點所在。',
-        '第二段（法源與要件）：列明對應民法條號與構成要件，特別留意登記生效、書面或法定期間。',
-        '第三段（涵攝與例外）：逐一涵攝題幹事實，說明是否有善意受讓、買賣不破租賃或但書例外。',
-        '第四段（結論與實務）：總結法律效果與救濟／履行方向，並提醒實務常見爭議點。',
-      ],
-    };
+    const matched = [];
+    if (/租賃|租金|押金|承租|出租|破租賃|轉租/.test(text)) {
+      matched.push('民法第 421 條、第 425 條、第 440 條、第 443 條');
+    }
+    if (/抵押|擔保|最高限額|拍賣|清償|債權|保證/.test(text)) {
+      matched.push('民法第 860 條、第 873 條、第 881-1 條');
+    }
+    if (/共有|應有部分|分割|處分/.test(text)) {
+      matched.push('民法第 817 條、第 819 條、第 820 條、第 823 條');
+    }
+    if (/買賣|瑕疵擔保|物之瑕疵|解除契約|減少價金|價金/.test(text)) {
+      matched.push('民法第 348 條、第 354 條、第 359 條、第 365 條');
+    }
+    if (/物權|登記|移轉|善意|無權處分|占有|時效/.test(text)) {
+      matched.push('民法第 758 條、第 759 條、第 767 條、第 948 條');
+    }
+    if (/侵權|損害賠償|故意|過失|連帶/.test(text)) {
+      matched.push('民法第 184 條、第 185 條、第 213 條、第 272 條');
+    }
+    if (matched.length > 0) return matched;
+    return ['民法總則、債編或物權編對應爭點條文'];
   }
 
   if (subj.includes('土地') || subj.includes('稅')) {
-    return {
-      issue:
-        titleText ||
-        '土地權利行使、共有處分、重劃／徵收程序或土地稅費計算與減免適用。',
-      statutes: [
-        '土地法第 34 條之 1、第 104 條、平均地權條例、土地稅法',
-        '土地稅法第 9 條、第 33 條、第 34 條、所得稅法房地合一稅相關條文',
-      ],
-      fourSteps: [
-        '第一段（爭點與前提）：確認標的物性質（都市／非都市、自用住宅／一般用地）與核心爭點。',
-        '第二段（法源與要件）：引出相關法規條號，寫出比例門檻、持有期間、通知程序或稅率條件。',
-        '第三段（涵攝與例外）：檢視題幹是否符合法定要件，並指出例外規定、排除適用或計算盲點。',
-        '第四段（結論與實務）：寫出明確結論，並補充申報期限、重購退稅或實務作業提醒。',
-      ],
-    };
+    const matched = [];
+    if (/34條之1|34-1|共有土地|多數決|優先購買|處分/.test(text)) {
+      matched.push('土地法第 34 條之 1');
+    }
+    if (/基地租用|建築房屋|104|優先購買/.test(text)) {
+      matched.push('土地法第 104 條');
+    }
+    if (/自用住宅|地價稅|累進起點/.test(text)) {
+      matched.push('土地稅法第 9 條、第 16 條、第 17 條');
+    }
+    if (/土地增值稅|漲價數額|一生一次|一生一屋|重購退稅/.test(text)) {
+      matched.push('土地稅法第 28 條、第 33 條、第 34 條、第 35 條');
+    }
+    if (/房地合一|所得稅|持有期間|重購/.test(text)) {
+      matched.push('所得稅法第 14 條之 4、第 14 條之 8');
+    }
+    if (/契稅|買賣契|贈與契|典權契|交換契|分割契/.test(text)) {
+      matched.push('契稅條例第 2 條、第 3 條、第 12 條');
+    }
+    if (/平均地權|預售屋|紅單|限制換約|照價收買/.test(text)) {
+      matched.push('平均地權條例相關條文');
+    }
+    if (matched.length > 0) return matched;
+    return ['土地法或相關稅法對應爭點條文'];
   }
 
   if (subj.includes('經紀')) {
-    return {
-      issue:
-        titleText ||
-        '不動產經紀業與經紀人員之義務、營業規章、廣告／說明書責任或獎懲規定。',
-      statutes: [
-        '不動產經紀業管理條例第 7 條、第 19 條、第 21 條、第 22 條、第 24 條、第 26 條',
-        '不動產說明書應記載及不得記載事項、公平交易法相關規定',
-      ],
-      fourSteps: [
-        '第一段（爭點與前提）：辨識行為主體（經紀業、經紀人或營業員）及涉及之交易／廣告階段。',
-        '第二段（法源與要件）：援引不動產經紀業管理條例條號，說明法定應作為、禁止作為或簽章義務。',
-        '第三段（涵攝與例外）：將事實對照法條要件，分析損害賠償、懲戒或行政罰之例外與免責條件。',
-        '第四段（結論與實務）：下出明確結論，並提醒經紀人員實務應留存之查證與告知紀錄。',
-      ],
-    };
+    const matched = [];
+    if (/經紀人|營業員|充任|簽章|不動產說明書/.test(text)) {
+      matched.push('不動產經紀業管理條例第 16 條、第 20 條、第 22 條');
+    }
+    if (/廣告|不實|刊登|委託契約|差價|報酬/.test(text)) {
+      matched.push('不動產經紀業管理條例第 19 條、第 21 條、第 24 條');
+    }
+    if (/損害賠償|營業保證金|懲戒|申誡|停止執行|罰鍰/.test(text)) {
+      matched.push('不動產經紀業管理條例第 26 條、第 29 條、第 31 條');
+    }
+    if (matched.length > 0) return matched;
+    return ['不動產經紀業管理條例對應爭點條文'];
   }
 
+  // 不動產估價概要
+  const matched = [];
+  if (/成本法|重置成本|重建成本|折舊|經濟耐用年數/.test(text)) {
+    matched.push('不動產估價技術規則成本法相關條文');
+  }
+  if (/比較法|價格日期|區域因素|個別因素|調整/.test(text)) {
+    matched.push('不動產估價技術規則比較法相關條文');
+  }
+  if (/收益法|淨收益|收益資本化率|折現/.test(text)) {
+    matched.push('不動產估價技術規則收益法相關條文');
+  }
+  if (/土地開發分析|總銷售金額|直接成本|間接成本|利潤率/.test(text)) {
+    matched.push('不動產估價技術規則土地開發分析法相關條文');
+  }
+  if (matched.length > 0) return matched;
+  return ['不動產估價技術規則對應方法條文'];
+}
+
+function buildStaticOutline(question) {
+  const issueText =
+    question?.outline?.issue ||
+    String(question?.question || question?.title || '').trim() ||
+    '本題核心爭點與法條要件適用';
+
+  const statutes = pickTopicSpecificStatutes(question);
+
+  const fourSteps =
+    Array.isArray(question?.outline?.fourSteps) &&
+    question.outline.fourSteps.length === 4
+      ? question.outline.fourSteps
+      : [
+          '第一段（爭點與前提）：點出本題核心爭點、當事人法律關係與適用前提。',
+          '第二段（法源與要件）：針對本題爭點列出對應法條與構成要件、期間或比例門檻。',
+          '第三段（涵攝與例外）：將題幹事實代入要件分析，並補充本題對應之例外或但書。',
+          '第四段（結論與實務）：給出明確結論，並點出實務處理重點。',
+        ];
+
   return {
-    issue:
-      titleText ||
-      '不動產估價原則、估價方法（成本法、比較法、收益法、土地開發分析法）適用與參數調整。',
-    statutes: [
-      '不動產估價技術規則第 12 條～第 107 條（依方法對應條號）',
-      '不動產估價師法相關規定',
-    ],
-    fourSteps: [
-      '第一段（爭點與前提）：確定估價標的種類、價格日期與估價目的，點出計算或方法選擇爭點。',
-      '第二段（法源與要件）：引出不動產估價技術規則條號與公式架構，寫清各項參數定義與條件。',
-      '第三段（涵攝與例外）：代入數值或比較調整邏輯，檢視折舊、收益還原利率、開發利潤率之限制與例外。',
-      '第四段（結論與實務）：算出／寫出最終結論，並說明估價結果合理性檢核與實務提醒。',
-    ],
+    issue: issueText,
+    statutes,
+    fourSteps,
   };
 }
 
@@ -298,7 +392,6 @@ export default function EssayScene({ onQuickSaveNote }) {
   const [draftsMap, setDraftsMap] = useState(loadDraftsMap);
   const [savedId, setSavedId] = useState('');
 
-  // 儲存 askEssayMasterGemini 回傳的 { usedModel, streaming, structuredAnswer, teachingAnalysis }
   const [aiResultMap, setAiResultMap] = useState({});
   const [aiLoadingId, setAiLoadingId] = useState('');
   const [aiErrorMap, setAiErrorMap] = useState({});
@@ -341,7 +434,7 @@ export default function EssayScene({ onQuickSaveNote }) {
     if (!callEssayMasterAi) {
       setAiErrorMap((prev) => ({
         ...prev,
-        [qKey]: '目前未偵測到 askEssayMasterGemini，請確認 services/geminiService.js 匯出設定。',
+        [qKey]: '夫子暫時忙碌，請稍後再試',
       }));
       return;
     }
@@ -360,7 +453,7 @@ export default function EssayScene({ onQuickSaveNote }) {
           if (currentSeq !== requestSeqRef.current || !partial) return;
           setAiResultMap((prev) => ({
             ...prev,
-            [qKey]: partial,
+            [qKey]: { ...partial, usedModel: 'AI 生成' },
           }));
         },
       });
@@ -368,22 +461,18 @@ export default function EssayScene({ onQuickSaveNote }) {
       if (currentSeq !== requestSeqRef.current) return;
 
       if (!res?.structuredAnswer && !res?.teachingAnalysis) {
-        throw new Error('AI 回傳內容為空，請稍後再試。');
+        throw new Error('夫子暫時忙碌，請稍後再試');
       }
 
       setAiResultMap((prev) => ({
         ...prev,
-        [qKey]: { ...res, streaming: false },
+        [qKey]: { ...res, usedModel: 'AI 生成', streaming: false },
       }));
-    } catch (err) {
+    } catch {
       if (currentSeq !== requestSeqRef.current) return;
-      const rawMsg = err?.message || 'AI 夫子申論解析發生錯誤，請稍後再試。';
-      const friendlyMsg = /429|quota|rate/i.test(rawMsg)
-        ? `目前觸發 API 請求頻率或免費額度上限（429），請等幾秒後再試。原始訊息：${rawMsg}`
-        : rawMsg;
       setAiErrorMap((prev) => ({
         ...prev,
-        [qKey]: friendlyMsg,
+        [qKey]: '夫子暫時忙碌，請稍後再試',
       }));
     } finally {
       if (currentSeq === requestSeqRef.current) {
@@ -404,7 +493,7 @@ export default function EssayScene({ onQuickSaveNote }) {
       `【申論練習｜${q.subject || '專業考科'} ${q.year ? `（${q.year}）` : ''}】`,
       `題目：${q.question || q.title || ''}`,
       `爭點：${outline.issue}`,
-      `法源條號：${outline.statutes.join('、')}`,
+      `相關法條：${outline.statutes.join('、')}`,
       draftText ? `我的作答草稿：\n${draftText}` : '',
       aiRes?.structuredAnswer ? `國考結構式擬答：\n${aiRes.structuredAnswer}` : '',
       aiRes?.teachingAnalysis ? `AI 夫子教學解析：\n${aiRes.teachingAnalysis}` : '',
@@ -430,7 +519,7 @@ export default function EssayScene({ onQuickSaveNote }) {
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-center gap-2 min-w-0">
-            <Feather className="h-5 w-5 text-amber-800 shrink-0" />
+            <Feather className="h-5 w-5 text-amber-800 shrink-0"/>
             <h1 className="text-base sm:text-xl font-black text-amber-950 truncate">
               翰林申論閣．四段架構、AI 解析與草稿演練
             </h1>
@@ -459,7 +548,7 @@ export default function EssayScene({ onQuickSaveNote }) {
           </div>
 
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400"/>
             <input
               type="text"
               value={searchKeyword}
@@ -486,7 +575,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                 onClick={handleClearSearch}
                 className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-black text-amber-50 hover:bg-amber-950 cursor-pointer"
               >
-                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                <RotateCcw className="h-3.5 w-3.5 shrink-0"/>
                 <span>清除搜尋</span>
               </button>
             )}
@@ -548,9 +637,9 @@ export default function EssayScene({ onQuickSaveNote }) {
 
                     <span className="mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-900/20 bg-white text-amber-950">
                       {isOpen ? (
-                        <ChevronUp className="h-4 w-4" />
+                        <ChevronUp className="h-4 w-4"/>
                       ) : (
-                        <ChevronDown className="h-4 w-4" />
+                        <ChevronDown className="h-4 w-4"/>
                       )}
                     </span>
                   </button>
@@ -560,7 +649,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                       <div className="rounded-2xl border border-amber-900/20 bg-[#fffaf0] p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="inline-flex items-center gap-1.5 text-xs font-black text-amber-950">
-                            <BookOpen className="h-4 w-4 text-amber-800 shrink-0" />
+                            <BookOpen className="h-4 w-4 text-amber-800 shrink-0"/>
                             <span>預置靜態答題架構（免消耗 AI 額度）</span>
                           </div>
 
@@ -575,12 +664,12 @@ export default function EssayScene({ onQuickSaveNote }) {
                             >
                               {isAiLoading ? (
                                 <>
-                                  <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
-                                  <span>夫子串流解析中...</span>
+                                  <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0"/>
+                                  <span>夫子解析中...</span>
                                 </>
                               ) : (
                                 <>
-                                  <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                                  <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0"/>
                                   <span>
                                     {aiRes ? '重新請夫子解析申論' : '請夫子解析申論'}
                                   </span>
@@ -607,7 +696,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                                 onClick={handleCancelAiRequest}
                                 className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
                               >
-                                <XCircle className="h-3.5 w-3.5 shrink-0" />
+                                <XCircle className="h-3.5 w-3.5 shrink-0"/>
                                 <span>取消等待</span>
                               </button>
                             )}
@@ -625,8 +714,8 @@ export default function EssayScene({ onQuickSaveNote }) {
 
                         <div className="rounded-xl bg-white border border-amber-900/10 p-3 space-y-1.5">
                           <div className="inline-flex items-center gap-1 text-[11px] font-black text-amber-800">
-                            <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                            <span>法源條號提示</span>
+                            <BookOpen className="h-3.5 w-3.5 shrink-0"/>
+                            <span>相關法條</span>
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {outline.statutes.map((st, sIdx) => (
@@ -667,32 +756,31 @@ export default function EssayScene({ onQuickSaveNote }) {
                         <div className="space-y-4">
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-2 text-[11px] font-black text-amber-950">
                             <span className="inline-flex items-center gap-1.5">
-                              <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                              <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0"/>
                               <span>AI 生成，請對照條文原文與考科法規</span>
                             </span>
                             <span className="text-sky-900">
-                              模型：{aiRes.usedModel || 'Gemini'}
-                              {aiRes.streaming ? '（串流生成中…）' : ''}
+                              AI 生成{aiRes.streaming ? '（生成中…）' : ''}
                             </span>
                           </div>
 
                           {aiRes.structuredAnswer && (
                             <div className="rounded-2xl border-2 border-amber-900/20 bg-gradient-to-b from-[#fffdf7] to-[#fbf3e2]/70 p-4 sm:p-5 space-y-3">
                               <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-0.5 text-[11px] font-black text-amber-950">
-                                <Sparkles className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+                                <Sparkles className="h-3.5 w-3.5 text-amber-800 shrink-0"/>
                                 <span>國家考試申論結構式擬答</span>
                               </div>
-                              <EssayMarkdownContent rawText={aiRes.structuredAnswer} />
+                              <EssayMarkdownContent rawText="{aiRes.structuredAnswer}"/>
                             </div>
                           )}
 
                           {aiRes.teachingAnalysis && (
                             <div className="rounded-2xl border-2 border-sky-900/20 bg-gradient-to-b from-sky-50/60 to-white p-4 sm:p-5 space-y-3">
                               <div className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 border border-sky-300 px-3 py-0.5 text-[11px] font-black text-sky-950">
-                                <BookOpen className="h-3.5 w-3.5 text-sky-800 shrink-0" />
+                                <BookOpen className="h-3.5 w-3.5 text-sky-800 shrink-0"/>
                                 <span>AI 夫子教學解析</span>
                               </div>
-                              <EssayMarkdownContent rawText={aiRes.teachingAnalysis} />
+                              <EssayMarkdownContent rawText="{aiRes.teachingAnalysis}"/>
                             </div>
                           )}
                         </div>
@@ -704,7 +792,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                             htmlFor={`draft-${qKey}`}
                             className="inline-flex items-center gap-1.5 text-xs font-black text-amber-950"
                           >
-                            <FileText className="h-4 w-4 text-amber-800 shrink-0" />
+                            <FileText className="h-4 w-4 text-amber-800 shrink-0"/>
                             <span>作答草稿區（自動暫存本機，切模組回來仍在）</span>
                           </label>
                           <span className="text-xs font-extrabold text-stone-600">
@@ -738,7 +826,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                               }
                               className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-emerald-700/35 bg-emerald-50 px-3.5 py-1.5 text-xs font-black text-emerald-950 hover:bg-emerald-100 cursor-pointer"
                             >
-                              <BookmarkPlus className="h-3.5 w-3.5 shrink-0" />
+                              <BookmarkPlus className="h-3.5 w-3.5 shrink-0"/>
                               <span>
                                 {savedId === qKey
                                   ? '已收錄至秘笈'
