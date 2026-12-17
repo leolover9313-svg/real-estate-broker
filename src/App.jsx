@@ -39,6 +39,8 @@ import {
   Feather,
   Calculator,
   CalendarDays,
+  CalendarCheck2,
+  Award,
   ArrowRight,
   ArrowUp,
   Compass,
@@ -61,6 +63,7 @@ import AbacusScene from './components/AbacusScene.jsx';
 import NotesScene from './components/NotesScene.jsx';
 import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.jsx';
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
+import CheckInModal, { computeCheckInStats } from './components/CheckInModal.jsx';
 
 const APP_VERSION = 'v4.8.4 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
@@ -383,7 +386,6 @@ export default function App() {
     }
   }, []);
 
-  // 防隨手複製：阻擋非輸入區的右鍵選單與複製/另存/檢視原始碼/列印快捷鍵
   useEffect(() => {
     const handleContextMenu = (e) => {
       if (!isEditableElement(e.target)) {
@@ -485,6 +487,29 @@ export default function App() {
 
   const [welcomeSeen, setWelcomeSeen] = useState(() => readWelcomeSeenFlag(''));
   const [introModalOpen, setIntroModalOpen] = useState(false);
+
+  // 簽到記錄狀態
+  const [checkInModalOpen, setCheckInModalOpen] = useState(false);
+  const [checkInDates, setCheckInDates] = useState([]);
+  const [qualified25Subjects, setQualified25Subjects] = useState({});
+
+  const checkInStats = useMemo(
+    () => computeCheckInStats(checkInDates),
+    [checkInDates]
+  );
+
+  const topEarnedBadge = useMemo(() => {
+    if (checkInStats.streakDays >= 180) {
+      return { title: '半年武聖', days: 180, cls: 'bg-rose-100 text-rose-950 border-rose-500' };
+    }
+    if (checkInStats.streakDays >= 30) {
+      return { title: '月練宗師', days: 30, cls: 'bg-emerald-100 text-emerald-950 border-emerald-600' };
+    }
+    if (checkInStats.streakDays >= 7) {
+      return { title: '七日精進', days: 7, cls: 'bg-amber-200/90 text-amber-950 border-amber-600' };
+    }
+    return null;
+  }, [checkInStats.streakDays]);
 
   const showIntroAfterLawGateIfFirstTime = useCallback((uid = '') => {
     const alreadySeen = readWelcomeSeenFlag(uid);
@@ -701,12 +726,18 @@ export default function App() {
           setWrongRecords(normalizeWrongRecords(null, guestData.wrongRecords));
           if (guestData.examTargetDate) setExamTargetDate(guestData.examTargetDate);
           if (Array.isArray(guestData.studyEvents)) setStudyEvents(guestData.studyEvents);
+          if (Array.isArray(guestData.checkInDates)) setCheckInDates(guestData.checkInDates);
+          if (guestData.qualified25Subjects && typeof guestData.qualified25Subjects === 'object') {
+            setQualified25Subjects(guestData.qualified25Subjects);
+          }
         } else {
           const base4 = normalizeNotebooksWithBuiltIns([]);
           setNotebooks(base4);
           setActiveNotebookId(base4[0].id);
           setWrongRecords({});
           setStudyEvents([]);
+          setCheckInDates([]);
+          setQualified25Subjects({});
         }
 
         setWelcomeSeen(readWelcomeSeenFlag(''));
@@ -740,6 +771,12 @@ export default function App() {
         }
         if (Array.isArray(data.studyEvents)) {
           setStudyEvents(data.studyEvents);
+        }
+        if (Array.isArray(data.checkInDates)) {
+          setCheckInDates(data.checkInDates);
+        }
+        if (data.qualified25Subjects && typeof data.qualified25Subjects === 'object') {
+          setQualified25Subjects(data.qualified25Subjects);
         }
 
         const normalizedWrong = normalizeWrongRecords(data.wrongIds, data.wrongRecords);
@@ -902,7 +939,9 @@ export default function App() {
     nextActiveId = activeNotebook?.id || BUILT_IN_SUBJECT_NOTEBOOKS[0].id,
     nextExamDate = examTargetDate,
     nextStudyEvents = studyEvents,
-    notifySuccess = false
+    notifySuccess = false,
+    nextCheckInDates = checkInDates,
+    nextQualified25 = qualified25Subjects
   ) => {
     const safeBooks = normalizeNotebooksWithBuiltIns(nextNotebooks);
     const currentNb =
@@ -916,6 +955,8 @@ export default function App() {
         wrongRecords: nextWrongRecords,
         examTargetDate: nextExamDate,
         studyEvents: nextStudyEvents,
+        checkInDates: nextCheckInDates,
+        qualified25Subjects: nextQualified25,
       });
       if (notifySuccess) {
         showToast('已儲存至本機（清除瀏覽器資料會消失）');
@@ -934,6 +975,8 @@ export default function App() {
           wrongRecords: nextWrongRecords,
           examTargetDate: nextExamDate,
           studyEvents: nextStudyEvents,
+          checkInDates: nextCheckInDates,
+          qualified25Subjects: nextQualified25,
           updatedAt: serverTimestamp(),
           email: user.email || '',
         },
@@ -948,6 +991,65 @@ export default function App() {
         showToast('雲端同步失敗，請稍後再試');
       }
     }
+  };
+
+  const handleCheckInToday = async () => {
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (checkInDates.includes(todayStr)) return;
+    const nextDates = Array.from(new Set([...checkInDates, todayStr])).sort();
+    setCheckInDates(nextDates);
+    await saveUserCloudData(
+      notebooks,
+      wrongRecords,
+      activeNotebook?.id,
+      examTargetDate,
+      studyEvents,
+      true,
+      nextDates,
+      qualified25Subjects
+    );
+    showToast(`已完成今日簽到（${todayStr}）`);
+  };
+
+  const handleMakeUpYesterday = async (yesterdayYmd) => {
+    if (!yesterdayYmd) return;
+    const nextDates = Array.from(new Set([...checkInDates, yesterdayYmd])).sort();
+    setCheckInDates(nextDates);
+    await saveUserCloudData(
+      notebooks,
+      wrongRecords,
+      activeNotebook?.id,
+      examTargetDate,
+      studyEvents,
+      true,
+      nextDates,
+      qualified25Subjects
+    );
+    showToast(`已完成昨日補簽（${yesterdayYmd}）`);
+  };
+
+  const handleComplete25QuizScore = async (subjectName, scoreValue) => {
+    if (!subjectName) return;
+    const nextQualified = {
+      ...qualified25Subjects,
+      [subjectName]: {
+        completed25: true,
+        score: Number(scoreValue) || 0,
+        updatedAt: new Date().toISOString(),
+      },
+    };
+    setQualified25Subjects(nextQualified);
+    await saveUserCloudData(
+      notebooks,
+      wrongRecords,
+      activeNotebook?.id,
+      examTargetDate,
+      studyEvents,
+      false,
+      checkInDates,
+      nextQualified
+    );
   };
 
   const handleManualSave = async (nextNote, nextWrong) => {
@@ -1324,6 +1426,15 @@ export default function App() {
         </button>
       )}
 
+      <CheckInModal
+        open={checkInModalOpen}
+        onClose={() => setCheckInModalOpen(false)}
+        checkInDates={checkInDates}
+        qualified25Subjects={qualified25Subjects}
+        onCheckInToday={handleCheckInToday}
+        onMakeUpYesterday={handleMakeUpYesterday}
+      />
+
       <ClassicLawGateModal
         open={
           !showLicenseGate &&
@@ -1696,6 +1807,30 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              {/* 連續 7 / 30 / 180 天特設徽章標誌 */}
+              {topEarnedBadge && (
+                <button
+                  type="button"
+                  onClick={() => setCheckInModalOpen(true)}
+                  title={`連續簽到已達 ${checkInStats.streakDays} 天，獲得「${topEarnedBadge.title}」徽章`}
+                  className={`hidden md:inline-flex min-h-[34px] sm:min-h-[36px] items-center justify-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] sm:text-xs font-black shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0 ${topEarnedBadge.cls}`}
+                >
+                  <Award className="h-3.5 w-3.5 shrink-0" />
+                  <span>{topEarnedBadge.title}</span>
+                </button>
+              )}
+
+              {/* 簽到按鈕（顯示累積天數） */}
+              <button
+                type="button"
+                onClick={() => setCheckInModalOpen(true)}
+                title="開啟簽到簿、累積天數與補簽"
+                className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-700/40 bg-emerald-50 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-black text-emerald-950 hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
+                <span>簽到：{checkInStats.totalDays}天</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => navigateScene('calendar')}
@@ -1915,6 +2050,7 @@ export default function App() {
                 onClearAnswers={() => setSelectedAnswers({})}
                 wrongRecords={wrongRecords}
                 onSelectOption={handleSelectOption}
+                onComplete25QuizScore={handleComplete25QuizScore}
               />
             )}
 
