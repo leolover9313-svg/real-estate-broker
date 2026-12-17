@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Swords,
   Play,
@@ -6,6 +6,8 @@ import {
   Timer,
   CheckCircle2,
   XCircle,
+  ClipboardCheck,
+  ListChecks,
 } from 'lucide-react';
 import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
 
@@ -25,9 +27,11 @@ export default function PracticeScene({
   wrongRecords,
   onSelectOption,
 }) {
-  // 預設不自動開始計時，須按「開始作答」才啟動
   const [isTiming, setIsTiming] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [selectedYear, setSelectedYear] = useState('全部年度');
+  const [submitted, setSubmitted] = useState(false);
+  const questionCardRefs = useRef({});
 
   useEffect(() => {
     if (!isTiming) return undefined;
@@ -44,10 +48,23 @@ export default function PracticeScene({
       : [];
   }, []);
 
+  const yearOptions = useMemo(() => {
+    const set = new Set(['全部年度']);
+    globalBank.forEach((q) => {
+      if (q && q.year) {
+        set.add(String(q.year));
+      }
+    });
+    return Array.from(set);
+  }, [globalBank]);
+
   const filteredQuestions = useMemo(() => {
     return globalBank.filter((q) => {
       if (!q) return false;
       if (selectedSubject && q.subject && q.subject !== selectedSubject) {
+        return false;
+      }
+      if (selectedYear !== '全部年度' && String(q.year || '') !== selectedYear) {
         return false;
       }
       if (onlyWrongMode && !wrongRecords?.[q.id]) {
@@ -55,7 +72,78 @@ export default function PracticeScene({
       }
       return true;
     });
-  }, [globalBank, selectedSubject, onlyWrongMode, wrongRecords]);
+  }, [globalBank, selectedSubject, selectedYear, onlyWrongMode, wrongRecords]);
+
+  const totalCount = filteredQuestions.length;
+
+  const answeredCount = useMemo(() => {
+    return filteredQuestions.reduce((acc, q, idx) => {
+      const key = q?.id ?? idx;
+      return selectedAnswers?.[key] !== undefined ? acc + 1 : acc;
+    }, 0);
+  }, [filteredQuestions, selectedAnswers]);
+
+  const hasAnyAnswer = answeredCount > 0;
+
+  const resetSessionState = () => {
+    setIsTiming(false);
+    setElapsedSeconds(0);
+    setSubmitted(false);
+    if (typeof onClearAnswers === 'function') {
+      onClearAnswers();
+    }
+  };
+
+  const handleRequestSubjectChange = (nextSubject) => {
+    if (nextSubject === selectedSubject) return;
+    if (hasAnyAnswer) {
+      const ok = window.confirm(
+        '目前已有作答紀錄，切換考科會清除作答與計時，確定切換？'
+      );
+      if (!ok) return;
+    }
+    setSelectedSubject(nextSubject);
+    resetSessionState();
+  };
+
+  const handleRequestYearChange = (nextYear) => {
+    if (nextYear === selectedYear) return;
+    if (hasAnyAnswer) {
+      const ok = window.confirm(
+        '目前已有作答紀錄，切換年度會清除作答與計時，確定切換？'
+      );
+      if (!ok) return;
+    }
+    setSelectedYear(nextYear);
+    resetSessionState();
+  };
+
+  const handleJumpToFirstUnanswered = () => {
+    const firstIdx = filteredQuestions.findIndex((q, idx) => {
+      const key = q?.id ?? idx;
+      return selectedAnswers?.[key] === undefined;
+    });
+    if (firstIdx < 0) return;
+    const targetKey = filteredQuestions[firstIdx]?.id ?? firstIdx;
+    const el = questionCardRefs.current[targetKey];
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
+  const handleSubmitOrRestart = () => {
+    if (submitted) {
+      resetSessionState();
+      return;
+    }
+    const unanswered = Math.max(0, totalCount - answeredCount);
+    if (unanswered > 0) {
+      const ok = window.confirm(`還有 ${unanswered} 題未答，確定交卷？`);
+      if (!ok) return;
+    }
+    setIsTiming(false);
+    setSubmitted(true);
+  };
 
   return (
     <div className="space-y-4">
@@ -69,43 +157,84 @@ export default function PracticeScene({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* 已答進度指示：點擊跳轉至第一題未答 */}
+            <button
+              type="button"
+              onClick={handleJumpToFirstUnanswered}
+              title="點擊跳轉至第一題未作答"
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-amber-900/25 bg-amber-100/80 px-3 py-1.5 text-xs font-black text-amber-950 hover:bg-amber-200/80 cursor-pointer whitespace-nowrap"
+            >
+              <ListChecks className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+              <span>
+                已答 {answeredCount}/{totalCount}
+              </span>
+            </button>
+
             <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-900/20 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-950 whitespace-nowrap">
               <Timer className="h-3.5 w-3.5 text-amber-800 shrink-0" />
               <span>計時：{formatElapsed(elapsedSeconds)}</span>
             </span>
 
-            {!isTiming ? (
-              <button
-                type="button"
-                onClick={() => setIsTiming(true)}
-                className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-amber-900 px-3.5 py-1.5 text-xs font-black text-amber-50 hover:bg-amber-950 cursor-pointer whitespace-nowrap"
-              >
-                <Play className="h-3.5 w-3.5 shrink-0" />
-                <span>開始作答</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsTiming(false)}
-                className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-amber-900/25 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer whitespace-nowrap"
-              >
-                <span>暫停計時</span>
-              </button>
+            {!submitted && (
+              <>
+                {!isTiming ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsTiming(true)}
+                    className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-amber-900 px-3.5 py-1.5 text-xs font-black text-amber-50 hover:bg-amber-950 cursor-pointer whitespace-nowrap"
+                  >
+                    <Play className="h-3.5 w-3.5 shrink-0" />
+                    <span>開始作答</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsTiming(false)}
+                    className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-amber-900/25 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <span>暫停計時</span>
+                  </button>
+                )}
+              </>
             )}
 
             <button
               type="button"
+              onClick={handleSubmitOrRestart}
+              className={`min-h-[36px] inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer whitespace-nowrap ${
+                submitted
+                  ? 'bg-emerald-800 text-emerald-50 hover:bg-emerald-900'
+                  : 'bg-amber-800 text-amber-50 hover:bg-amber-900'
+              }`}
+            >
+              {submitted ? (
+                <>
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                  <span>再練一輪</span>
+                </>
+              ) : (
+                <>
+                  <ClipboardCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>交卷</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
-                setIsTiming(false);
-                setElapsedSeconds(0);
-                if (typeof onClearAnswers === 'function') {
-                  onClearAnswers();
+                if (hasAnyAnswer && !submitted) {
+                  const ok = window.confirm(
+                    '確定要清除目前作答紀錄與計時嗎？'
+                  );
+                  if (!ok) return;
                 }
+                resetSessionState();
               }}
               className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-              <span>重設作答與計時</span>
+              <span>重設</span>
             </button>
           </div>
         </div>
@@ -116,7 +245,7 @@ export default function PracticeScene({
               <button
                 key={subj}
                 type="button"
-                onClick={() => setSelectedSubject(subj)}
+                onClick={() => handleRequestSubjectChange(subj)}
                 className={`min-h-[34px] rounded-xl px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   selectedSubject === subj
                     ? 'bg-amber-900 text-amber-50'
@@ -128,18 +257,40 @@ export default function PracticeScene({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setOnlyWrongMode((prev) => !prev)}
-            className={`min-h-[34px] rounded-xl px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-              onlyWrongMode
-                ? 'bg-orange-700 text-white'
-                : 'bg-orange-50 text-orange-900 border border-orange-300 hover:bg-orange-100'
-            }`}
-          >
-            {onlyWrongMode ? '僅顯示錯題（已開啟）' : '僅顯示錯題'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedYear}
+              onChange={(e) => handleRequestYearChange(e.target.value)}
+              aria-label="選擇年度"
+              className="min-h-[34px] rounded-xl border border-amber-900/20 bg-white px-3 py-1 text-xs font-extrabold text-amber-950 focus:border-amber-700 focus:outline-none"
+            >
+              {yearOptions.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setOnlyWrongMode((prev) => !prev)}
+              className={`min-h-[34px] rounded-xl px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                onlyWrongMode
+                  ? 'bg-orange-700 text-white'
+                  : 'bg-orange-50 text-orange-900 border border-orange-300 hover:bg-orange-100'
+              }`}
+            >
+              {onlyWrongMode ? '僅顯示錯題（已開啟）' : '僅顯示錯題'}
+            </button>
+          </div>
         </div>
+
+        {submitted && (
+          <div className="rounded-2xl border-2 border-emerald-700/25 bg-emerald-50/80 p-3.5 text-xs sm:text-sm font-black text-emerald-950">
+            已完成本輪作答（已答 {answeredCount}/{totalCount} 題，耗時{' '}
+            {formatElapsed(elapsedSeconds)}）。如需重新演練，請點上方「再練一輪」。
+          </div>
+        )}
 
         {filteredQuestions.length === 0 ? (
           <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf8] p-6 text-center text-xs text-stone-600">
@@ -148,13 +299,17 @@ export default function PracticeScene({
         ) : (
           <div className="space-y-4">
             {filteredQuestions.map((q, idx) => {
-              const chosenIdx = selectedAnswers?.[q.id];
+              const qKey = q?.id ?? idx;
+              const chosenIdx = selectedAnswers?.[qKey];
               const hasAnswered = chosenIdx !== undefined;
               const isRight = hasAnswered && isCorrectOption(q, chosenIdx);
 
               return (
                 <article
-                  key={q.id || idx}
+                  key={qKey}
+                  ref={(node) => {
+                    questionCardRefs.current[qKey] = node;
+                  }}
                   className="rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-4 space-y-3"
                 >
                   <div className="text-xs font-black text-amber-900">
@@ -165,6 +320,7 @@ export default function PracticeScene({
                   </div>
                   <div className="space-y-1.5">
                     {(q.options || []).map((opt, optIdx) => {
+                      const optionLabel = String.fromCharCode(65 + optIdx);
                       const isChosen = chosenIdx === optIdx;
                       const isAns = isCorrectOption(q, optIdx);
                       let btnStyle =
@@ -183,19 +339,28 @@ export default function PracticeScene({
                         <button
                           key={optIdx}
                           type="button"
+                          disabled={submitted}
                           onClick={() => {
+                            if (submitted) return;
                             if (typeof onSelectOption === 'function') {
-                              onSelectOption(q, optIdx);
+                              onSelectOption({ ...q, id: qKey }, optIdx);
                             }
                           }}
-                          className={`w-full text-left rounded-xl border-2 px-3.5 py-2 text-xs sm:text-sm transition flex items-center justify-between gap-2 cursor-pointer ${btnStyle}`}
+                          className={`w-full text-left rounded-xl border-2 px-3.5 py-2.5 text-xs sm:text-sm transition flex items-start justify-between gap-2 ${
+                            submitted ? 'cursor-not-allowed' : 'cursor-pointer'
+                          } ${btnStyle}`}
                         >
-                          <span>{opt}</span>
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current text-[11px] font-black mt-0.5">
+                              {optionLabel}
+                            </span>
+                            <span className="leading-relaxed">{opt}</span>
+                          </div>
                           {hasAnswered && isAns && (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                            <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
                           )}
                           {hasAnswered && isChosen && !isAns && (
-                            <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                            <XCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
                           )}
                         </button>
                       );
@@ -207,7 +372,9 @@ export default function PracticeScene({
                         isRight ? 'text-emerald-800' : 'text-rose-800'
                       }`}
                     >
-                      {isRight ? '答對了！' : '答錯了，已記錄至雪恥試煉場。'}
+                      {isRight
+                        ? '答對了！'
+                        : '答錯了，已記錄至雪恥試煉場。'}
                     </div>
                   )}
                 </article>
