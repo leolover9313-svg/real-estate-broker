@@ -21,14 +21,22 @@ function shuffleArray(items) {
   return arr;
 }
 
-function buildShuffledOptions(question) {
+function buildShuffledOptions(question, seed = 0) {
   const rawOptions = Array.isArray(question?.options) ? question.options : [];
-  return shuffleArray(
-    rawOptions.map((text, origIdx) => ({
-      text,
-      origIdx,
-    }))
-  );
+  const indexed = rawOptions.map((text, origIdx) => ({
+    text,
+    origIdx,
+  }));
+  // 確保每次出題／換輪次都重新洗牌，即使偶然排回原序也盡量打亂
+  let next = shuffleArray(indexed);
+  if (
+    next.length > 1 &&
+    seed > 0 &&
+    next.every((item, idx) => item.origIdx === idx)
+  ) {
+    next = [...next.slice(1), next[0]];
+  }
+  return next;
 }
 
 export default function WrongBookScene({
@@ -68,7 +76,6 @@ export default function WrongBookScene({
 
   const currentQuestionId = queueIds[0] || null;
 
-  // 若全域或模組有掛載題庫物件可取得詳情，否則仍可完整進行雪恥闖關與排隊
   const currentQuestion = useMemo(() => {
     if (!currentQuestionId) return null;
     const globalBank =
@@ -78,7 +85,6 @@ export default function WrongBookScene({
     const found = globalBank.find((q) => q && q.id === currentQuestionId);
     if (found) return found;
 
-    // 備援題目結構（確保即使未掛載全域題庫也能正常洗牌、鎖定、累計 3 次畢業）
     return {
       id: currentQuestionId,
       subject: '專業考科',
@@ -96,12 +102,13 @@ export default function WrongBookScene({
     };
   }, [currentQuestionId]);
 
+  // 每次題目變更或 roundCounter 遞增，都重新洗牌選項並重置作答鎖定
   useEffect(() => {
     if (!currentQuestion) {
       setShuffledOptions([]);
       return;
     }
-    setShuffledOptions(buildShuffledOptions(currentQuestion));
+    setShuffledOptions(buildShuffledOptions(currentQuestion, roundCounter + 1));
     const currentStreak =
       Number(wrongRecords?.[currentQuestion.id]?.streak) || 0;
     setAttemptState({
@@ -278,7 +285,7 @@ export default function WrongBookScene({
 
                 return (
                   <button
-                    key={`${currentQuestion.id}-${roundCounter}-${optItem.origIdx}`}
+                    key={`${currentQuestion.id}-r${roundCounter}-o${optItem.origIdx}`}
                     type="button"
                     disabled={attemptState.answered}
                     onClick={() => handleChooseOption(optItem.origIdx)}
