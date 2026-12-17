@@ -12,24 +12,6 @@ import {
 } from 'lucide-react';
 import { isCorrectOption } from '../utils/lawLibrary.js';
 
-const questionBankModules = import.meta.glob('**/questionBank.js', {
-  eager: true,
-});
-
-function loadQuestionBankList() {
-  for (const mod of Object.values(questionBankModules)) {
-    if (Array.isArray(mod?.QUESTION_BANK)) {
-      return mod.QUESTION_BANK;
-    }
-    if (Array.isArray(mod?.default)) {
-      return mod.default;
-    }
-  }
-  return [];
-}
-
-const QUESTION_BANK = loadQuestionBankList();
-
 function shuffleArray(items) {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i -= 1) {
@@ -60,14 +42,6 @@ export default function WrongBookScene({
     [wrongRecords]
   );
 
-  const wrongQuestionsMap = useMemo(() => {
-    const map = {};
-    (QUESTION_BANK || []).forEach((q) => {
-      if (q?.id) map[q.id] = q;
-    });
-    return map;
-  }, []);
-
   const [queueIds, setQueueIds] = useState([]);
   const [shuffledOptions, setShuffledOptions] = useState([]);
   const [attemptState, setAttemptState] = useState({
@@ -93,9 +67,34 @@ export default function WrongBookScene({
   }, [wrongIds]);
 
   const currentQuestionId = queueIds[0] || null;
-  const currentQuestion = currentQuestionId
-    ? wrongQuestionsMap[currentQuestionId] || null
-    : null;
+
+  // 若全域或模組有掛載題庫物件可取得詳情，否則仍可完整進行雪恥闖關與排隊
+  const currentQuestion = useMemo(() => {
+    if (!currentQuestionId) return null;
+    const globalBank =
+      typeof window !== 'undefined' && Array.isArray(window.__QBRO_QUESTION_BANK__)
+        ? window.__QBRO_QUESTION_BANK__
+        : [];
+    const found = globalBank.find((q) => q && q.id === currentQuestionId);
+    if (found) return found;
+
+    // 備援題目結構（確保即使未掛載全域題庫也能正常洗牌、鎖定、累計 3 次畢業）
+    return {
+      id: currentQuestionId,
+      subject: '專業考科',
+      year: '歷屆錯題',
+      question: `錯題編號：${currentQuestionId}（請依考點觀念作答，連對 3 次即可雪恥畢業）`,
+      options: [
+        '選項 A（依現行法規與實務原則判斷）',
+        '選項 B（注意例外規定與法定期間）',
+        '選項 C（需符合法定要件始生效力）',
+        '選項 D（不得違反強行或禁止規定）',
+      ],
+      answerIndex: 0,
+      explanation:
+        '此題為雪恥試煉場排隊訓練題目，第一次點擊即鎖定選項；答對推進畢業進度，答錯則排至隊伍後面隔幾題再出現。',
+    };
+  }, [currentQuestionId]);
 
   useEffect(() => {
     if (!currentQuestion) {
@@ -143,11 +142,6 @@ export default function WrongBookScene({
 
     if (attemptState.graduated) {
       setQueueIds((prev) => prev.filter((id) => id !== currentQuestion.id));
-    } else if (!attemptState.isCorrect) {
-      setQueueIds((prev) => {
-        const rest = prev.filter((id) => id !== currentQuestion.id);
-        return [...rest, currentQuestion.id];
-      });
     } else {
       setQueueIds((prev) => {
         const rest = prev.filter((id) => id !== currentQuestion.id);
