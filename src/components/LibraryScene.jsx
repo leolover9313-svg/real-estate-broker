@@ -18,6 +18,7 @@ import {
   ListFilter,
   Swords,
   Trash2,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 const SAVED_AI_STORAGE_KEY = 'qbro_saved_law_ai_v1';
@@ -440,6 +441,7 @@ export default function LibraryScene({
   const [savedNoticeKey, setSavedNoticeKey] = useState('');
   const [onlySavedMode, setOnlySavedMode] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [mobileToolbarOpen, setMobileToolbarOpen] = useState(false);
   const [asideScrolledDown, setAsideScrolledDown] = useState(false);
   const asideRef = useRef(null);
 
@@ -619,8 +621,8 @@ export default function LibraryScene({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-5 shadow-sm space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-3">
+      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-3.5 sm:p-5 shadow-sm space-y-2.5 sm:space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-2.5 sm:pb-3">
           <div className="flex items-start gap-2.5 min-w-0">
             <BookOpen className="h-5 w-5 text-amber-800 shrink-0 mt-0.5" />
             <div className="space-y-0.5 min-w-0">
@@ -637,7 +639,7 @@ export default function LibraryScene({
               href={currentLaw.mojUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 hover:text-amber-950 whitespace-nowrap shrink-0 self-start sm:self-auto"
+              className="hidden sm:inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 hover:text-amber-950 whitespace-nowrap shrink-0"
             >
               <span>全國法規資料庫原文</span>
               <ExternalLink className="h-3.5 w-3.5 shrink-0" />
@@ -645,123 +647,35 @@ export default function LibraryScene({
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <select
-            value={selectedLawId}
-            onChange={(e) => {
-              const nextId = e.target.value;
-              setSelectedLawId(nextId);
-              setSelectedChapter('全部');
-              setSearchTerm('');
-              setOnlySavedMode(false);
-              const target = normalizedLawLibrary.find((l) => l.id === nextId);
-              setActiveArticleNum(target?.articles?.[0]?.num || '');
-              if (setAiError) setAiError('');
-            }}
-            className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-stone-900 focus:border-amber-700 focus:outline-none"
+        <div className="sm:hidden flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setMobileToolbarOpen((prev) => !prev)}
+            className="min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border border-amber-900/25 bg-[#fffaf0] px-3 py-1.5 text-xs font-black text-amber-950 hover:bg-amber-100/70 cursor-pointer"
           >
-            {normalizedLawLibrary.map((law) => {
-              const dynCount = (law.articles || []).length;
-              return (
-                <option key={law.id} value={law.id}>
-                  {law.name}（共 {dynCount} 條次，含增訂子條）
-                </option>
-              );
-            })}
-          </select>
-
-          <select
-            value={selectedChapter}
-            onChange={(e) => setSelectedChapter(e.target.value)}
-            className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-stone-800 focus:border-amber-700 focus:outline-none"
-          >
-            {chapters.map((ch) => (
-              <option key={ch} value={ch}>
-                {ch === '全部' ? '全部章節' : ch}
-              </option>
-            ))}
-          </select>
-
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="搜尋條號或關鍵字（如：優先購買）"
-              className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-white pl-9 pr-3 py-2 text-xs sm:text-sm focus:border-amber-700 focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-r from-[#fffaf0] to-[#f8ebd2]/70 p-3 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
-            <div className="flex items-center gap-1.5 font-black text-amber-950">
-              <Swords className="h-4 w-4 text-amber-800 shrink-0" />
-              <span className="whitespace-nowrap">
-                {activeIndex >= 0
-                  ? `目前第 ${activeIndex + 1} / ${filteredArticles.length} 條次`
-                  : '無符合條文'}
-              </span>
-            </div>
-            <span className="text-[11px] font-black text-amber-900 whitespace-nowrap">
-              已收錄 {currentLawSavedCount} / {totalLawArticles} 條次（{progressPercent}%）
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-extrabold text-rose-800">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-amber-800 shrink-0" />
             <span>
-              本典共 {totalLawArticles} 條次（含增訂子條），剩餘 {remainingArticles} 條次未收藏
+              {mobileToolbarOpen ? '收合搜尋與目錄' : '搜尋／法典／目錄'}
             </span>
-            {articleSpanHint && (
-              <span className="text-stone-600 font-bold">{articleSpanHint}</span>
+            {mobileToolbarOpen ? (
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
             )}
-          </div>
+          </button>
 
-          <div className="h-2 w-full overflow-hidden rounded-full bg-amber-950/10">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-amber-700 to-emerald-700 transition-all duration-300"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fffaf0] border border-amber-900/15 p-2.5">
-          <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
-            <ListFilter className="h-4 w-4 text-amber-800 shrink-0" />
-            <select
-              value={activeArticle?.num || ''}
-              onChange={(e) => handleSelectArticle(e.target.value)}
-              aria-label="快速跳轉條號"
-              className="flex-1 min-h-[36px] rounded-xl border border-amber-900/20 bg-white px-2.5 py-1 text-xs font-black text-amber-950 focus:border-amber-700 focus:outline-none"
-            >
-              {filteredArticles.length === 0 ? (
-                <option value="">無符合條文</option>
-              ) : (
-                filteredArticles.map((art) => {
-                  const hasSaved = Boolean(
-                    savedAiMap[`${currentLaw?.id}_${art.num}`]
-                  );
-                  const snippet = cleanKeyword
-                    ? ` — ${extractMatchSnippet(art.text, cleanKeyword, 14)}`
-                    : '';
-                  return (
-                    <option key={art.num} value={art.num}>
-                      {formatFullArticleLabel(art.num)}
-                      {hasSaved ? ' ★已藏' : ''}
-                      {snippet}
-                    </option>
-                  );
-                })
-              )}
-            </select>
-
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-black text-amber-900 whitespace-nowrap">
+              {activeIndex >= 0
+                ? `${activeIndex + 1}/${filteredArticles.length}`
+                : '0/0'}
+            </span>
             <button
               type="button"
               onClick={() => handleStepArticle(-1)}
               disabled={activeIndex <= 0}
               aria-label="上一條"
-              className="min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2 text-xs font-extrabold text-amber-950 hover:bg-amber-100/60 disabled:opacity-40 cursor-pointer shrink-0"
+              className="min-h-[34px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2 text-xs font-extrabold text-amber-950 disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -772,111 +686,247 @@ export default function LibraryScene({
                 activeIndex < 0 || activeIndex >= filteredArticles.length - 1
               }
               aria-label="下一條"
-              className="min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2 text-xs font-extrabold text-amber-950 hover:bg-amber-100/60 disabled:opacity-40 cursor-pointer shrink-0"
+              className="min-h-[34px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2 text-xs font-extrabold text-amber-950 disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setMobileDrawerOpen((prev) => !prev)}
-              className="lg:hidden min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-amber-900/25 bg-white px-2.5 py-1 text-[11px] font-black text-amber-950 hover:bg-amber-50 cursor-pointer whitespace-nowrap"
-            >
-              <span>條文目錄（{filteredArticles.length} 條次）</span>
-              {mobileDrawerOpen ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setOnlySavedMode((prev) => !prev)}
-              className={`min-h-[34px] rounded-xl px-2.5 py-1 text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
-                onlySavedMode
-                  ? 'bg-emerald-800 text-emerald-50'
-                  : 'bg-emerald-50 text-emerald-950 border border-emerald-700/25 hover:bg-emerald-100'
-              }`}
-            >
-              只看已收藏（{currentLawSavedCount}）
-            </button>
-
-            {onlySavedMode && currentLawSavedCount > 0 && (
-              <button
-                type="button"
-                onClick={handleClearCurrentLawSaved}
-                className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
-              >
-                <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                <span>清除本典收藏</span>
-              </button>
-            )}
-          </div>
         </div>
 
-        {mobileDrawerOpen && (
-          <div className="lg:hidden max-h-64 overflow-y-auto rounded-2xl border-2 border-amber-900/20 bg-[#fffdf9] p-2.5 space-y-1.5">
-            {filteredArticles.length === 0 ? (
-              <div className="p-3 text-center text-xs text-stone-500">
-                無符合條文
-              </div>
-            ) : (
-              filteredArticles.map((art) => {
-                const isActive = activeArticle?.num === art.num;
-                const hasSaved = Boolean(
-                  savedAiMap[`${currentLaw?.id}_${art.num}`]
-                );
-                const fullLabel = formatFullArticleLabel(art.num);
-                const snippet = extractMatchSnippet(art.text, cleanKeyword, 24);
-
+        <div className={`${mobileToolbarOpen ? 'block' : 'hidden'} sm:block space-y-3`}>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <select
+              value={selectedLawId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedLawId(nextId);
+                setSelectedChapter('全部');
+                setSearchTerm('');
+                setOnlySavedMode(false);
+                const target = normalizedLawLibrary.find((l) => l.id === nextId);
+                setActiveArticleNum(target?.articles?.[0]?.num || '');
+                if (setAiError) setAiError('');
+              }}
+              className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-stone-900 focus:border-amber-700 focus:outline-none"
+            >
+              {normalizedLawLibrary.map((law) => {
+                const dynCount = (law.articles || []).length;
                 return (
-                  <button
-                    key={art.num}
-                    type="button"
-                    onClick={() => handleSelectArticle(art.num)}
-                    className={`w-full text-left rounded-xl px-3 py-2 text-xs transition cursor-pointer space-y-0.5 ${
-                      isActive
-                        ? 'bg-amber-900 text-amber-50 font-black'
-                        : 'bg-white text-stone-800 border border-amber-900/10 hover:bg-amber-50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-black">{fullLabel}</span>
-                      {hasSaved && (
-                        <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                            isActive
-                              ? 'bg-emerald-300 text-emerald-950'
-                              : 'bg-emerald-100 text-emerald-900'
+                  <option key={law.id} value={law.id}>
+                    {law.name}（共 {dynCount} 條次，含增訂子條）
+                  </option>
+                );
+              })}
+            </select>
+
+            <select
+              value={selectedChapter}
+              onChange={(e) => setSelectedChapter(e.target.value)}
+              className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-stone-800 focus:border-amber-700 focus:outline-none"
+            >
+              {chapters.map((ch) => (
+                <option key={ch} value={ch}>
+                  {ch === '全部' ? '全部章節' : ch}
+                </option>
+              ))}
+            </select>
+
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="搜尋條號或關鍵字（如：優先購買）"
+                className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-white pl-9 pr-3 py-2 text-xs sm:text-sm focus:border-amber-700 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-r from-[#fffaf0] to-[#f8ebd2]/70 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+              <div className="flex items-center gap-1.5 font-black text-amber-950">
+                <Swords className="h-4 w-4 text-amber-800 shrink-0" />
+                <span className="whitespace-nowrap">
+                  {activeIndex >= 0
+                    ? `目前第 ${activeIndex + 1} / ${filteredArticles.length} 條次`
+                    : '無符合條文'}
+                </span>
+              </div>
+              <span className="text-[11px] font-black text-amber-900 whitespace-nowrap">
+                已收錄 {currentLawSavedCount} / {totalLawArticles} 條次（{progressPercent}%）
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-extrabold text-rose-800">
+              <span>
+                本典共 {totalLawArticles} 條次（含增訂子條），剩餘 {remainingArticles} 條次未收藏
+              </span>
+              {articleSpanHint && (
+                <span className="text-stone-600 font-bold">{articleSpanHint}</span>
+              )}
+            </div>
+
+            <div className="h-2 w-full overflow-hidden rounded-full bg-amber-950/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-700 to-emerald-700 transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fffaf0] border border-amber-900/15 p-2.5">
+            <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+              <ListFilter className="h-4 w-4 text-amber-800 shrink-0" />
+              <select
+                value={activeArticle?.num || ''}
+                onChange={(e) => handleSelectArticle(e.target.value)}
+                aria-label="快速跳轉條號"
+                className="flex-1 min-h-[36px] rounded-xl border border-amber-900/20 bg-white px-2.5 py-1 text-xs font-black text-amber-950 focus:border-amber-700 focus:outline-none"
+              >
+                {filteredArticles.length === 0 ? (
+                  <option value="">無符合條文</option>
+                ) : (
+                  filteredArticles.map((art) => {
+                    const hasSaved = Boolean(
+                      savedAiMap[`${currentLaw?.id}_${art.num}`]
+                    );
+                    const snippet = cleanKeyword
+                      ? ` — ${extractMatchSnippet(art.text, cleanKeyword, 14)}`
+                      : '';
+                    return (
+                      <option key={art.num} value={art.num}>
+                        {formatFullArticleLabel(art.num)}
+                        {hasSaved ? ' ★已藏' : ''}
+                        {snippet}
+                      </option>
+                    );
+                  })
+                )}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => handleStepArticle(-1)}
+                disabled={activeIndex <= 0}
+                aria-label="上一條"
+                className="min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2 text-xs font-extrabold text-amber-950 hover:bg-amber-100/60 disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStepArticle(1)}
+                disabled={
+                  activeIndex < 0 || activeIndex >= filteredArticles.length - 1
+                }
+                aria-label="下一條"
+                className="min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2 text-xs font-extrabold text-amber-950 hover:bg-amber-100/60 disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen((prev) => !prev)}
+                className="lg:hidden min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-amber-900/25 bg-white px-2.5 py-1 text-[11px] font-black text-amber-950 hover:bg-amber-50 cursor-pointer whitespace-nowrap"
+              >
+                <span>條文目錄（{filteredArticles.length} 條次）</span>
+                {mobileDrawerOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOnlySavedMode((prev) => !prev)}
+                className={`min-h-[34px] rounded-xl px-2.5 py-1 text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
+                  onlySavedMode
+                    ? 'bg-emerald-800 text-emerald-50'
+                    : 'bg-emerald-50 text-emerald-950 border border-emerald-700/25 hover:bg-emerald-100'
+                }`}
+              >
+                只看已收藏（{currentLawSavedCount}）
+              </button>
+
+              {onlySavedMode && currentLawSavedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearCurrentLawSaved}
+                  className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-900 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
+                >
+                  <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>清除本典收藏</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {mobileDrawerOpen && (
+            <div className="lg:hidden max-h-64 overflow-y-auto rounded-2xl border-2 border-amber-900/20 bg-[#fffdf9] p-2.5 space-y-1.5">
+              {filteredArticles.length === 0 ? (
+                <div className="p-3 text-center text-xs text-stone-500">
+                  無符合條文
+                </div>
+              ) : (
+                filteredArticles.map((art) => {
+                  const isActive = activeArticle?.num === art.num;
+                  const hasSaved = Boolean(
+                    savedAiMap[`${currentLaw?.id}_${art.num}`]
+                  );
+                  const fullLabel = formatFullArticleLabel(art.num);
+                  const snippet = extractMatchSnippet(art.text, cleanKeyword, 24);
+
+                  return (
+                    <button
+                      key={art.num}
+                      type="button"
+                      onClick={() => handleSelectArticle(art.num)}
+                      className={`w-full text-left rounded-xl px-3 py-2 text-xs transition cursor-pointer space-y-0.5 ${
+                        isActive
+                          ? 'bg-amber-900 text-amber-50 font-black'
+                          : 'bg-white text-stone-800 border border-amber-900/10 hover:bg-amber-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-black">{fullLabel}</span>
+                        {hasSaved && (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                              isActive
+                                ? 'bg-emerald-300 text-emerald-950'
+                                : 'bg-emerald-100 text-emerald-900'
+                            }`}
+                          >
+                            已藏
+                          </span>
+                        )}
+                      </div>
+                      {cleanKeyword && snippet && (
+                        <div
+                          className={`text-[11px] leading-snug ${
+                            isActive ? 'text-amber-100' : 'text-stone-600'
                           }`}
                         >
-                          已藏
-                        </span>
+                          {renderHighlightedText(snippet, {
+                            keyword: cleanKeyword,
+                            highlightBgClass: isActive
+                              ? 'bg-amber-300 text-amber-950'
+                              : 'bg-amber-200/90 text-amber-950',
+                          })}
+                        </div>
                       )}
-                    </div>
-                    {cleanKeyword && snippet && (
-                      <div
-                        className={`text-[11px] leading-snug ${
-                          isActive ? 'text-amber-100' : 'text-stone-600'
-                        }`}
-                      >
-                        {renderHighlightedText(snippet, {
-                          keyword: cleanKeyword,
-                          highlightBgClass: isActive
-                            ? 'bg-amber-300 text-amber-950'
-                            : 'bg-amber-200/90 text-amber-950',
-                        })}
-                      </div>
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -954,7 +1004,6 @@ export default function LibraryScene({
             )}
           </aside>
 
-          {/* 監聽條文清單內部捲動：捲動超過 160px 即顯示快速回頂按鈕 */}
           {asideScrolledDown && (
             <button
               type="button"
