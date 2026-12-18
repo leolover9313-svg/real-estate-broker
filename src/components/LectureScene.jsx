@@ -21,6 +21,11 @@ const BADGE_STYLES = {
   green: 'bg-emerald-600 text-white',
 };
 
+const LECTURE_URLS = [
+  '/lecture-land-tax.md',
+  './lecture-land-tax.md',
+];
+
 export default function LectureScene() {
   const [sections, setSections] = useState(LECTURE_FALLBACK_SECTIONS);
   const [activeId, setActiveId] = useState(LECTURE_FALLBACK_SECTIONS[0].id);
@@ -31,11 +36,24 @@ export default function LectureScene() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetch('/lecture-land-tax.md')
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.text();
-      })
+
+    const tryFetch = async () => {
+      for (const url of LECTURE_URLS) {
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (!res.ok) continue;
+          const text = await res.text();
+          if (text && !text.trim().startsWith('<!doctype html') && !text.trim().startsWith('<html')) {
+            return text;
+          }
+        } catch {
+          // 繼續嘗試下一個路徑
+        }
+      }
+      throw new Error('NOT_FOUND');
+    };
+
+    tryFetch()
       .then((text) => {
         if (cancelled) return;
         const parsed = parseLectureMarkdown(text);
@@ -45,7 +63,9 @@ export default function LectureScene() {
       })
       .catch(() => {
         if (cancelled) return;
-        setLoadError('尚未讀取到 /lecture-land-tax.md，目前顯示章節骨架。');
+        setLoadError(
+          '尚未讀取到 lecture-land-tax.md（請確認已放在 public/lecture-land-tax.md 並重新部署），目前顯示章節骨架。'
+        );
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -72,7 +92,7 @@ export default function LectureScene() {
           <div className="flex items-center gap-2 min-w-0">
             <BookOpen className="h-5 w-5 text-amber-800 shrink-0" />
             <h1 className="text-lg sm:text-2xl font-black text-amber-950 truncate">
-              土地法與土地相關稅法概要．講義
+              土地法與土地相關稅法概要．御覽講堂
             </h1>
           </div>
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950">
@@ -120,7 +140,7 @@ export default function LectureScene() {
           <article className="lg:col-span-8 rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-4 sm:p-6 space-y-5 min-w-0">
             {loading ? (
               <div className="py-12 text-center text-sm font-bold text-stone-500">
-                正在載入講義內容…
+                正在載入御覽講堂內容…
               </div>
             ) : (
               <>
