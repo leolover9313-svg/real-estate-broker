@@ -7,7 +7,7 @@ import {
   getDocs,
   serverTimestamp,
 } from 'firebase/firestore';
-import { persistGuestLocalData } from '../utils/notebookStorage.js';
+import { persistGuestLocalData } from '../src/utils/notebookStorage.js';
 
 export function generateRandomKeyCode(prefix = 'QBRO') {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
