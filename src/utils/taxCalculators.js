@@ -1,4 +1,3 @@
-
 import { TAX_CONFIG } from '../config/taxConfig.js';
 
 export function parseStrictNonNegative(raw) {
@@ -53,6 +52,38 @@ export function calcProgressiveTax(amount, brackets) {
     }
   }
   return 0;
+}
+
+export function applyNewTownReduction({
+  baseTax = 0,
+  enabled = false,
+  completionYearIndex = 1,
+}) {
+  if (!enabled) {
+    return {
+      finalTax: baseTax,
+      reductionRate: 0,
+      reductionAmount: 0,
+      label: '',
+    };
+  }
+  const yr = Math.max(1, Math.min(6, Math.round(Number(completionYearIndex) || 1)));
+  const ratesByYear = TAX_CONFIG.newTownReduction?.ratesByYear || {
+    1: 1.0,
+    2: 0.8,
+    3: 0.6,
+    4: 0.4,
+    5: 0.2,
+  };
+  const reductionRate = ratesByYear[yr] ?? 0;
+  const reductionAmount = baseTax * reductionRate;
+  const finalTax = Math.max(0, baseTax - reductionAmount);
+  const label =
+    reductionRate > 0
+      ? `新市鎮條例第 ${yr} 年減免 ${(reductionRate * 100).toFixed(0)}%（減徵 ${fmtMoney(reductionAmount)}）`
+      : '新市鎮條例第 6 年起已無減免';
+
+  return { finalTax, reductionRate, reductionAmount, label };
 }
 
 export function calcLandValueTaxCore({
