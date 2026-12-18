@@ -387,6 +387,59 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    setPersistence(auth, browserLocalPersistence).catch(() => {
+      setPersistence(auth, browserSessionPersistence).catch(() => {});
+    });
+  }, []);
+
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [inAppBrowser] = useState(() => isInAppWebView());
+  const [toastMessage, setToastMessage] = useState('');
+
+  const [allowUserCopy, setAllowUserCopy] = useState(false);
+  const [allowUserScreenshot, setAllowUserScreenshot] = useState(false);
+  const [windowBlurredForCapture, setWindowBlurredForCapture] = useState(false);
+
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const scrollStopTimerRef = useRef(null);
+
+  const [scene, setScene] = useState('hall');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+  };
+
+  useEffect(() => {
+    if (!toastMessage) return undefined;
+    const timer = setTimeout(() => {
+      setToastMessage('');
+    }, 2600);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
+
+  const isAdmin = useMemo(() => {
+    const em = (user?.email || '').trim().toLowerCase();
+    return Boolean(em) && ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(em);
+  }, [user]);
+
+  const effectiveAllowCopy = isAdmin || allowUserCopy;
+  const effectiveAllowScreenshot = isAdmin || allowUserScreenshot;
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (effectiveAllowCopy) {
+      document.body.classList.add('allow-copy-mode');
+    } else {
+      document.body.classList.remove('allow-copy-mode');
+    }
+  }, [effectiveAllowCopy]);
+
+  useEffect(() => {
+    if (effectiveAllowCopy) return undefined;
+
     const handleContextMenu = (e) => {
       if (!isEditableElement(e.target)) {
         e.preventDefault();
@@ -407,37 +460,48 @@ export default function App() {
       document.removeEventListener('contextmenu', handleContextMenu);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [effectiveAllowCopy]);
 
   useEffect(() => {
-    setPersistence(auth, browserLocalPersistence).catch(() => {
-      setPersistence(auth, browserSessionPersistence).catch(() => {});
-    });
-  }, []);
+    if (typeof document === 'undefined' || typeof window === 'undefined') {
+      return undefined;
+    }
+    if (effectiveAllowScreenshot) {
+      setWindowBlurredForCapture(false);
+      return undefined;
+    }
 
-  const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [loginBusy, setLoginBusy] = useState(false);
-  const [inAppBrowser] = useState(() => isInAppWebView());
-  const [toastMessage, setToastMessage] = useState('');
+    let clearTimer = null;
+    const triggerBlur = () => {
+      if (clearTimer) clearTimeout(clearTimer);
+      setWindowBlurredForCapture(true);
+    };
+    const scheduleUnblur = () => {
+      if (clearTimer) clearTimeout(clearTimer);
+      clearTimer = setTimeout(() => {
+        setWindowBlurredForCapture(false);
+      }, 450);
+    };
 
-  const [showScrollTop, setShowScrollTop] = useState(false);
-  const scrollStopTimerRef = useRef(null);
+    const handleVisibility = () => {
+      if (document.hidden) {
+        triggerBlur();
+      } else {
+        scheduleUnblur();
+      }
+    };
 
-  const [scene, setScene] = useState('hall');
-  const [drawerOpen, setDrawerOpen] = useState(false);
+    window.addEventListener('blur', triggerBlur);
+    window.addEventListener('focus', scheduleUnblur);
+    document.addEventListener('visibilitychange', handleVisibility);
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-  };
-
-  useEffect(() => {
-    if (!toastMessage) return undefined;
-    const timer = setTimeout(() => {
-      setToastMessage('');
-    }, 2600);
-    return () => clearTimeout(timer);
-  }, [toastMessage]);
+    return () => {
+      if (clearTimer) clearTimeout(clearTimer);
+      window.removeEventListener('blur', triggerBlur);
+      window.removeEventListener('focus', scheduleUnblur);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [effectiveAllowScreenshot]);
 
   const evaluateScrollTopVisibility = useCallback(() => {
     if (typeof window === 'undefined') return;
@@ -578,6 +642,8 @@ export default function App() {
 
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [adminNoteInput, setAdminNoteInput] = useState('');
+  const [adminAllowCopyInput, setAdminAllowCopyInput] = useState(false);
+  const [adminAllowScreenshotInput, setAdminAllowScreenshotInput] = useState(false);
   const [adminCreating, setAdminCreating] = useState(false);
   const [adminKeysList, setAdminKeysList] = useState([]);
   const [adminLoadingList, setAdminLoadingList] = useState(false);
@@ -679,11 +745,6 @@ export default function App() {
   const trialRemaining = Math.max(0, MAX_TRIAL_VISITS - trialVisitsUsed);
   const isTrialExpired = isTrialMode && trialVisitsUsed > MAX_TRIAL_VISITS;
 
-  const isAdmin = useMemo(() => {
-    const em = (user?.email || '').trim().toLowerCase();
-    return Boolean(em) && ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(em);
-  }, [user]);
-
   const activeNotebook = useMemo(() => {
     return (
       notebooks.find((nb) => nb.id === activeNotebookId) || notebooks[0]
@@ -751,6 +812,8 @@ export default function App() {
         setLoginLawGateOpen(false);
         setLawGatePassedThisSession(false);
         setLicenseChecking(false);
+        setAllowUserCopy(false);
+        setAllowUserScreenshot(false);
 
         const guestData = loadGuestLocalData();
         if (guestData) {
@@ -799,6 +862,9 @@ export default function App() {
         const data = snap.data();
         const verified = Boolean(data.licenseActivated) || userIsAdmin;
         setIsLicenseVerified(verified);
+        setAllowUserCopy(Boolean(data.allowCopy));
+        setAllowUserScreenshot(Boolean(data.allowScreenshot));
+
         if (verified && !lawGatePassedThisSession) {
           setLoginLawGateOpen(true);
         }
@@ -830,6 +896,8 @@ export default function App() {
         setActiveNotebookId(preferredActive);
       } else {
         setIsLicenseVerified(userIsAdmin);
+        setAllowUserCopy(false);
+        setAllowUserScreenshot(false);
         if (userIsAdmin && !lawGatePassedThisSession) {
           setLoginLawGateOpen(true);
         }
@@ -888,11 +956,16 @@ export default function App() {
         });
       }
 
+      const grantedCopy = Boolean(keyData.allowCopy);
+      const grantedScreenshot = Boolean(keyData.allowScreenshot);
+
       await setDoc(
         doc(db, 'users', user.uid),
         {
           licenseActivated: true,
           activatedKey: cleanCode,
+          allowCopy: grantedCopy,
+          allowScreenshot: grantedScreenshot,
           activatedAt: serverTimestamp(),
           email: user.email || '',
         },
@@ -900,6 +973,9 @@ export default function App() {
       );
 
       setIsLicenseVerified(true);
+      setAllowUserCopy(grantedCopy);
+      setAllowUserScreenshot(grantedScreenshot);
+
       if (!lawGatePassedThisSession) {
         setLoginLawGateOpen(true);
       }
@@ -942,10 +1018,14 @@ export default function App() {
         status: 'unused',
         boundUid: null,
         boundEmail: null,
+        allowCopy: Boolean(adminAllowCopyInput),
+        allowScreenshot: Boolean(adminAllowScreenshotInput),
         note: adminNoteInput.trim() || '管理者產生金鑰',
         createdAt: serverTimestamp(),
       });
       setAdminNoteInput('');
+      setAdminAllowCopyInput(false);
+      setAdminAllowScreenshotInput(false);
       await loadAdminKeys();
       showToast(`已產生新金鑰：${code}`);
     } catch (err) {
@@ -967,6 +1047,39 @@ export default function App() {
       await loadAdminKeys();
     } catch (err) {
       alert(`更新狀態失敗：${err?.message || '請稍後再試'}`);
+    }
+  };
+
+  const handleToggleKeyPermission = async (item, fieldName) => {
+    if (!isAdmin || !item?.id || !['allowCopy', 'allowScreenshot'].includes(fieldName)) {
+      return;
+    }
+    const nextVal = !Boolean(item[fieldName]);
+    try {
+      await updateDoc(doc(db, 'activationKeys', item.id), {
+        [fieldName]: nextVal,
+      });
+
+      if (item.boundUid) {
+        await setDoc(
+          doc(db, 'users', item.boundUid),
+          { [fieldName]: nextVal },
+          { merge: true }
+        );
+        if (user?.uid === item.boundUid) {
+          if (fieldName === 'allowCopy') setAllowUserCopy(nextVal);
+          if (fieldName === 'allowScreenshot') setAllowUserScreenshot(nextVal);
+        }
+      }
+
+      await loadAdminKeys();
+      showToast(
+        `${item.id}「${fieldName === 'allowCopy' ? '複製權限' : '截圖/免浮水印'}」已${
+          nextVal ? '開放' : '關閉'
+        }`
+      );
+    } catch (err) {
+      alert(`更新權限失敗：${err?.message || '請稍後再試'}`);
     }
   };
 
@@ -1442,8 +1555,37 @@ export default function App() {
     { key: 'notes', label: '秘笈', Icon: ScrollText },
   ];
 
+  const watermarkLabel = useMemo(() => {
+    const accountText = user?.email ? user.email : '訪客體驗';
+    return `${accountText}・菜鳥私塾嚴禁外流`;
+  }, [user?.email]);
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800 pb-16 sm:pb-0">
+    <div
+      className={`min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800 pb-16 sm:pb-0 transition-[filter] duration-150 ${
+        windowBlurredForCapture && !effectiveAllowScreenshot
+          ? 'blur-md select-none'
+          : ''
+      }`}
+    >
+      {!effectiveAllowScreenshot && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-30 overflow-hidden opacity-[0.065]"
+        >
+          <div className="qbro-watermark-drift grid grid-cols-2 sm:grid-cols-3 gap-12 p-6 -rotate-12 scale-110">
+            {Array.from({ length: 12 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="text-xs sm:text-sm font-black tracking-wider text-amber-950 whitespace-nowrap select-none"
+              >
+                {watermarkLabel}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {toastMessage && (
         <div className="fixed bottom-32 sm:bottom-20 right-3 sm:right-5 z-50 flex items-center gap-2 rounded-2xl border-2 border-emerald-700/30 bg-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-50 shadow-xl">
           <CheckCircle className="h-4 w-4 text-emerald-300 shrink-0" />
@@ -1451,7 +1593,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 全模組統一回頂部按鈕：捲動超過一屏出現、點擊回頂、抽屜開啟時隱藏、手機版加提示且不壓選項與底部導覽 */}
       {showScrollTop && !drawerOpen && (
         <button
           type="button"
@@ -1594,25 +1735,49 @@ export default function App() {
               </button>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                value={adminNoteInput}
-                onChange={(e) => setAdminNoteInput(e.target.value)}
-                placeholder="輸入學員或批次備註（選填，例如：12月團購學員）"
-                className="flex-1 min-h-[40px] rounded-xl border border-amber-900/25 bg-white px-3 py-2 text-xs focus:border-amber-700 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleCreateAdminKey}
-                disabled={adminCreating}
-                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-extrabold text-amber-50 hover:bg-amber-950 disabled:opacity-50 cursor-pointer shrink-0"
-              >
-                <PlusCircle className="h-4 w-4 shrink-0" />
-                <span className="whitespace-nowrap">
-                  {adminCreating ? '產生中...' : '產生一組新金鑰'}
-                </span>
-              </button>
+            <div className="space-y-2.5 rounded-2xl border border-amber-900/15 bg-white p-3.5">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={adminNoteInput}
+                  onChange={(e) => setAdminNoteInput(e.target.value)}
+                  placeholder="輸入學員或批次備註（選填，例如：12月團購學員）"
+                  className="flex-1 min-h-[40px] rounded-xl border border-amber-900/25 bg-[#fffdf9] px-3 py-2 text-xs focus:border-amber-700 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleCreateAdminKey}
+                  disabled={adminCreating}
+                  className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-extrabold text-amber-50 hover:bg-amber-950 disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  <PlusCircle className="h-4 w-4 shrink-0" />
+                  <span className="whitespace-nowrap">
+                    {adminCreating ? '產生中...' : '產生一組新金鑰'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-bold text-stone-700">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={adminAllowCopyInput}
+                    onChange={(e) => setAdminAllowCopyInput(e.target.checked)}
+                    className="rounded border-stone-300"
+                  />
+                  <span>預設開放複製權限</span>
+                </label>
+
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={adminAllowScreenshotInput}
+                    onChange={(e) => setAdminAllowScreenshotInput(e.target.checked)}
+                    className="rounded border-stone-300"
+                  />
+                  <span>預設開放截圖／免浮水印模糊</span>
+                </label>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -1628,71 +1793,101 @@ export default function App() {
               </div>
 
               <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                {adminKeysList.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-amber-900/15 bg-white p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs"
-                  >
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-sm font-black text-amber-950">
-                          {item.id}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold whitespace-nowrap ${
-                            item.status === 'unused'
-                              ? 'bg-emerald-100 text-emerald-900'
+                {adminKeysList.map((item) => {
+                  const canCopy = Boolean(item.allowCopy);
+                  const canScreen = Boolean(item.allowScreenshot);
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-amber-900/15 bg-white p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-sm font-black text-amber-950">
+                            {item.id}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold whitespace-nowrap ${
+                              item.status === 'unused'
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : item.status === 'revoked'
+                                ? 'bg-rose-100 text-rose-900'
+                                : 'bg-amber-100 text-amber-950'
+                            }`}
+                          >
+                            {item.status === 'unused'
+                              ? '未使用'
                               : item.status === 'revoked'
-                              ? 'bg-rose-100 text-rose-900'
-                              : 'bg-amber-100 text-amber-950'
+                              ? '已停用'
+                              : '已綁定'}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-stone-600">
+                          備註：{item.note || '—'}
+                          {item.boundEmail ? ` ｜ 綁定帳號：${item.boundEmail}` : ''}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleKeyPermission(item, 'allowCopy')}
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                            canCopy
+                              ? 'border-sky-400 bg-sky-50 text-sky-900'
+                              : 'border-stone-200 bg-stone-50 text-stone-500'
                           }`}
                         >
-                          {item.status === 'unused'
-                            ? '未使用'
-                            : item.status === 'revoked'
-                            ? '已停用'
-                            : '已綁定'}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-stone-600">
-                        備註：{item.note || '—'}
-                        {item.boundEmail ? ` ｜ 綁定帳號：${item.boundEmail}` : ''}
+                          複製：{canCopy ? '開' : '關'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleKeyPermission(item, 'allowScreenshot')
+                          }
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                            canScreen
+                              ? 'border-emerald-400 bg-emerald-50 text-emerald-900'
+                              : 'border-stone-200 bg-stone-50 text-stone-500'
+                          }`}
+                        >
+                          截圖：{canScreen ? '開' : '關'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(item.id);
+                            showToast(`已複製金鑰：${item.id}`);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-100 cursor-pointer whitespace-nowrap"
+                        >
+                          <Copy className="h-3 w-3 shrink-0" />
+                          <span>複製</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleKeyStatus(item)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-900/20 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-950 hover:bg-amber-100 cursor-pointer whitespace-nowrap"
+                        >
+                          {item.status === 'revoked' ? (
+                            <>
+                              <CheckCircle className="h-3 w-3 text-emerald-700 shrink-0" />
+                              <span>恢復可用</span>
+                            </>
+                          ) : (
+                            <>
+                              <Ban className="h-3 w-3 text-rose-700 shrink-0" />
+                              <span>停用</span>
+                            </>
+                          )}
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(item.id);
-                          showToast(`已複製金鑰：${item.id}`);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-100 cursor-pointer whitespace-nowrap"
-                      >
-                        <Copy className="h-3 w-3 shrink-0" />
-                        <span>複製</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggleKeyStatus(item)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-900/20 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-950 hover:bg-amber-100 cursor-pointer whitespace-nowrap"
-                      >
-                        {item.status === 'revoked' ? (
-                          <>
-                            <CheckCircle className="h-3 w-3 text-emerald-700 shrink-0" />
-                            <span>恢復可用</span>
-                          </>
-                        ) : (
-                          <>
-                            <Ban className="h-3 w-3 text-rose-700 shrink-0" />
-                            <span>停用</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1806,14 +2001,15 @@ export default function App() {
       )}
 
       <header className="sticky top-0 z-40 border-b-2 border-amber-900/20 bg-[#f5ebd6]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-2 sm:px-4 py-2 sm:py-3">
-          <div className="flex items-center justify-between gap-1 sm:gap-2">
-            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-2.5 sm:px-4 py-2 sm:py-3">
+          {/* 第一行：手機直屏專注顯示「選單＋菜鳥私塾完整標題＋登入／登出」；桌機維持單行 */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="開啟園區導覽選單"
-                className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50 cursor-pointer"
+                className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50 cursor-pointer"
               >
                 <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
               </button>
@@ -1821,14 +2017,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateScene('hall')}
-                className="flex items-center gap-1.5 sm:gap-2 text-left min-w-0 cursor-pointer"
+                className="flex items-center gap-2 text-left min-w-0 cursor-pointer"
               >
                 <div className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
                   <Scale className="h-6 w-6" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="sm:hidden text-xs font-black text-amber-950 leading-tight whitespace-nowrap">
+                    <span className="sm:hidden text-base font-black text-amber-950 leading-tight whitespace-nowrap">
                       菜鳥私塾
                     </span>
                     <span className="hidden sm:inline truncate text-lg font-extrabold text-amber-950 leading-tight">
@@ -1845,72 +2041,75 @@ export default function App() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-              {topEarnedBadge && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {/* 桌機版顯示於第一行右側 */}
+              <div className="hidden sm:flex items-center gap-1.5">
+                {topEarnedBadge && (
+                  <button
+                    type="button"
+                    onClick={() => setCheckInModalOpen(true)}
+                    title={`連續簽到已達 ${checkInStats.streakDays} 天，獲得「${topEarnedBadge.title}」徽章`}
+                    className={`hidden md:inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-black shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0 ${topEarnedBadge.cls}`}
+                  >
+                    <Award className="h-3.5 w-3.5 shrink-0" />
+                    <span>{topEarnedBadge.title}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setCheckInModalOpen(true)}
-                  title={`連續簽到已達 ${checkInStats.streakDays} 天，獲得「${topEarnedBadge.title}」徽章`}
-                  className={`hidden md:inline-flex min-h-[34px] sm:min-h-[36px] items-center justify-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] sm:text-xs font-black shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0 ${topEarnedBadge.cls}`}
+                  title="開啟簽到簿、累積天數與補簽"
+                  className="min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-700/40 bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-950 hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Award className="h-3.5 w-3.5 shrink-0" />
-                  <span>{topEarnedBadge.title}</span>
+                  <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
+                  <span>簽到:{checkInStats.totalDays}天</span>
                 </button>
-              )}
 
-              <button
-                type="button"
-                onClick={() => setCheckInModalOpen(true)}
-                title="開啟簽到簿、累積天數與補簽"
-                className="min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center gap-0.5 sm:gap-1 rounded-xl border border-emerald-700/40 bg-emerald-50 px-1.5 sm:px-2.5 py-1 text-[10px] sm:text-xs font-black text-emerald-950 hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <CalendarCheck2 className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-800 shrink-0" />
-                <span>簽到:{checkInStats.totalDays}天</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateScene('calendar')}
-                title="查看武林戰報曆與考試倒數／正數"
-                className="min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-700/40 bg-amber-100/90 px-1.5 sm:px-2.5 py-1 text-[10px] sm:text-xs font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer whitespace-nowrap shrink-0"
-              >
-                {examBadge.label}
-              </button>
-
-              {isAdmin && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setAdminModalOpen(true);
-                    loadAdminKeys();
-                  }}
-                  className="min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-amber-700 bg-amber-100 px-1.5 sm:px-2.5 py-1 text-[10px] sm:text-xs font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer whitespace-nowrap shrink-0"
+                  onClick={() => navigateScene('calendar')}
+                  title="查看武林戰報曆與考試倒數／正數"
+                  className="min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-700/40 bg-amber-100/90 px-2.5 py-1 text-xs font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <KeyRound className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-800 shrink-0" />
-                  <span className="hidden sm:inline">金鑰管理</span>
+                  {examBadge.label}
                 </button>
-              )}
 
-              <button
-                type="button"
-                onClick={() => navigateScene('wrongbook')}
-                title="點擊進入雪恥試煉場（錯題本）"
-                className="pointer-events-auto min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center gap-0.5 sm:gap-1 rounded-xl border border-orange-400 bg-orange-50 px-1.5 sm:px-2.5 py-1 text-[10px] sm:text-xs font-extrabold text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Flame className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
-                <span>錯題:{wrongCount}</span>
-              </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdminModalOpen(true);
+                      loadAdminKeys();
+                    }}
+                    className="min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-amber-700 bg-amber-100 px-2.5 py-1 text-xs font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+                    <span>金鑰管理</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => navigateScene('wrongbook')}
+                  title="點擊進入雪恥試煉場（錯題本）"
+                  className="pointer-events-auto min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-orange-400 bg-orange-50 px-2.5 py-1 text-xs font-extrabold text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Flame className="h-3.5 w-3.5 shrink-0" />
+                  <span>錯題:{wrongCount}</span>
+                </button>
+              </div>
 
               {authLoading ? (
-                <span className="text-[10px] text-stone-500 whitespace-nowrap">驗證中</span>
+                <span className="text-[11px] text-stone-500 whitespace-nowrap">驗證中</span>
               ) : user ? (
                 <button
                   type="button"
                   onClick={handleGoogleLogout}
                   title={`已登入：${user.displayName || user.email}（點此登出）`}
-                  className="min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2 sm:px-2.5 py-1 text-[10px] sm:text-xs font-semibold text-stone-700 hover:bg-stone-100 whitespace-nowrap shrink-0"
+                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100 whitespace-nowrap shrink-0"
                 >
-                  <LogOut className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                  <LogOut className="h-3.5 w-3.5 shrink-0" />
                   <span>登出</span>
                 </button>
               ) : (
@@ -1918,13 +2117,60 @@ export default function App() {
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={loginBusy}
-                  className="min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl bg-amber-800 px-2 sm:px-3 py-1 text-[10px] sm:text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60 whitespace-nowrap shrink-0"
+                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl bg-amber-800 px-3 py-1 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60 whitespace-nowrap shrink-0"
                 >
-                  <LogIn className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                  <LogIn className="h-3.5 w-3.5 shrink-0" />
                   <span>{loginBusy ? '登入中' : '登入'}</span>
                 </button>
               )}
             </div>
+          </div>
+
+          {/* 第二行（僅手機直屏顯示）：簽到、倒數考日、金鑰、錯題移至此行，避免擠掉菜鳥私塾名稱 */}
+          <div className="sm:hidden flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setCheckInModalOpen(true)}
+              title="開啟簽到簿、累積天數與補簽"
+              className="min-h-[30px] inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-700/40 bg-emerald-50 px-2.5 py-1 text-[11px] font-black text-emerald-950 hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
+              <span>簽到：{checkInStats.totalDays}天</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigateScene('calendar')}
+              title="查看武林戰報曆與考試倒數／正數"
+              className="min-h-[30px] inline-flex items-center justify-center rounded-xl border border-amber-700/40 bg-amber-100/90 px-2.5 py-1 text-[11px] font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {examBadge.label}
+            </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminModalOpen(true);
+                  loadAdminKeys();
+                }}
+                aria-label="金鑰管理"
+                className="min-h-[30px] inline-flex items-center justify-center gap-1 rounded-xl border border-amber-700 bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <KeyRound className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+                <span>金鑰</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => navigateScene('wrongbook')}
+              title="點擊進入雪恥試煉場（錯題本）"
+              className="min-h-[30px] inline-flex items-center justify-center gap-1 rounded-xl border border-orange-400 bg-orange-50 px-2.5 py-1 text-[11px] font-extrabold text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Flame className="h-3.5 w-3.5 shrink-0" />
+              <span>錯題：{wrongCount}</span>
+            </button>
           </div>
 
           <nav className="hidden sm:flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
@@ -2256,7 +2502,6 @@ export default function App() {
         </div>
       </footer>
 
-      {/* 強化手機直屏最下方導覽條，改善雪恥(0)顯示 */}
       {!isTrialExpired && !showLicenseGate && (
         <nav
           aria-label="手機底部導覽列"
