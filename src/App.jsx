@@ -1560,14 +1560,14 @@ export default function App() {
   ];
 
   const allSceneTabs = [
-    { key: 'hall', label: '私塾園區' },
-    { key: 'library', label: '藏經閣' },
-    { key: 'practice', label: '演武練功場' },
-    { key: 'essay', label: '翰林申論閣' },
-    { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})` },
-    { key: 'abacus', label: '神算錢莊' },
-    { key: 'notes', label: '隨身秘笈' },
-    { key: 'calendar', label: `武林戰報曆(${examBadge.label})` },
+    { key: 'hall', label: '私塾園區', mobileLabel: '私塾園區' },
+    { key: 'library', label: '藏經閣', mobileLabel: '藏經閣' },
+    { key: 'practice', label: '演武練功場', mobileLabel: '演武場' },
+    { key: 'essay', label: '翰林申論閣', mobileLabel: '申論閣' },
+    { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})`, mobileLabel: `雪恥(${wrongCount})` },
+    { key: 'abacus', label: '神算錢莊', mobileLabel: '神算錢莊' },
+    { key: 'notes', label: '隨身秘笈', mobileLabel: '隨身秘笈' },
+    { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
   ];
 
   const watermarkLabel = useMemo(() => {
@@ -1577,7 +1577,7 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800 pb-16 sm:pb-0 transition-[filter] duration-150 ${
+      className={`min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800 pb-24 sm:pb-0 transition-[filter] duration-150 ${
         windowBlurredForCapture && !effectiveAllowScreenshot
           ? 'blur-md select-none'
           : ''
@@ -1614,7 +1614,7 @@ export default function App() {
           onClick={scrollToTopSmooth}
           aria-label="回頂端"
           title="回頂端"
-          className="fixed bottom-20 sm:bottom-6 right-2.5 sm:right-6 z-40 inline-flex items-center gap-1 rounded-full border border-amber-900/30 bg-amber-900/95 px-2.5 py-2 sm:px-3.5 sm:py-2.5 text-[11px] sm:text-xs font-black text-amber-50 shadow-md hover:bg-amber-950 active:scale-95 transition cursor-pointer"
+          className="fixed bottom-24 sm:bottom-6 right-2.5 sm:right-6 z-40 inline-flex items-center gap-1 rounded-full border border-amber-900/30 bg-amber-900/95 px-2.5 py-2 sm:px-3.5 sm:py-2.5 text-[11px] sm:text-xs font-black text-amber-50 shadow-md hover:bg-amber-950 active:scale-95 transition cursor-pointer"
         >
           <ArrowUp className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
           <span>回頂端</span>
@@ -2017,7 +2017,6 @@ export default function App() {
 
       <header className="sticky top-0 z-40 border-b-2 border-amber-900/20 bg-[#f7edd6]/95 shadow-2xs backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-2.5 sm:px-4 py-2 sm:py-3">
-          {/* 第一行：完整顯示漢堡選單＋天秤徽章＋APP 全名（手機直屏完整顯示不截斷） */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
@@ -2053,7 +2052,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* 桌機版第一行右側工具列 */}
             <div className="hidden sm:flex items-center gap-1.5 shrink-0">
               {topEarnedBadge && (
                 <button
@@ -2136,7 +2134,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* 手機直屏第二行：簽到功能、金鑰管理、錯題功能、登入/登出自成一行 */}
           <div className="sm:hidden flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
@@ -2199,7 +2196,6 @@ export default function App() {
             )}
           </div>
 
-          {/* 手機直屏全功能選單：分列兩行網格，不左右滑動 */}
           <nav
             aria-label="手機全功能選單"
             className="sm:hidden grid grid-cols-4 gap-1.5 pt-0.5"
@@ -2209,18 +2205,17 @@ export default function App() {
                 key={tab.key}
                 type="button"
                 onClick={() => navigateScene(tab.key)}
-                className={`min-h-[34px] w-full truncate rounded-xl px-1.5 py-1 text-[11px] font-extrabold transition cursor-pointer ${
+                className={`min-h-[34px] w-full rounded-xl px-1 py-1 text-[10px] leading-tight font-extrabold transition cursor-pointer whitespace-nowrap ${
                   scene === tab.key
                     ? 'bg-amber-800 text-amber-50 shadow-2xs'
                     : 'bg-white/85 text-amber-950/90 border border-amber-900/15 hover:bg-amber-900/10'
                 }`}
               >
-                {tab.label}
+                {tab.mobileLabel || tab.label}
               </button>
             ))}
           </nav>
 
-          {/* 桌機分頁導覽列 */}
           <nav className="hidden sm:flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
             {allSceneTabs.map((tab) => (
               <button
