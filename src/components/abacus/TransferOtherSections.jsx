@@ -10,7 +10,12 @@ import {
   calcRentalTax,
   calcAppraisalFourMethods,
 } from '../../utils/taxCalculators.js';
-import { InputCard, ErrorNotice, ResultBox } from './AbacusShared.jsx';
+import {
+  InputCard,
+  ErrorNotice,
+  ResultBox,
+  TaxSpecialRulesPanel,
+} from './AbacusShared.jsx';
 
 const EXEMPTION_ROWS = [
   {
@@ -107,6 +112,16 @@ export function GiftTaxSection() {
           validation={parseStrictNonNegative(giftDeduction)}
         />
       </div>
+
+      <TaxSpecialRulesPanel
+        nonTaxableItems={[
+          '農地農用、公設保留地等符合要件得不計入贈與總額',
+          '捐贈各級政府或公立機關財產不計入',
+        ]}
+        exemptItems={['年度免稅額（2026 年 244 萬／2027 年 273 萬）']}
+        riskItems={['同年度多次贈與合併計稅；配偶贈與另涉土增稅不課徵']}
+        lawRef={TAX_CONFIG.giftTax.lawRef}
+      />
 
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
@@ -286,6 +301,18 @@ export function EstateTaxSection() {
         />
       </div>
 
+      <TaxSpecialRulesPanel
+        nonTaxableItems={[
+          '農地農用（5 年列管）、公設保留地不計入遺產總額',
+        ]}
+        exemptItems={['免稅額（2026 年 1,333 萬／2027 年 1,492 萬）']}
+        riskItems={[
+          '死亡前 2 年內贈與併計並按比例分擔稅額',
+          '剩餘財產差額分配需於期限內申報與移轉',
+        ]}
+        lawRef={TAX_CONFIG.estateTax.lawRef}
+      />
+
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
         <>
@@ -404,6 +431,13 @@ export function FamilyCompareSection() {
         />
       </div>
 
+      <TaxSpecialRulesPanel
+        nonTaxableItems={['農地農用／配偶贈與不課徵可大幅改變三方稅負']}
+        exemptItems={['繼承免徵土增稅；新市鎮減免可降低買賣契稅']}
+        riskItems={['移轉省稅但未來出售房地合一稅持有期間與成本認定需一併評估']}
+        lawRef={TAX_CONFIG.familyCompare.lawRef}
+      />
+
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
         <>
@@ -487,6 +521,13 @@ export function RentalTaxSection() {
           </label>
         </div>
       </div>
+
+      <TaxSpecialRulesPanel
+        nonTaxableItems={['公益出租人每屋每月免稅額度優惠']}
+        exemptItems={['包租代管／公益出租符合資格可享費用減除']}
+        riskItems={['漏報租賃所得恐補稅加罰；注意扣繳與補充保費門檻']}
+        lawRef={TAX_CONFIG.rentalTax.lawRef}
+      />
 
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
@@ -654,6 +695,13 @@ export function AppraisalSection() {
           </select>
         </div>
       </div>
+
+      <TaxSpecialRulesPanel
+        nonTaxableItems={['估價結果非稅捐機關課稅基準']}
+        exemptItems={['各類減免須依對應稅法另行申請']}
+        riskItems={['公告現值與市場行情落差大，試算僅供參考']}
+        lawRef={TAX_CONFIG.appraisal.lawRef}
+      />
 
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
