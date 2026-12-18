@@ -218,6 +218,8 @@ export default function App() {
   );
 
   const workspace = useAppWorkspace({ db, user, defaultLaw, showToast });
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
 
   const isAdmin = useMemo(() => {
     const em = (user?.email || '').trim().toLowerCase();
@@ -292,12 +294,15 @@ export default function App() {
   });
 
   const [licenseChecking, setLicenseChecking] = useState(false);
+  const [licenseError, setLicenseError] = useState('');
   const [isLicenseVerified, setIsLicenseVerified] = useState(false);
   const [keyInput, setKeyInput] = useState('');
   const [keySubmitting, setKeySubmitting] = useState(false);
   const [keyError, setKeyError] = useState('');
   const [loginLawGateOpen, setLoginLawGateOpen] = useState(false);
   const [lawGatePassedThisSession, setLawGatePassedThisSession] = useState(false);
+  const lawGatePassedRef = useRef(lawGatePassedThisSession);
+  lawGatePassedRef.current = lawGatePassedThisSession;
   const [welcomeSeen, setWelcomeSeen] = useState(() => readWelcomeSeenFlag(''));
   const [introModalOpen, setIntroModalOpen] = useState(false);
 
@@ -365,7 +370,7 @@ export default function App() {
     setSelectedChapter('全部');
     setSearchTerm('');
     setActiveArticleNum(targetLaw.articles[0]?.num || '');
-    workspace.setAiError('');
+    workspaceRef.current.setAiError('');
     navigateScene('library');
   };
 
@@ -379,64 +384,80 @@ export default function App() {
     return map;
   }, []);
 
-  const loadUserCloudData = useCallback(
-    async (currentUser) => {
-      const uid = currentUser.uid;
-      const userIsAdmin =
-        Boolean(currentUser.email) &&
-        ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(currentUser.email.trim().toLowerCase());
+  const loadUserCloudData = useCallback(async (currentUser) => {
+    if (!currentUser) return;
+    const uid = currentUser.uid;
+    const ws = workspaceRef.current;
+    const userIsAdmin =
+      Boolean(currentUser.email) &&
+      ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(
+        currentUser.email.trim().toLowerCase()
+      );
 
-      setWelcomeSeen(readWelcomeSeenFlag(uid));
-      setLicenseChecking(true);
-      try {
-        const data = await fetchUserProfileDoc(db, uid);
-        if (data) {
-          const verified = Boolean(data.licenseActivated) || userIsAdmin;
-          setIsLicenseVerified(verified);
-          setAllowUserCopy(Boolean(data.allowCopy));
-          setAllowUserScreenshot(Boolean(data.allowScreenshot));
-          if (verified && !lawGatePassedThisSession) setLoginLawGateOpen(true);
-          if (data.examTargetDate) workspace.setExamTargetDate(data.examTargetDate);
-          if (Array.isArray(data.studyEvents)) workspace.setStudyEvents(data.studyEvents);
-          if (Array.isArray(data.checkInDates)) workspace.setCheckInDates(data.checkInDates);
-          if (data.qualified25Subjects && typeof data.qualified25Subjects === 'object') {
-            workspace.setQualified25Subjects(data.qualified25Subjects);
-          }
-          workspace.setWrongRecords(normalizeWrongRecords(data.wrongIds, data.wrongRecords));
-          const normalizedBooks = normalizeNotebooksWithBuiltIns(
-            data.notebooks,
-            typeof data.note === 'string' ? data.note : ''
+    setWelcomeSeen(readWelcomeSeenFlag(uid));
+    setLicenseChecking(true);
+    setLicenseError('');
+
+    let timeoutId = null;
+    try {
+      const fetchPromise = fetchUserProfileDoc(db, uid);
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => {
+          reject(
+            new Error('查詢逾時（10 秒無回應），請檢查網路或 Firestore 權限。')
           );
-          workspace.setNotebooks(normalizedBooks);
-          workspace.setActiveNotebookId(
-            normalizedBooks.find((n) => n.id === data.activeNotebookId)?.id ||
-              normalizedBooks[0].id
-          );
-        } else {
-          setIsLicenseVerified(userIsAdmin);
-          setAllowUserCopy(false);
-          setAllowUserScreenshot(false);
-          if (userIsAdmin && !lawGatePassedThisSession) setLoginLawGateOpen(true);
+        }, 10000);
+      });
+
+      const data = await Promise.race([fetchPromise, timeoutPromise]);
+      if (data) {
+        const verified = Boolean(data.licenseActivated) || userIsAdmin;
+        setIsLicenseVerified(verified);
+        setAllowUserCopy(Boolean(data.allowCopy));
+        setAllowUserScreenshot(Boolean(data.allowScreenshot));
+        if (verified && !lawGatePassedRef.current) setLoginLawGateOpen(true);
+        if (data.examTargetDate) ws.setExamTargetDate(data.examTargetDate);
+        if (Array.isArray(data.studyEvents)) ws.setStudyEvents(data.studyEvents);
+        if (Array.isArray(data.checkInDates)) ws.setCheckInDates(data.checkInDates);
+        if (data.qualified25Subjects && typeof data.qualified25Subjects === 'object') {
+          ws.setQualified25Subjects(data.qualified25Subjects);
         }
-      } catch (err) {
-        console.error(err);
+        ws.setWrongRecords(normalizeWrongRecords(data.wrongIds, data.wrongRecords));
+        const normalizedBooks = normalizeNotebooksWithBuiltIns(
+          data.notebooks,
+          typeof data.note === 'string' ? data.note : ''
+        );
+        ws.setNotebooks(normalizedBooks);
+        ws.setActiveNotebookId(
+          normalizedBooks.find((n) => n.id === data.activeNotebookId)?.id ||
+            normalizedBooks[0].id
+        );
+      } else {
         setIsLicenseVerified(userIsAdmin);
-        if (userIsAdmin && !lawGatePassedThisSession) setLoginLawGateOpen(true);
-      } finally {
-        setLicenseChecking(false);
+        setAllowUserCopy(false);
+        setAllowUserScreenshot(false);
+        if (userIsAdmin && !lawGatePassedRef.current) setLoginLawGateOpen(true);
       }
-    },
-    [lawGatePassedThisSession, workspace]
-  );
+    } catch (err) {
+      console.error(err);
+      setLicenseError(err?.message || '無法確認帳號啟用狀態，請稍後再試。');
+      setIsLicenseVerified(false);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      setLicenseChecking(false);
+    }
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       setAuthLoading(false);
       setLoginBusy(false);
+      setLicenseError('');
       if (currentUser) {
         await loadUserCloudData(currentUser);
       } else {
+        const ws = workspaceRef.current;
         setIsLicenseVerified(false);
         setLoginLawGateOpen(false);
         setLawGatePassedThisSession(false);
@@ -449,29 +470,29 @@ export default function App() {
             guestData.notebooks,
             guestData.note || ''
           );
-          workspace.setNotebooks(normalized);
-          workspace.setActiveNotebookId(guestData.activeNotebookId || normalized[0].id);
-          workspace.setWrongRecords(normalizeWrongRecords(null, guestData.wrongRecords));
-          if (guestData.examTargetDate) workspace.setExamTargetDate(guestData.examTargetDate);
-          if (Array.isArray(guestData.studyEvents)) workspace.setStudyEvents(guestData.studyEvents);
-          if (Array.isArray(guestData.checkInDates)) workspace.setCheckInDates(guestData.checkInDates);
+          ws.setNotebooks(normalized);
+          ws.setActiveNotebookId(guestData.activeNotebookId || normalized[0].id);
+          ws.setWrongRecords(normalizeWrongRecords(null, guestData.wrongRecords));
+          if (guestData.examTargetDate) ws.setExamTargetDate(guestData.examTargetDate);
+          if (Array.isArray(guestData.studyEvents)) ws.setStudyEvents(guestData.studyEvents);
+          if (Array.isArray(guestData.checkInDates)) ws.setCheckInDates(guestData.checkInDates);
           if (guestData.qualified25Subjects && typeof guestData.qualified25Subjects === 'object') {
-            workspace.setQualified25Subjects(guestData.qualified25Subjects);
+            ws.setQualified25Subjects(guestData.qualified25Subjects);
           }
         } else {
           const base4 = normalizeNotebooksWithBuiltIns([]);
-          workspace.setNotebooks(base4);
-          workspace.setActiveNotebookId(base4[0].id);
-          workspace.setWrongRecords({});
-          workspace.setStudyEvents([]);
-          workspace.setCheckInDates([]);
-          workspace.setQualified25Subjects({});
+          ws.setNotebooks(base4);
+          ws.setActiveNotebookId(base4[0].id);
+          ws.setWrongRecords({});
+          ws.setStudyEvents([]);
+          ws.setCheckInDates([]);
+          ws.setQualified25Subjects({});
         }
         setWelcomeSeen(readWelcomeSeenFlag(''));
       }
     });
     return () => unsub();
-  }, [loadUserCloudData, workspace]);
+  }, [loadUserCloudData]);
 
   const handleActivateWithKey = async (e) => {
     e.preventDefault();
@@ -610,6 +631,7 @@ export default function App() {
     setLawGatePassedThisSession(false);
     setLoginLawGateOpen(false);
     setIntroModalOpen(false);
+    setLicenseError('');
     await signOut(auth);
   };
 
@@ -802,8 +824,12 @@ export default function App() {
       />
 
       <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 pb-6">
-        {licenseChecking ? (
-          <LicenseCheckingScreen />
+        {licenseChecking || Boolean(licenseError) ? (
+          <LicenseCheckingScreen
+            error={licenseError}
+            onRetry={() => user && loadUserCloudData(user)}
+            onLogout={handleGoogleLogout}
+          />
         ) : isTrialExpired ? (
           <TrialExpiredScreen
             maxTrialVisits={MAX_TRIAL_VISITS}
