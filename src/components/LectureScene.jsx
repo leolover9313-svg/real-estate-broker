@@ -24,6 +24,8 @@ const BADGE_STYLES = {
 const LECTURE_URLS = [
   '/lecture-land-tax.md',
   './lecture-land-tax.md',
+  'https://raw.githubusercontent.com/leolover9313-svg/real-estate-broker/main/public/lecture-land-tax.md',
+  'https://raw.githubusercontent.com/leolover9313-svg/real-estate-broker/main/lecture-land-tax.md',
 ];
 
 export default function LectureScene() {
@@ -31,6 +33,7 @@ export default function LectureScene() {
   const [activeId, setActiveId] = useState(LECTURE_FALLBACK_SECTIONS[0].id);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [sourceLabel, setSourceLabel] = useState('');
   const [revealedAnswers, setRevealedAnswers] = useState({});
 
   useEffect(() => {
@@ -43,26 +46,34 @@ export default function LectureScene() {
           const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) continue;
           const text = await res.text();
-          if (text && !text.trim().startsWith('<!doctype html') && !text.trim().startsWith('<html')) {
-            return text;
+          const trimmed = text.trim();
+          if (
+            trimmed &&
+            !trimmed.startsWith('<!doctype html') &&
+            !trimmed.startsWith('<!DOCTYPE html') &&
+            !trimmed.startsWith('<html')
+          ) {
+            return { text, url };
           }
         } catch {
-          // 繼續嘗試下一個路徑
+          // 繼續嘗試下一個來源
         }
       }
       throw new Error('NOT_FOUND');
     };
 
     tryFetch()
-      .then((text) => {
+      .then(({ text, url }) => {
         if (cancelled) return;
         const parsed = parseLectureMarkdown(text);
         setSections(parsed);
         setActiveId(parsed[0]?.id || LECTURE_FALLBACK_SECTIONS[0].id);
+        setSourceLabel(url.startsWith('http') ? 'GitHub Raw 備援' : '站內靜態檔');
         setLoadError('');
       })
       .catch(() => {
         if (cancelled) return;
+        setSourceLabel('');
         setLoadError(
           '尚未讀取到 lecture-land-tax.md（請確認已放在 public/lecture-land-tax.md 並重新部署），目前顯示章節骨架。'
         );
@@ -95,10 +106,17 @@ export default function LectureScene() {
               土地法與土地相關稅法概要．御覽講堂
             </h1>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950">
-            <Sparkles className="h-3.5 w-3.5 text-amber-800" />
-            <span>共 {sections.length} 單元</span>
-          </span>
+          <div className="flex items-center gap-2">
+            {sourceLabel && (
+              <span className="rounded-full bg-emerald-50 border border-emerald-300 px-2.5 py-1 text-[11px] font-black text-emerald-900">
+                來源：{sourceLabel}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950">
+              <Sparkles className="h-3.5 w-3.5 text-amber-800" />
+              <span>共 {sections.length} 單元</span>
+            </span>
+          </div>
         </div>
 
         {loadError && (
