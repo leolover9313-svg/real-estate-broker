@@ -103,6 +103,51 @@ export function ErrorNotice({ errors = [] }) {
   );
 }
 
+export function NewTownReductionControl({
+  enabled = false,
+  setEnabled,
+  yearIndex = 1,
+  setYearIndex,
+}) {
+  return (
+    <div className="rounded-2xl border border-emerald-700/25 bg-emerald-50/50 p-3.5 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="inline-flex items-center gap-2 text-xs font-black text-emerald-950 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(e) => setEnabled?.(e.target.checked)}
+          />
+          <span>套用《新市鎮開發條例》5 年遞減減免（房屋／地價／契稅）</span>
+        </label>
+        <span className="text-[10px] font-bold text-emerald-900">
+          {TAX_CONFIG.newTownReduction.lawRef}
+        </span>
+      </div>
+
+      {enabled && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
+          <select
+            value={yearIndex}
+            onChange={(e) => setYearIndex?.(Number(e.target.value))}
+            className="min-h-[40px] rounded-xl border border-emerald-700/30 bg-white px-3 text-xs font-black text-emerald-950"
+          >
+            <option value={1}>取得使照第 1 年（免徵 100%）</option>
+            <option value={2}>取得使照第 2 年（減徵 80%）</option>
+            <option value={3}>取得使照第 3 年（減徵 60%）</option>
+            <option value={4}>取得使照第 4 年（減徵 40%）</option>
+            <option value={5}>取得使照第 5 年（減徵 20%）</option>
+            <option value={6}>第 6 年起（恢復全額課徵）</option>
+          </select>
+          <span className="text-[11px] text-emerald-900/90 leading-snug">
+            {TAX_CONFIG.newTownReduction.notice}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LatePenaltyBlock({ taxType = 'landTax', taxAmount = 0 }) {
   const [open, setOpen] = useState(false);
   const [dueDate, setDueDate] = useState('2026-11-30');
