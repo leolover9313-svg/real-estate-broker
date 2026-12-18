@@ -61,6 +61,7 @@ import EssayScene from './components/EssayScene.jsx';
 import WrongBookScene from './components/WrongBookScene.jsx';
 import AbacusScene from './components/AbacusScene.jsx';
 import NotesScene from './components/NotesScene.jsx';
+import LectureScene from './components/LectureScene.jsx';
 import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.jsx';
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 import CheckInModal, { computeCheckInStats } from './components/CheckInModal.jsx';
@@ -657,6 +658,7 @@ export default function App() {
   const allSceneTabs = [
     { key: 'hall', label: '私塾園區', mobileLabel: '私塾園區' },
     { key: 'library', label: '藏經閣', mobileLabel: '藏經閣' },
+    { key: 'lecture', label: '講義', mobileLabel: '講義' },
     { key: 'practice', label: '演武練功場', mobileLabel: '演武場' },
     { key: 'essay', label: '翰林申論閣', mobileLabel: '申論閣' },
     { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})`, mobileLabel: `雪恥(${wrongCount})` },
@@ -922,6 +924,7 @@ export default function App() {
                 onRecordWrongQuestion={workspace.handleRecordWrongQuestion}
               />
             )}
+            {scene === 'lecture' && <LectureScene />}
             {scene === 'practice' && (
               <PracticeScene
                 selectedSubject={workspace.selectedSubject}
