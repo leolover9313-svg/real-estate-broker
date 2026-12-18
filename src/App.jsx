@@ -10,16 +10,7 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
 } from 'firebase/auth';
-import {
-  getFirestore,
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  collection,
-  getDocs,
-  serverTimestamp,
-} from 'firebase/firestore';
+import { getFirestore } from 'firebase/firestore';
 import {
   Scale,
   LogIn,
@@ -48,12 +39,20 @@ import {
 import {
   BUILT_IN_SUBJECT_NOTEBOOKS,
   loadGuestLocalData,
-  persistGuestLocalData,
   inferCanonicalSubject,
   buildCombinedContentFromEntries,
   normalizeNotebooksWithBuiltIns,
   parseSnippetIntoEntry,
 } from './utils/notebookStorage.js';
+import {
+  fetchUserProfileDoc,
+  activateKeyForUser,
+  fetchAdminKeysList,
+  createAdminKeyDoc,
+  toggleAdminKeyStatusDoc,
+  toggleAdminKeyPermissionDoc,
+  saveUserProgressData,
+} from '../services/userCloudService.js';
 import { useSecurityShield } from './hooks/useSecurityShield.js';
 import AdminKeyModal from './components/AdminKeyModal.jsx';
 import WelcomeIntroModal from './components/WelcomeIntroModal.jsx';
@@ -141,11 +140,8 @@ function getAccountWelcomeStorageKey(uid) {
 function readWelcomeSeenFlag(uid = '') {
   if (typeof window === 'undefined') return true;
   try {
-    const accountKey = getAccountWelcomeStorageKey(uid);
-    if (uid) {
-      return localStorage.getItem(accountKey) === '1';
-    }
-    return localStorage.getItem(FIRST_VISIT_SEEN_KEY) === '1';
+    const key = uid ? getAccountWelcomeStorageKey(uid) : FIRST_VISIT_SEEN_KEY;
+    return localStorage.getItem(key) === '1';
   } catch {
     return true;
   }
@@ -154,11 +150,8 @@ function readWelcomeSeenFlag(uid = '') {
 function writeWelcomeSeenFlag(uid = '') {
   if (typeof window === 'undefined') return;
   try {
-    if (uid) {
-      localStorage.setItem(getAccountWelcomeStorageKey(uid), '1');
-    } else {
-      localStorage.setItem(FIRST_VISIT_SEEN_KEY, '1');
-    }
+    const key = uid ? getAccountWelcomeStorageKey(uid) : FIRST_VISIT_SEEN_KEY;
+    localStorage.setItem(key, '1');
   } catch {
     // 忽略儲存空間例外
   }
@@ -175,24 +168,10 @@ function normalizeWrongRecords(rawWrongIds, rawWrongRecords) {
   }
   if (Array.isArray(rawWrongIds)) {
     rawWrongIds.forEach((id) => {
-      if (id && !map[id]) {
-        map[id] = { streak: 0 };
-      }
+      if (id && !map[id]) map[id] = { streak: 0 };
     });
   }
   return map;
-}
-
-function generateRandomKeyCode(prefix = 'QBRO') {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const randPart = (len) => {
-    let out = '';
-    for (let i = 0; i < len; i += 1) {
-      out += chars[Math.floor(Math.random() * chars.length)];
-    }
-    return out;
-  };
-  return `${prefix}-${randPart(4)}-${randPart(4)}`;
 }
 
 export default function App() {
@@ -217,26 +196,19 @@ export default function App() {
   const [loginBusy, setLoginBusy] = useState(false);
   const [inAppBrowser] = useState(() => isInAppWebView());
   const [toastMessage, setToastMessage] = useState('');
-
   const [allowUserCopy, setAllowUserCopy] = useState(false);
   const [allowUserScreenshot, setAllowUserScreenshot] = useState(false);
-
   const [showScrollTop, setShowScrollTop] = useState(false);
   const scrollStopTimerRef = useRef(null);
-
   const [scene, setScene] = useState('hall');
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-  };
+  const showToast = (msg) => setToastMessage(msg);
 
   useEffect(() => {
     if (!toastMessage) return undefined;
-    const timer = setTimeout(() => {
-      setToastMessage('');
-    }, 2600);
-    return () => clearTimeout(timer);
+    const t = setTimeout(() => setToastMessage(''), 2600);
+    return () => clearTimeout(t);
   }, [toastMessage]);
 
   const isAdmin = useMemo(() => {
@@ -261,8 +233,8 @@ export default function App() {
       setShowScrollTop(false);
       return;
     }
-    const oneScreenThreshold = Math.max(240, Number(window.innerHeight) || 640);
-    const currentScrollY =
+    const threshold = Math.max(240, Number(window.innerHeight) || 640);
+    const y =
       window.scrollY ||
       window.pageYOffset ||
       document.documentElement?.scrollTop ||
@@ -270,33 +242,23 @@ export default function App() {
       0;
 
     setShowScrollTop(false);
-    if (scrollStopTimerRef.current) {
-      clearTimeout(scrollStopTimerRef.current);
-    }
-    if (currentScrollY > oneScreenThreshold) {
+    if (scrollStopTimerRef.current) clearTimeout(scrollStopTimerRef.current);
+    if (y > threshold) {
       scrollStopTimerRef.current = setTimeout(() => {
-        if (drawerOpen) {
-          setShowScrollTop(false);
-          return;
-        }
-        setShowScrollTop(true);
+        if (!drawerOpen) setShowScrollTop(true);
       }, 280);
     }
   }, [drawerOpen]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const onScrollOrResize = () => {
-      evaluateScrollTopVisibility();
-    };
+    const onScrollOrResize = () => evaluateScrollTopVisibility();
     window.addEventListener('scroll', onScrollOrResize, { passive: true });
     document.addEventListener('scroll', onScrollOrResize, { passive: true });
     window.addEventListener('resize', onScrollOrResize, { passive: true });
     evaluateScrollTopVisibility();
     return () => {
-      if (scrollStopTimerRef.current) {
-        clearTimeout(scrollStopTimerRef.current);
-      }
+      if (scrollStopTimerRef.current) clearTimeout(scrollStopTimerRef.current);
       window.removeEventListener('scroll', onScrollOrResize);
       document.removeEventListener('scroll', onScrollOrResize);
       window.removeEventListener('resize', onScrollOrResize);
@@ -306,9 +268,7 @@ export default function App() {
   const scrollToTopSmooth = () => {
     if (typeof window === 'undefined') return;
     setShowScrollTop(false);
-    if (scrollStopTimerRef.current) {
-      clearTimeout(scrollStopTimerRef.current);
-    }
+    if (scrollStopTimerRef.current) clearTimeout(scrollStopTimerRef.current);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (document.documentElement) {
       document.documentElement.scrollTo?.({ top: 0, behavior: 'smooth' });
@@ -338,18 +298,13 @@ export default function App() {
 
   const [loginLawGateOpen, setLoginLawGateOpen] = useState(false);
   const [lawGatePassedThisSession, setLawGatePassedThisSession] = useState(false);
-
   const [welcomeSeen, setWelcomeSeen] = useState(() => readWelcomeSeenFlag(''));
   const [introModalOpen, setIntroModalOpen] = useState(false);
 
   const [checkInModalOpen, setCheckInModalOpen] = useState(false);
   const [checkInDates, setCheckInDates] = useState([]);
   const [qualified25Subjects, setQualified25Subjects] = useState({});
-
-  const checkInStats = useMemo(
-    () => computeCheckInStats(checkInDates),
-    [checkInDates]
-  );
+  const checkInStats = useMemo(() => computeCheckInStats(checkInDates), [checkInDates]);
 
   const topEarnedBadge = useMemo(() => {
     if (checkInStats.streakDays >= 180) {
@@ -380,17 +335,9 @@ export default function App() {
     setIntroModalOpen(false);
   };
 
-  const handleReopenWelcomeFromMenu = () => {
-    setDrawerOpen(false);
-    setIntroModalOpen(true);
-  };
-
   const [examTargetDate, setExamTargetDate] = useState('2027-11-13');
   const [studyEvents, setStudyEvents] = useState([]);
-  const examBadge = useMemo(
-    () => computeExamDayBadge(examTargetDate),
-    [examTargetDate]
-  );
+  const examBadge = useMemo(() => computeExamDayBadge(examTargetDate), [examTargetDate]);
 
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [adminNoteInput, setAdminNoteInput] = useState('');
@@ -413,14 +360,11 @@ export default function App() {
   const [selectedLawId, setSelectedLawId] = useState(defaultLaw.id);
   const [selectedChapter, setSelectedChapter] = useState('全部');
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeArticleNum, setActiveArticleNum] = useState(
-    defaultLaw.articles[0]?.num || ''
-  );
+  const [activeArticleNum, setActiveArticleNum] = useState(defaultLaw.articles[0]?.num || '');
 
   const [aiCache, setAiCache] = useState({});
   const [aiLoadingKey, setAiLoadingKey] = useState('');
   const [aiError, setAiError] = useState('');
-
   const [drawnQuizByKey, setDrawnQuizByKey] = useState({});
   const [drawnAnswerByKey, setDrawnAnswerByKey] = useState({});
   const [drawSeedByKey, setDrawSeedByKey] = useState({});
@@ -429,59 +373,19 @@ export default function App() {
   const [onlyWrongMode, setOnlyWrongMode] = useState(false);
   const [selectedAnswers, setSelectedAnswers] = useState({});
   const [wrongRecords, setWrongRecords] = useState({});
-  const [notebooks, setNotebooks] = useState(() =>
-    normalizeNotebooksWithBuiltIns([])
-  );
-  const [activeNotebookId, setActiveNotebookId] = useState(
-    BUILT_IN_SUBJECT_NOTEBOOKS[0].id
-  );
-
-  const syncStatus = useMemo(() => {
-    if (!user) {
-      return '僅存本機，清除瀏覽器資料會消失';
-    }
-    return '已同步至個人 Firebase 雲端';
-  }, [user]);
-
+  const [notebooks, setNotebooks] = useState(() => normalizeNotebooksWithBuiltIns([]));
+  const [activeNotebookId, setActiveNotebookId] = useState(BUILT_IN_SUBJECT_NOTEBOOKS[0].id);
   const [abacusTab, setAbacusTab] = useState('landTax');
-  const [landTaxMode, setLandTaxMode] = useState('progressive');
-  const [taxableLandValue, setTaxableLandValue] = useState('10000000');
-  const [startingUnitValue, setStartingUnitValue] = useState('1000000');
 
-  const [currentLandValue, setCurrentLandValue] = useState('15000000');
-  const [prevLandValue, setPrevLandValue] = useState('10000000');
-  const [landValueTaxMode, setLandValueTaxMode] = useState('onceLife10');
-  const [longHoldReduction, setLongHoldReduction] = useState('0');
-
-  const [deedBaseValue, setDeedBaseValue] = useState('5000000');
-  const [deedRate, setDeedRate] = useState('0.06');
-
-  const [salePrice, setSalePrice] = useState('18000000');
-  const [buyCost, setBuyCost] = useState('12000000');
-  const [transferExpense, setTransferExpense] = useState('800000');
-  const [incomeTaxMode, setIncomeTaxMode] = useState('0.35');
-
-  const [houseCurrentValue, setHouseCurrentValue] = useState('2000000');
-  const [houseTaxRate, setHouseTaxRate] = useState('0.032');
-
-  const [costNew, setCostNew] = useState('8000000');
-  const [elapsedYears, setElapsedYears] = useState('10');
-  const [totalLifeYears, setTotalLifeYears] = useState('50');
-  const [netIncome, setNetIncome] = useState('600000');
-  const [capRate, setCapRate] = useState('0.025');
-  const [compPrice, setCompPrice] = useState('12000000');
-  const [adjFactor, setAdjFactor] = useState('1.05');
-  const [devTotalSales, setDevTotalSales] = useState('100000000');
-  const [devDirectCost, setDevDirectCost] = useState('45000000');
-  const [devIndirectCost, setDevIndirectCost] = useState('8000000');
-  const [devInterestRate, setDevInterestRate] = useState('0.04');
-  const [devProfitRate, setDevProfitRate] = useState('0.15');
+  const syncStatus = useMemo(
+    () => (user ? '已同步至個人 Firebase 雲端' : '僅存本機，清除瀏覽器資料會消失'),
+    [user]
+  );
 
   useEffect(() => {
     if (authLoading || user) return;
     try {
-      const alreadyCounted = sessionStorage.getItem(TRIAL_SESSION_KEY);
-      if (!alreadyCounted) {
+      if (!sessionStorage.getItem(TRIAL_SESSION_KEY)) {
         const current = parseInt(localStorage.getItem(TRIAL_COUNT_KEY) || '0', 10) || 0;
         const next = current + 1;
         localStorage.setItem(TRIAL_COUNT_KEY, String(next));
@@ -489,7 +393,7 @@ export default function App() {
         setTrialVisitsUsed(next);
       }
     } catch {
-      // 忽略瀏覽器禁用儲存例外
+      // 忽略儲存例外
     }
   }, [authLoading, user]);
 
@@ -497,14 +401,11 @@ export default function App() {
   const trialRemaining = Math.max(0, MAX_TRIAL_VISITS - trialVisitsUsed);
   const isTrialExpired = isTrialMode && trialVisitsUsed > MAX_TRIAL_VISITS;
 
-  const activeNotebook = useMemo(() => {
-    return (
-      notebooks.find((nb) => nb.id === activeNotebookId) || notebooks[0]
-    );
-  }, [notebooks, activeNotebookId]);
-
+  const activeNotebook = useMemo(
+    () => notebooks.find((nb) => nb.id === activeNotebookId) || notebooks[0],
+    [notebooks, activeNotebookId]
+  );
   const noteText = activeNotebook?.content || '';
-
   const setNoteText = (nextContent) => {
     setNotebooks((prev) =>
       prev.map((nb) =>
@@ -517,14 +418,11 @@ export default function App() {
     setScene(nextScene);
     setDrawerOpen(false);
     setShowScrollTop(false);
-    if (typeof window !== 'undefined') {
-      window.scrollTo(0, 0);
-    }
+    if (typeof window !== 'undefined') window.scrollTo(0, 0);
   };
 
   const openLawDirectly = (lawId) => {
-    const targetLaw =
-      normalizedLawLibrary.find((l) => l.id === lawId) || defaultLaw;
+    const targetLaw = normalizedLawLibrary.find((l) => l.id === lawId) || defaultLaw;
     setSelectedLawId(targetLaw.id);
     setSelectedChapter('全部');
     setSearchTerm('');
@@ -533,24 +431,67 @@ export default function App() {
     setScene('library');
     setDrawerOpen(false);
     setShowScrollTop(false);
-    if (typeof window !== 'undefined') {
-      window.scrollTo(0, 0);
-    }
+    if (typeof window !== 'undefined') window.scrollTo(0, 0);
   };
 
   const lawsGroupedBySubject = useMemo(() => {
     const map = {};
-    CORE_SUBJECTS.forEach((subj) => {
-      map[subj] = [];
-    });
+    CORE_SUBJECTS.forEach((subj) => { map[subj] = []; });
     normalizedLawLibrary.forEach((law) => {
-      const subj = CORE_SUBJECTS.includes(law.category)
-        ? law.category
-        : '土地法及相關稅法概要';
+      const subj = CORE_SUBJECTS.includes(law.category) ? law.category : '土地法及相關稅法概要';
       map[subj].push(law);
     });
     return map;
   }, []);
+
+  const loadUserCloudData = useCallback(
+    async (currentUser) => {
+      const uid = currentUser.uid;
+      const userIsAdmin =
+        Boolean(currentUser.email) &&
+        ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(currentUser.email.trim().toLowerCase());
+
+      setWelcomeSeen(readWelcomeSeenFlag(uid));
+      setLicenseChecking(true);
+      try {
+        const data = await fetchUserProfileDoc(db, uid);
+        if (data) {
+          const verified = Boolean(data.licenseActivated) || userIsAdmin;
+          setIsLicenseVerified(verified);
+          setAllowUserCopy(Boolean(data.allowCopy));
+          setAllowUserScreenshot(Boolean(data.allowScreenshot));
+          if (verified && !lawGatePassedThisSession) setLoginLawGateOpen(true);
+          if (data.examTargetDate) setExamTargetDate(data.examTargetDate);
+          if (Array.isArray(data.studyEvents)) setStudyEvents(data.studyEvents);
+          if (Array.isArray(data.checkInDates)) setCheckInDates(data.checkInDates);
+          if (data.qualified25Subjects && typeof data.qualified25Subjects === 'object') {
+            setQualified25Subjects(data.qualified25Subjects);
+          }
+          setWrongRecords(normalizeWrongRecords(data.wrongIds, data.wrongRecords));
+          const normalizedBooks = normalizeNotebooksWithBuiltIns(
+            data.notebooks,
+            typeof data.note === 'string' ? data.note : ''
+          );
+          setNotebooks(normalizedBooks);
+          setActiveNotebookId(
+            normalizedBooks.find((n) => n.id === data.activeNotebookId)?.id || normalizedBooks[0].id
+          );
+        } else {
+          setIsLicenseVerified(userIsAdmin);
+          setAllowUserCopy(false);
+          setAllowUserScreenshot(false);
+          if (userIsAdmin && !lawGatePassedThisSession) setLoginLawGateOpen(true);
+        }
+      } catch (err) {
+        console.error(err);
+        setIsLicenseVerified(userIsAdmin);
+        if (userIsAdmin && !lawGatePassedThisSession) setLoginLawGateOpen(true);
+      } finally {
+        setLicenseChecking(false);
+      }
+    },
+    [lawGatePassedThisSession]
+  );
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
@@ -569,10 +510,7 @@ export default function App() {
 
         const guestData = loadGuestLocalData();
         if (guestData) {
-          const normalized = normalizeNotebooksWithBuiltIns(
-            guestData.notebooks,
-            guestData.note || ''
-          );
+          const normalized = normalizeNotebooksWithBuiltIns(guestData.notebooks, guestData.note || '');
           setNotebooks(normalized);
           setActiveNotebookId(guestData.activeNotebookId || normalized[0].id);
           setWrongRecords(normalizeWrongRecords(null, guestData.wrongRecords));
@@ -591,150 +529,27 @@ export default function App() {
           setCheckInDates([]);
           setQualified25Subjects({});
         }
-
         setWelcomeSeen(readWelcomeSeenFlag(''));
       }
     });
     return () => unsub();
-  }, []);
-
-  const loadUserCloudData = async (currentUser) => {
-    const uid = currentUser.uid;
-    const userIsAdmin =
-      Boolean(currentUser.email) &&
-      ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(
-        currentUser.email.trim().toLowerCase()
-      );
-
-    setWelcomeSeen(readWelcomeSeenFlag(uid));
-    setLicenseChecking(true);
-    try {
-      const snap = await getDoc(doc(db, 'users', uid));
-      if (snap.exists()) {
-        const data = snap.data();
-        const verified = Boolean(data.licenseActivated) || userIsAdmin;
-        setIsLicenseVerified(verified);
-        setAllowUserCopy(Boolean(data.allowCopy));
-        setAllowUserScreenshot(Boolean(data.allowScreenshot));
-
-        if (verified && !lawGatePassedThisSession) {
-          setLoginLawGateOpen(true);
-        }
-
-        if (data.examTargetDate) {
-          setExamTargetDate(data.examTargetDate);
-        }
-        if (Array.isArray(data.studyEvents)) {
-          setStudyEvents(data.studyEvents);
-        }
-        if (Array.isArray(data.checkInDates)) {
-          setCheckInDates(data.checkInDates);
-        }
-        if (data.qualified25Subjects && typeof data.qualified25Subjects === 'object') {
-          setQualified25Subjects(data.qualified25Subjects);
-        }
-
-        const normalizedWrong = normalizeWrongRecords(data.wrongIds, data.wrongRecords);
-        setWrongRecords(normalizedWrong);
-
-        const normalizedBooks = normalizeNotebooksWithBuiltIns(
-          data.notebooks,
-          typeof data.note === 'string' ? data.note : ''
-        );
-        setNotebooks(normalizedBooks);
-        const preferredActive =
-          normalizedBooks.find((n) => n.id === data.activeNotebookId)?.id ||
-          normalizedBooks[0].id;
-        setActiveNotebookId(preferredActive);
-      } else {
-        setIsLicenseVerified(userIsAdmin);
-        setAllowUserCopy(false);
-        setAllowUserScreenshot(false);
-        if (userIsAdmin && !lawGatePassedThisSession) {
-          setLoginLawGateOpen(true);
-        }
-      }
-    } catch (err) {
-      console.error(err);
-      setIsLicenseVerified(userIsAdmin);
-      if (userIsAdmin && !lawGatePassedThisSession) {
-        setLoginLawGateOpen(true);
-      }
-    } finally {
-      setLicenseChecking(false);
-    }
-  };
+  }, [loadUserCloudData]);
 
   const handleActivateWithKey = async (e) => {
     e.preventDefault();
-    if (!user) {
-      setKeyError('請先登入 Google 帳號再啟用金鑰。');
-      return;
-    }
-    const cleanCode = keyInput.trim().toUpperCase();
-    if (!cleanCode) {
-      setKeyError('請輸入有效的門派啟動金鑰。');
-      return;
-    }
-
+    if (!user) return setKeyError('請先登入 Google 帳號再啟用金鑰。');
     setKeySubmitting(true);
     setKeyError('');
     try {
-      const keyRef = doc(db, 'activationKeys', cleanCode);
-      const keySnap = await getDoc(keyRef);
-
-      if (!keySnap.exists()) {
-        setKeyError('查無此啟動金鑰，請確認是否輸入正確。');
-        return;
-      }
-
-      const keyData = keySnap.data();
-      if (keyData.status === 'revoked') {
-        setKeyError('此啟動金鑰已停用，請聯繫管理員。');
-        return;
-      }
-
-      if (keyData.status === 'used' && keyData.boundUid && keyData.boundUid !== user.uid) {
-        setKeyError('此啟動金鑰已被其他 Google 帳號綁定使用。');
-        return;
-      }
-
-      if (keyData.status === 'unused') {
-        await updateDoc(keyRef, {
-          status: 'used',
-          boundUid: user.uid,
-          boundEmail: user.email || '',
-          usedAt: serverTimestamp(),
-        });
-      }
-
-      const grantedCopy = Boolean(keyData.allowCopy);
-      const grantedScreenshot = Boolean(keyData.allowScreenshot);
-
-      await setDoc(
-        doc(db, 'users', user.uid),
-        {
-          licenseActivated: true,
-          activatedKey: cleanCode,
-          allowCopy: grantedCopy,
-          allowScreenshot: grantedScreenshot,
-          activatedAt: serverTimestamp(),
-          email: user.email || '',
-        },
-        { merge: true }
-      );
-
+      const res = await activateKeyForUser({ db, user, keyCode: keyInput });
+      if (!res.ok) return setKeyError(res.error);
       setIsLicenseVerified(true);
-      setAllowUserCopy(grantedCopy);
-      setAllowUserScreenshot(grantedScreenshot);
-
-      if (!lawGatePassedThisSession) {
-        setLoginLawGateOpen(true);
-      }
+      setAllowUserCopy(res.grantedCopy);
+      setAllowUserScreenshot(res.grantedScreenshot);
+      if (!lawGatePassedThisSession) setLoginLawGateOpen(true);
       setKeyInput('');
       showToast('金鑰啟用成功，已開啟雲端同步');
     } catch (err) {
-      console.error(err);
       setKeyError(`金鑰驗證失敗：${err?.message || '請確認 Firestore 規則與網路連線'}`);
     } finally {
       setKeySubmitting(false);
@@ -745,15 +560,8 @@ export default function App() {
     if (!isAdmin) return;
     setAdminLoadingList(true);
     try {
-      const snap = await getDocs(collection(db, 'activationKeys'));
-      const list = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }));
-      list.sort((a, b) => String(b.id).localeCompare(String(a.id)));
-      setAdminKeysList(list);
+      setAdminKeysList(await fetchAdminKeysList(db));
     } catch (err) {
-      console.error(err);
       alert(`讀取金鑰清單失敗：${err?.message || '請確認權限'}`);
     } finally {
       setAdminLoadingList(false);
@@ -764,16 +572,11 @@ export default function App() {
     if (!isAdmin) return;
     setAdminCreating(true);
     try {
-      const code = generateRandomKeyCode('QBRO');
-      await setDoc(doc(db, 'activationKeys', code), {
-        code,
-        status: 'unused',
-        boundUid: null,
-        boundEmail: null,
-        allowCopy: Boolean(adminAllowCopyInput),
-        allowScreenshot: Boolean(adminAllowScreenshotInput),
-        note: adminNoteInput.trim() || '管理者產生金鑰',
-        createdAt: serverTimestamp(),
+      const code = await createAdminKeyDoc({
+        db,
+        note: adminNoteInput,
+        allowCopy: adminAllowCopyInput,
+        allowScreenshot: adminAllowScreenshotInput,
       });
       setAdminNoteInput('');
       setAdminAllowCopyInput(false);
@@ -781,7 +584,6 @@ export default function App() {
       await loadAdminKeys();
       showToast(`已產生新金鑰：${code}`);
     } catch (err) {
-      console.error(err);
       alert(`產生金鑰失敗：${err?.message || '請稍後再試'}`);
     } finally {
       setAdminCreating(false);
@@ -790,12 +592,8 @@ export default function App() {
 
   const handleToggleKeyStatus = async (item) => {
     if (!isAdmin || !item?.id) return;
-    const nextStatus = item.status === 'revoked' ? 'unused' : 'revoked';
     try {
-      await updateDoc(doc(db, 'activationKeys', item.id), {
-        status: nextStatus,
-        ...(nextStatus === 'unused' ? { boundUid: null, boundEmail: null } : {}),
-      });
+      await toggleAdminKeyStatusDoc(db, item);
       await loadAdminKeys();
     } catch (err) {
       alert(`更新狀態失敗：${err?.message || '請稍後再試'}`);
@@ -803,32 +601,21 @@ export default function App() {
   };
 
   const handleToggleKeyPermission = async (item, fieldName) => {
-    if (!isAdmin || !item?.id || !['allowCopy', 'allowScreenshot'].includes(fieldName)) {
-      return;
-    }
-    const nextVal = !Boolean(item[fieldName]);
+    if (!isAdmin || !item?.id || !['allowCopy', 'allowScreenshot'].includes(fieldName)) return;
     try {
-      await updateDoc(doc(db, 'activationKeys', item.id), {
-        [fieldName]: nextVal,
+      const { nextVal, affectsCurrentUser } = await toggleAdminKeyPermissionDoc({
+        db,
+        item,
+        fieldName,
+        currentUserId: user?.uid || '',
       });
-
-      if (item.boundUid) {
-        await setDoc(
-          doc(db, 'users', item.boundUid),
-          { [fieldName]: nextVal },
-          { merge: true }
-        );
-        if (user?.uid === item.boundUid) {
-          if (fieldName === 'allowCopy') setAllowUserCopy(nextVal);
-          if (fieldName === 'allowScreenshot') setAllowUserScreenshot(nextVal);
-        }
+      if (affectsCurrentUser) {
+        if (fieldName === 'allowCopy') setAllowUserCopy(nextVal);
+        if (fieldName === 'allowScreenshot') setAllowUserScreenshot(nextVal);
       }
-
       await loadAdminKeys();
       showToast(
-        `${item.id}「${fieldName === 'allowCopy' ? '複製權限' : '截圖/免浮水印'}」已${
-          nextVal ? '開放' : '關閉'
-        }`
+        `${item.id}「${fieldName === 'allowCopy' ? '複製權限' : '截圖/免浮水印'}」已${nextVal ? '開放' : '關閉'}`
       );
     } catch (err) {
       alert(`更新權限失敗：${err?.message || '請稍後再試'}`);
@@ -846,14 +633,12 @@ export default function App() {
     nextQualified25 = qualified25Subjects
   ) => {
     const safeBooks = normalizeNotebooksWithBuiltIns(nextNotebooks);
-    const currentNb =
-      safeBooks.find((n) => n.id === nextActiveId) || safeBooks[0];
-    const wrongIdsArr = Object.keys(nextWrongRecords);
-
-    if (!user) {
-      persistGuestLocalData({
-        notebooks: safeBooks,
-        activeNotebookId: nextActiveId,
+    try {
+      const { mode } = await saveUserProgressData({
+        db,
+        user,
+        safeBooks,
+        activeId: nextActiveId,
         wrongRecords: nextWrongRecords,
         examTargetDate: nextExamDate,
         studyEvents: nextStudyEvents,
@@ -861,37 +646,15 @@ export default function App() {
         qualified25Subjects: nextQualified25,
       });
       if (notifySuccess) {
-        showToast('已儲存至本機（清除瀏覽器資料會消失）');
-      }
-      return;
-    }
-
-    try {
-      await setDoc(
-        doc(db, 'users', user.uid),
-        {
-          note: currentNb?.content || '',
-          notebooks: safeBooks,
-          activeNotebookId: nextActiveId,
-          wrongIds: wrongIdsArr,
-          wrongRecords: nextWrongRecords,
-          examTargetDate: nextExamDate,
-          studyEvents: nextStudyEvents,
-          checkInDates: nextCheckInDates,
-          qualified25Subjects: nextQualified25,
-          updatedAt: serverTimestamp(),
-          email: user.email || '',
-        },
-        { merge: true }
-      );
-      if (notifySuccess) {
-        showToast('已同步至個人 Firebase 雲端');
+        showToast(
+          mode === 'cloud'
+            ? '已同步至個人 Firebase 雲端'
+            : '已儲存至本機（清除瀏覽器資料會消失）'
+        );
       }
     } catch (err) {
       console.error(err);
-      if (notifySuccess) {
-        showToast('雲端同步失敗，請稍後再試');
-      }
+      if (notifySuccess) showToast('雲端同步失敗，請稍後再試');
     }
   };
 
@@ -901,16 +664,7 @@ export default function App() {
     if (checkInDates.includes(todayStr)) return;
     const nextDates = Array.from(new Set([...checkInDates, todayStr])).sort();
     setCheckInDates(nextDates);
-    await saveUserCloudData(
-      notebooks,
-      wrongRecords,
-      activeNotebook?.id,
-      examTargetDate,
-      studyEvents,
-      true,
-      nextDates,
-      qualified25Subjects
-    );
+    await saveUserCloudData(notebooks, wrongRecords, activeNotebook?.id, examTargetDate, studyEvents, true, nextDates, qualified25Subjects);
     showToast(`已完成今日簽到（${todayStr}）`);
   };
 
@@ -918,16 +672,7 @@ export default function App() {
     if (!yesterdayYmd) return;
     const nextDates = Array.from(new Set([...checkInDates, yesterdayYmd])).sort();
     setCheckInDates(nextDates);
-    await saveUserCloudData(
-      notebooks,
-      wrongRecords,
-      activeNotebook?.id,
-      examTargetDate,
-      studyEvents,
-      true,
-      nextDates,
-      qualified25Subjects
-    );
+    await saveUserCloudData(notebooks, wrongRecords, activeNotebook?.id, examTargetDate, studyEvents, true, nextDates, qualified25Subjects);
     showToast(`已完成昨日補簽（${yesterdayYmd}）`);
   };
 
@@ -935,23 +680,10 @@ export default function App() {
     if (!subjectName) return;
     const nextQualified = {
       ...qualified25Subjects,
-      [subjectName]: {
-        completed25: true,
-        score: Number(scoreValue) || 0,
-        updatedAt: new Date().toISOString(),
-      },
+      [subjectName]: { completed25: true, score: Number(scoreValue) || 0, updatedAt: new Date().toISOString() },
     };
     setQualified25Subjects(nextQualified);
-    await saveUserCloudData(
-      notebooks,
-      wrongRecords,
-      activeNotebook?.id,
-      examTargetDate,
-      studyEvents,
-      false,
-      checkInDates,
-      nextQualified
-    );
+    await saveUserCloudData(notebooks, wrongRecords, activeNotebook?.id, examTargetDate, studyEvents, false, checkInDates, nextQualified);
   };
 
   const handleManualSave = async (nextNote, nextWrong) => {
@@ -969,214 +701,109 @@ export default function App() {
             createdAt: nb.entries?.[i]?.createdAt || new Date().toISOString(),
           }))
           .filter((x) => x.body);
-        return {
-          ...nb,
-          content: nextNote,
-          entries: splitEntries,
-        };
+        return { ...nb, content: nextNote, entries: splitEntries };
       }
-      return {
-        ...nb,
-        content: buildCombinedContentFromEntries(nb.entries || []),
-      };
+      return { ...nb, content: buildCombinedContentFromEntries(nb.entries || []) };
     });
-
     setNotebooks(updatedNotebooks);
-    await saveUserCloudData(
-      updatedNotebooks,
-      nextWrong || wrongRecords,
-      activeNotebook?.id,
-      examTargetDate,
-      studyEvents,
-      true
-    );
+    await saveUserCloudData(updatedNotebooks, nextWrong || wrongRecords, activeNotebook?.id, examTargetDate, studyEvents, true);
   };
 
   const handleQuickSaveNote = async (snippet, meta = {}) => {
     const canonicalSubject = inferCanonicalSubject(meta.subject, snippet);
-    const sourceLabel =
-      String(snippet || '').includes('藏經閣收藏')
-        ? '藏經閣收錄'
-        : String(snippet || '').includes('申論練習')
-        ? '申論閣收錄'
-        : String(snippet || '').includes('雪恥試煉場錯題')
-        ? '雪恥場收錄'
-        : '快速收錄';
-
+    const sourceLabel = String(snippet || '').includes('藏經閣收藏')
+      ? '藏經閣收錄'
+      : String(snippet || '').includes('申論練習')
+      ? '申論閣收錄'
+      : String(snippet || '').includes('雪恥試煉場錯題')
+      ? '雪恥場收錄'
+      : '快速收錄';
     const newEntry = parseSnippetIntoEntry(snippet, sourceLabel);
     const baseList = normalizeNotebooksWithBuiltIns(notebooks);
     const targetNb =
       baseList.find((n) => n.isBuiltIn && n.subject === canonicalSubject) ||
       baseList.find((n) => n.subject === canonicalSubject) ||
       baseList[0];
-
     const updatedNotebooks = baseList.map((nb) => {
       if (nb.id !== targetNb.id) return nb;
       const nextEntries = [newEntry, ...(Array.isArray(nb.entries) ? nb.entries : [])];
-      return {
-        ...nb,
-        entries: nextEntries,
-        content: buildCombinedContentFromEntries(nextEntries),
-      };
+      return { ...nb, entries: nextEntries, content: buildCombinedContentFromEntries(nextEntries) };
     });
-
     setNotebooks(updatedNotebooks);
     setActiveNotebookId(targetNb.id);
-    await saveUserCloudData(
-      updatedNotebooks,
-      wrongRecords,
-      targetNb.id,
-      examTargetDate,
-      studyEvents,
-      true
-    );
+    await saveUserCloudData(updatedNotebooks, wrongRecords, targetNb.id, examTargetDate, studyEvents, true);
   };
 
-  const handleAddEntryToNotebook = async (notebookId, entryInput) => {
-    const newEntry = {
-      id: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      title: entryInput?.title || '新增筆記',
-      source: entryInput?.source || '手動新增',
-      body: entryInput?.body || '',
-      createdAt: new Date().toISOString(),
-    };
-
+  const updateNotebookEntries = async (notebookId, updater) => {
     const updatedNotebooks = notebooks.map((nb) => {
       if (nb.id !== notebookId) return nb;
-      const nextEntries = [newEntry, ...(Array.isArray(nb.entries) ? nb.entries : [])];
-      return {
-        ...nb,
-        entries: nextEntries,
-        content: buildCombinedContentFromEntries(nextEntries),
-      };
+      const nextEntries = updater(Array.isArray(nb.entries) ? nb.entries : []);
+      return { ...nb, entries: nextEntries, content: buildCombinedContentFromEntries(nextEntries) };
     });
-
     setNotebooks(updatedNotebooks);
-    await saveUserCloudData(
-      updatedNotebooks,
-      wrongRecords,
-      notebookId,
-      examTargetDate,
-      studyEvents,
-      true
-    );
+    await saveUserCloudData(updatedNotebooks, wrongRecords, notebookId, examTargetDate, studyEvents, true);
   };
 
-  const handleDeleteEntryFromNotebook = async (notebookId, entryId) => {
-    const updatedNotebooks = notebooks.map((nb) => {
-      if (nb.id !== notebookId) return nb;
-      const nextEntries = (Array.isArray(nb.entries) ? nb.entries : []).filter(
-        (item) => item.id !== entryId
-      );
-      return {
-        ...nb,
-        entries: nextEntries,
-        content: buildCombinedContentFromEntries(nextEntries),
-      };
-    });
+  const handleAddEntryToNotebook = (notebookId, entryInput) =>
+    updateNotebookEntries(notebookId, (entries) => [
+      {
+        id: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        title: entryInput?.title || '新增筆記',
+        source: entryInput?.source || '手動新增',
+        body: entryInput?.body || '',
+        createdAt: new Date().toISOString(),
+      },
+      ...entries,
+    ]);
 
-    setNotebooks(updatedNotebooks);
-    await saveUserCloudData(
-      updatedNotebooks,
-      wrongRecords,
-      notebookId,
-      examTargetDate,
-      studyEvents,
-      true
-    );
-  };
+  const handleDeleteEntryFromNotebook = (notebookId, entryId) =>
+    updateNotebookEntries(notebookId, (entries) => entries.filter((item) => item.id !== entryId));
 
   const handleCreateNotebook = async ({ title, subject }) => {
     const newId = `nb-custom-${Date.now()}`;
-    const created = {
-      id: newId,
-      title,
-      subject,
-      isBuiltIn: false,
-      content: '',
-      entries: [],
-    };
-    const nextList = [...notebooks, created];
+    const nextList = [...notebooks, { id: newId, title, subject, isBuiltIn: false, content: '', entries: [] }];
     setNotebooks(nextList);
     setActiveNotebookId(newId);
-    await saveUserCloudData(
-      nextList,
-      wrongRecords,
-      newId,
-      examTargetDate,
-      studyEvents,
-      true
-    );
+    await saveUserCloudData(nextList, wrongRecords, newId, examTargetDate, studyEvents, true);
   };
 
   const handleDeleteNotebook = async (targetId) => {
     const target = notebooks.find((n) => n.id === targetId);
     if (!target || target.isBuiltIn) return;
     const filtered = notebooks.filter((n) => n.id !== targetId);
-    const nextActive =
-      activeNotebookId === targetId
-        ? filtered[0]?.id || BUILT_IN_SUBJECT_NOTEBOOKS[0].id
-        : activeNotebookId;
+    const nextActive = activeNotebookId === targetId ? filtered[0]?.id || BUILT_IN_SUBJECT_NOTEBOOKS[0].id : activeNotebookId;
     setNotebooks(filtered);
     setActiveNotebookId(nextActive);
-    await saveUserCloudData(
-      filtered,
-      wrongRecords,
-      nextActive,
-      examTargetDate,
-      studyEvents,
-      true
-    );
+    await saveUserCloudData(filtered, wrongRecords, nextActive, examTargetDate, studyEvents, true);
   };
 
   const copyCurrentUrlGuide = async () => {
     const url = window.location.href;
     try {
       await navigator.clipboard?.writeText(url);
-      alert(
-        `已複製網址：\n${url}\n\n請貼到手機 Chrome 或 Safari 瀏覽器開啟並完成 Google 登入。`
-      );
+      alert(`已複製網址：\n${url}\n\n請貼到手機 Chrome 或 Safari 瀏覽器開啟並完成 Google 登入。`);
     } catch {
-      alert(
-        `請手動複製此網址到手機 Chrome 或 Safari 開啟：\n${url}`
-      );
+      alert(`請手動複製此網址到手機 Chrome 或 Safari 開啟：\n${url}`);
     }
   };
 
   const handleGoogleLogin = async () => {
-    if (inAppBrowser) {
-      const proceed = window.confirm(
-        '偵測到你目前使用的是 App 內建瀏覽器，Google 登入選完帳號後容易卡住。\n\n建議改用手機 Chrome 或 Safari 開啟（按「確定」可複製網址）。仍要嘗試在目前視窗登入請按「取消」。'
-      );
-      if (proceed) {
-        await copyCurrentUrlGuide();
-        return;
-      }
+    if (inAppBrowser && window.confirm('偵測到你目前使用的是 App 內建瀏覽器，Google 登入容易卡住。\n\n建議改用手機 Chrome 或 Safari 開啟（按「確定」可複製網址）。仍要嘗試在目前視窗登入請按「取消」。')) {
+      await copyCurrentUrlGuide();
+      return;
     }
-
     setLoginBusy(true);
     let timeoutId = null;
     try {
       await setPersistence(auth, browserLocalPersistence).catch(() => {});
-      const popupPromise = signInWithPopup(auth, googleProvider);
       const timeoutPromise = new Promise((_, reject) => {
-        timeoutId = setTimeout(() => {
-          reject(
-            new Error(
-              '登入視窗回應逾時。若你已選完帳號仍卡住，請改用手機 Chrome 或 Safari 開啟本網址登入。'
-            )
-          );
-        }, 25000);
+        timeoutId = setTimeout(() => reject(new Error('登入視窗回應逾時，請改用手機 Chrome 或 Safari 開啟本網址登入。')), 25000);
       });
-      await Promise.race([popupPromise, timeoutPromise]);
+      await Promise.race([signInWithPopup(auth, googleProvider), timeoutPromise]);
     } catch (err) {
-      if (err?.code === 'auth/popup-closed-by-user') {
-        return;
-      }
+      if (err?.code === 'auth/popup-closed-by-user') return;
       if (err?.code === 'auth/popup-blocked') {
-        alert(
-          '瀏覽器已阻擋登入彈窗。請在設定中允許彈窗，或改用手機 Chrome / Safari 開啟本網址。'
-        );
+        alert('瀏覽器已阻擋登入彈窗，請允許彈窗或改用手機 Chrome / Safari 開啟。');
         return;
       }
       alert(`Google 登入未完成：${err?.message || '請改用外部瀏覽器再試一次'}`);
@@ -1187,10 +814,7 @@ export default function App() {
   };
 
   const handleGoogleLogout = async () => {
-    const confirmed = window.confirm(
-      '確定要登出目前帳號嗎？登出後將回到訪客模式，雲端同步暫停。'
-    );
-    if (!confirmed) return;
+    if (!window.confirm('確定要登出目前帳號嗎？登出後將回到訪客模式，雲端同步暫停。')) return;
     setLawGatePassedThisSession(false);
     setLoginLawGateOpen(false);
     setIntroModalOpen(false);
@@ -1202,30 +826,21 @@ export default function App() {
     const targetLaw = lawObj || defaultLaw;
     const cacheKey = `${targetLaw.id}_${article.num}`;
     setAiError('');
-
     const nextSeed = (drawSeedByKey[cacheKey] || 0) + 1;
     setDrawSeedByKey((prev) => ({ ...prev, [cacheKey]: nextSeed }));
-    const realQ = pickRealPastExamQuiz({
-      lawName: targetLaw.name,
-      articleNum: article.num,
-      seed: nextSeed,
-    });
-    setDrawnQuizByKey((prev) => ({ ...prev, [cacheKey]: realQ }));
+    setDrawnQuizByKey((prev) => ({
+      ...prev,
+      [cacheKey]: pickRealPastExamQuiz({ lawName: targetLaw.name, articleNum: article.num, seed: nextSeed }),
+    }));
     setDrawnAnswerByKey((prev) => {
       const next = { ...prev };
       delete next[cacheKey];
       return next;
     });
-
     if (aiCache[cacheKey] && !forceRefresh) return;
-
     setAiLoadingKey(cacheKey);
     try {
-      const aiResult = await askMasterGemini({
-        lawName: targetLaw.name,
-        articleNum: article.num,
-        articleText: article.text,
-      });
+      const aiResult = await askMasterGemini({ lawName: targetLaw.name, articleNum: article.num, articleText: article.text });
       setAiCache((prev) => ({ ...prev, [cacheKey]: aiResult }));
     } catch (err) {
       setAiError(err?.message || '夫子暫時忙碌，請稍後再試');
@@ -1237,15 +852,12 @@ export default function App() {
   const handleRedrawInstantQuiz = (cacheKey, lawObj, article) => {
     if (!cacheKey || !article) return;
     const targetLaw = lawObj || defaultLaw;
-    const prevSeed = drawSeedByKey[cacheKey] || 0;
-    const nextSeed = prevSeed + 1;
+    const nextSeed = (drawSeedByKey[cacheKey] || 0) + 1;
     setDrawSeedByKey((prev) => ({ ...prev, [cacheKey]: nextSeed }));
-    const nextQ = pickRealPastExamQuiz({
-      lawName: targetLaw.name,
-      articleNum: article.num,
-      seed: nextSeed,
-    });
-    setDrawnQuizByKey((prev) => ({ ...prev, [cacheKey]: nextQ }));
+    setDrawnQuizByKey((prev) => ({
+      ...prev,
+      [cacheKey]: pickRealPastExamQuiz({ lawName: targetLaw.name, articleNum: article.num, seed: nextSeed }),
+    }));
     setDrawnAnswerByKey((prev) => {
       const next = { ...prev };
       delete next[cacheKey];
@@ -1255,10 +867,7 @@ export default function App() {
 
   const handleRecordWrongQuestion = async (questionId) => {
     if (!questionId) return;
-    const nextWrong = {
-      ...wrongRecords,
-      [questionId]: { streak: 0 },
-    };
+    const nextWrong = { ...wrongRecords, [questionId]: { streak: 0 } };
     setWrongRecords(nextWrong);
     await saveUserCloudData(notebooks, nextWrong, activeNotebook?.id);
   };
@@ -1276,32 +885,21 @@ export default function App() {
     const correct = isCorrectOption(question, optIdx);
     const existing = wrongRecords[question.id];
     const nextWrong = { ...wrongRecords };
-
     if (correct) {
       if (existing) {
         const nextStreak = (existing.streak || 0) + 1;
-        if (nextStreak >= 3) {
-          delete nextWrong[question.id];
-        } else {
-          nextWrong[question.id] = { streak: nextStreak };
-        }
+        if (nextStreak >= 3) delete nextWrong[question.id];
+        else nextWrong[question.id] = { streak: nextStreak };
       }
     } else {
       nextWrong[question.id] = { streak: 0 };
     }
-
     setWrongRecords(nextWrong);
     await saveUserCloudData(notebooks, nextWrong, activeNotebook?.id);
   };
 
   const wrongCount = Object.keys(wrongRecords).length;
   const showLicenseGate = Boolean(user) && !licenseChecking && !isLicenseVerified;
-
-  const handleCompleteLawGate = () => {
-    setLawGatePassedThisSession(true);
-    setLoginLawGateOpen(false);
-    showIntroAfterLawGateIfFirstTime(user?.uid || '');
-  };
 
   const mobileBottomNavItems = [
     { key: 'hall', label: '私塾', Icon: Compass },
@@ -1322,25 +920,22 @@ export default function App() {
     { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
   ];
 
+  const updateCalendarEvents = async (nextList) => {
+    setStudyEvents(nextList);
+    await saveUserCloudData(notebooks, wrongRecords, activeNotebook?.id, examTargetDate, nextList);
+  };
+
   return (
     <div
       className={`min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800 pb-24 sm:pb-0 transition-[filter] duration-150 ${
-        windowBlurredForCapture && !effectiveAllowScreenshot
-          ? 'blur-md select-none'
-          : ''
+        windowBlurredForCapture && !effectiveAllowScreenshot ? 'blur-md select-none' : ''
       }`}
     >
       {!effectiveAllowScreenshot && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-30 overflow-hidden opacity-[0.065]"
-        >
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-30 overflow-hidden opacity-[0.065]">
           <div className="qbro-watermark-drift grid grid-cols-2 sm:grid-cols-3 gap-12 p-6 -rotate-12 scale-110">
             {Array.from({ length: 12 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="text-xs sm:text-sm font-black tracking-wider text-amber-950 whitespace-nowrap select-none"
-              >
+              <div key={idx} className="text-xs sm:text-sm font-black tracking-wider text-amber-950 whitespace-nowrap select-none">
                 {watermarkLabel}
               </div>
             ))}
@@ -1378,24 +973,18 @@ export default function App() {
       />
 
       <ClassicLawGateModal
-        open={
-          !showLicenseGate &&
-          !isTrialExpired &&
-          !lawGatePassedThisSession &&
-          loginLawGateOpen
-        }
+        open={!showLicenseGate && !isTrialExpired && !lawGatePassedThisSession && loginLawGateOpen}
         lawLibrary={normalizedLawLibrary}
         seconds={10}
-        onComplete={handleCompleteLawGate}
+        onComplete={() => {
+          setLawGatePassedThisSession(true);
+          setLoginLawGateOpen(false);
+          showIntroAfterLawGateIfFirstTime(user?.uid || '');
+        }}
       />
 
       <WelcomeIntroModal
-        open={
-          !showLicenseGate &&
-          !isTrialExpired &&
-          !loginLawGateOpen &&
-          introModalOpen
-        }
+        open={!showLicenseGate && !isTrialExpired && !loginLawGateOpen && introModalOpen}
         appVersion={APP_VERSION}
         features={APP_FEATURES}
         maxTrialVisits={MAX_TRIAL_VISITS}
@@ -1430,24 +1019,15 @@ export default function App() {
 
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
-          <div
-            className="fixed inset-0 bg-stone-950/40 backdrop-blur-[1px]"
-            onClick={() => setDrawerOpen(false)}
-          />
+          <div className="fixed inset-0 bg-stone-950/40 backdrop-blur-[1px]" onClick={() => setDrawerOpen(false)} />
           <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col justify-between border-r-2 border-amber-900/25 bg-[#fffaf0] p-4 sm:p-5 shadow-2xl overflow-y-auto">
             <div className="space-y-5">
               <div className="flex items-center justify-between border-b border-amber-900/15 pb-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <Scale className="h-5 w-5 text-amber-800 shrink-0" />
-                  <span className="text-sm sm:text-base font-black text-amber-950 truncate">
-                    菜鳥私塾．園區導覽
-                  </span>
+                  <span className="text-sm sm:text-base font-black text-amber-950 truncate">菜鳥私塾．園區導覽</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(false)}
-                  className="rounded-lg p-1.5 text-stone-600 hover:bg-amber-100 shrink-0"
-                >
+                <button type="button" onClick={() => setDrawerOpen(false)} className="rounded-lg p-1.5 text-stone-600 hover:bg-amber-100 shrink-0">
                   <X className="h-4 w-4" />
                 </button>
               </div>
@@ -1481,16 +1061,14 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={handleReopenWelcomeFromMenu}
+                onClick={() => { setDrawerOpen(false); setIntroModalOpen(true); }}
                 className="min-h-[38px] w-full rounded-xl border border-amber-900/20 bg-amber-100/80 px-3 py-2 text-center text-xs font-black text-amber-950 hover:bg-amber-200/80 cursor-pointer"
               >
                 重看 App 介紹{welcomeSeen ? '（已看過）' : ''}
               </button>
 
               <div className="space-y-2">
-                <div className="text-[11px] font-extrabold text-amber-800">
-                  直達典籍（共 {normalizedLawLibrary.length} 部）
-                </div>
+                <div className="text-[11px] font-extrabold text-amber-800">直達典籍（共 {normalizedLawLibrary.length} 部）</div>
                 <div className="space-y-1">
                   {normalizedLawLibrary.map((law) => (
                     <button
@@ -1500,18 +1078,13 @@ export default function App() {
                       className="min-h-[40px] flex w-full items-center justify-between gap-2 rounded-xl border border-amber-900/10 bg-white px-3 py-2 text-left text-xs hover:border-amber-700 hover:bg-amber-50"
                     >
                       <span className="font-bold text-stone-900">{law.name}</span>
-                      <span className="text-[11px] font-bold text-amber-800 shrink-0 whitespace-nowrap">
-                        共 {getDisplayArticleCount(law)} 條次
-                      </span>
+                      <span className="text-[11px] font-bold text-amber-800 shrink-0 whitespace-nowrap">共 {getDisplayArticleCount(law)} 條次</span>
                     </button>
                   ))}
                 </div>
               </div>
             </div>
-
-            <div className="pt-4 border-t border-amber-900/15 text-[11px] text-stone-500">
-              {syncStatus}
-            </div>
+            <div className="pt-4 border-t border-amber-900/15 text-[11px] text-stone-500">{syncStatus}</div>
           </aside>
         </div>
       )}
@@ -1520,15 +1093,9 @@ export default function App() {
         <div className="bg-amber-900 text-amber-50 px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold flex flex-wrap items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1 leading-snug">
             <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
-            <span>
-              訪客體驗第 {Math.min(trialVisitsUsed, MAX_TRIAL_VISITS)} / {MAX_TRIAL_VISITS} 次（剩餘 {trialRemaining} 次，用完即鎖定需登入啟用金鑰；僅存本機，清除瀏覽器資料會消失）
-            </span>
+            <span>訪客體驗第 {Math.min(trialVisitsUsed, MAX_TRIAL_VISITS)} / {MAX_TRIAL_VISITS} 次（剩餘 {trialRemaining} 次，用完即鎖定需登入啟用金鑰；僅存本機，清除瀏覽器資料會消失）</span>
           </span>
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            className="rounded-full bg-amber-100 text-amber-950 px-2.5 py-0.5 text-[11px] font-black hover:bg-white cursor-pointer whitespace-nowrap"
-          >
+          <button type="button" onClick={handleGoogleLogin} className="rounded-full bg-amber-100 text-amber-950 px-2.5 py-0.5 text-[11px] font-black hover:bg-white cursor-pointer whitespace-nowrap">
             登入並啟用金鑰
           </button>
         </div>
@@ -1551,10 +1118,7 @@ export default function App() {
         onOpenDrawer={() => setDrawerOpen(true)}
         onNavigateScene={navigateScene}
         onOpenCheckIn={() => setCheckInModalOpen(true)}
-        onOpenAdminKeys={() => {
-          setAdminModalOpen(true);
-          loadAdminKeys();
-        }}
+        onOpenAdminKeys={() => { setAdminModalOpen(true); loadAdminKeys(); }}
         onLogin={handleGoogleLogin}
         onLogout={handleGoogleLogout}
       />
@@ -1562,32 +1126,19 @@ export default function App() {
       <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 pb-6">
         {licenseChecking ? (
           <div className="mx-auto max-w-md rounded-3xl border-2 border-amber-900/20 bg-white p-8 text-center shadow-sm">
-            <div className="text-sm font-extrabold text-amber-950">
-              正在確認帳號啟用狀態...
-            </div>
+            <div className="text-sm font-extrabold text-amber-950">正在確認帳號啟用狀態...</div>
           </div>
         ) : isTrialExpired ? (
           <div className="mx-auto max-w-lg rounded-3xl border-2 border-amber-900/30 bg-[#fffdf8] p-6 sm:p-8 shadow-lg space-y-4 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 border border-amber-900/20">
               <KeyRound className="h-6 w-6 text-amber-800" />
             </div>
-            <h1 className="text-lg sm:text-xl font-black text-amber-950">
-              訪客免費體驗（{MAX_TRIAL_VISITS} 次）已用完，功能已鎖定
-            </h1>
+            <h1 className="text-lg sm:text-xl font-black text-amber-950">訪客免費體驗（{MAX_TRIAL_VISITS} 次）已用完，功能已鎖定</h1>
             <p className="text-xs sm:text-sm text-stone-600 leading-relaxed space-y-1">
-              <span className="block">
-                訪客體驗次數已達 {MAX_TRIAL_VISITS} 次上限，目前無法操作練功功能；請先登入 Google 帳號並輸入專屬啟動金鑰繼續使用。
-              </span>
-              <span className="block text-stone-500 text-xs">
-                說明：訪客期間僅存本機（清除瀏覽器資料會消失）；既有本機資料仍保留於瀏覽器本機中，登入後則改為讀取與同步個人雲端資料。
-              </span>
+              <span className="block">訪客體驗次數已達 {MAX_TRIAL_VISITS} 次上限，目前無法操作練功功能；請先登入 Google 帳號並輸入專屬啟動金鑰繼續使用。</span>
+              <span className="block text-stone-500 text-xs">說明：訪客期間僅存本機（清除瀏覽器資料會消失）；既有本機資料仍保留於瀏覽器本機中，登入後則改為讀取與同步個人雲端資料。</span>
             </p>
-            <button
-              type="button"
-              onClick={handleGoogleLogin}
-              disabled={loginBusy}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-amber-900 px-4 py-2.5 text-sm font-black text-amber-50 shadow hover:bg-amber-950 disabled:opacity-60 cursor-pointer"
-            >
+            <button type="button" onClick={handleGoogleLogin} disabled={loginBusy} className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-amber-900 px-4 py-2.5 text-sm font-black text-amber-50 shadow hover:bg-amber-950 disabled:opacity-60 cursor-pointer">
               <LogIn className="h-4 w-4" />
               <span>{loginBusy ? '登入中...' : '登入 Google 帳號並啟用金鑰'}</span>
             </button>
@@ -1600,12 +1151,9 @@ export default function App() {
               </div>
               <div className="min-w-0">
                 <h1 className="text-base sm:text-lg font-black">菜鳥私塾．首次啟動金鑰驗證</h1>
-                <p className="text-xs text-stone-600 break-all">
-                  目前登入帳號：{user.email}
-                </p>
+                <p className="text-xs text-stone-600 break-all">目前登入帳號：{user.email}</p>
               </div>
             </div>
-
             <form onSubmit={handleActivateWithKey} className="space-y-3">
               <label className="block space-y-1 text-xs font-extrabold text-amber-950">
                 <span>請輸入你的專屬啟動金鑰</span>
@@ -1617,18 +1165,8 @@ export default function App() {
                   className="w-full rounded-xl border-2 border-amber-900/25 bg-white px-3.5 py-2.5 font-mono text-sm font-bold uppercase focus:border-amber-700 focus:outline-none"
                 />
               </label>
-
-              {keyError && (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-900">
-                  {keyError}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={keySubmitting}
-                className="w-full min-h-[42px] rounded-xl bg-amber-900 py-2.5 text-xs font-black text-amber-50 shadow hover:bg-amber-950 disabled:opacity-50 cursor-pointer"
-              >
+              {keyError && <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-900">{keyError}</div>}
+              <button type="submit" disabled={keySubmitting} className="w-full min-h-[42px] rounded-xl bg-amber-900 py-2.5 text-xs font-black text-amber-50 shadow hover:bg-amber-950 disabled:opacity-50 cursor-pointer">
                 {keySubmitting ? '驗證與綁定中...' : '驗證金鑰並進入菜鳥私塾'}
               </button>
             </form>
@@ -1647,13 +1185,9 @@ export default function App() {
                 onOpenLawDirectly={openLawDirectly}
                 onNavigateScene={navigateScene}
                 onOpenDrawer={() => setDrawerOpen(true)}
-                onGoToAppraisal={() => {
-                  setAbacusTab('appraisal');
-                  navigateScene('abacus');
-                }}
+                onGoToAppraisal={() => { setAbacusTab('appraisal'); navigateScene('abacus'); }}
               />
             )}
-
             {scene === 'library' && (
               <LibraryScene
                 normalizedLawLibrary={normalizedLawLibrary}
@@ -1680,7 +1214,6 @@ export default function App() {
                 onRecordWrongQuestion={handleRecordWrongQuestion}
               />
             )}
-
             {scene === 'practice' && (
               <PracticeScene
                 selectedSubject={selectedSubject}
@@ -1694,11 +1227,7 @@ export default function App() {
                 onComplete25QuizScore={handleComplete25QuizScore}
               />
             )}
-
-            {scene === 'essay' && (
-              <EssayScene onQuickSaveNote={handleQuickSaveNote} />
-            )}
-
+            {scene === 'essay' && <EssayScene onQuickSaveNote={handleQuickSaveNote} />}
             {scene === 'wrongbook' && (
               <WrongBookScene
                 wrongRecords={wrongRecords}
@@ -1707,68 +1236,7 @@ export default function App() {
                 onQuickSaveNote={handleQuickSaveNote}
               />
             )}
-
-            {scene === 'abacus' && (
-              <AbacusScene
-                abacusTab={abacusTab}
-                setAbacusTab={setAbacusTab}
-                landTaxMode={landTaxMode}
-                setLandTaxMode={setLandTaxMode}
-                taxableLandValue={taxableLandValue}
-                setTaxableLandValue={setTaxableLandValue}
-                startingUnitValue={startingUnitValue}
-                setStartingUnitValue={setStartingUnitValue}
-                currentLandValue={currentLandValue}
-                setCurrentLandValue={setCurrentLandValue}
-                prevLandValue={prevLandValue}
-                setPrevLandValue={setPrevLandValue}
-                landValueTaxMode={landValueTaxMode}
-                setLandValueTaxMode={setLandValueTaxMode}
-                longHoldReduction={longHoldReduction}
-                setLongHoldReduction={setLongHoldReduction}
-                deedBaseValue={deedBaseValue}
-                setDeedBaseValue={setDeedBaseValue}
-                deedRate={deedRate}
-                setDeedRate={setDeedRate}
-                salePrice={salePrice}
-                setSalePrice={setSalePrice}
-                buyCost={buyCost}
-                setBuyCost={setBuyCost}
-                transferExpense={transferExpense}
-                setTransferExpense={setTransferExpense}
-                incomeTaxMode={incomeTaxMode}
-                setIncomeTaxMode={setIncomeTaxMode}
-                houseCurrentValue={houseCurrentValue}
-                setHouseCurrentValue={setHouseCurrentValue}
-                houseTaxRate={houseTaxRate}
-                setHouseTaxRate={setHouseTaxRate}
-                costNew={costNew}
-                setCostNew={setCostNew}
-                elapsedYears={elapsedYears}
-                setElapsedYears={setElapsedYears}
-                totalLifeYears={totalLifeYears}
-                setTotalLifeYears={setTotalLifeYears}
-                netIncome={netIncome}
-                setNetIncome={setNetIncome}
-                capRate={capRate}
-                setCapRate={setCapRate}
-                compPrice={compPrice}
-                setCompPrice={setCompPrice}
-                adjFactor={adjFactor}
-                setAdjFactor={setAdjFactor}
-                devTotalSales={devTotalSales}
-                setDevTotalSales={setDevTotalSales}
-                devDirectCost={devDirectCost}
-                setDevDirectCost={setDevDirectCost}
-                devIndirectCost={devIndirectCost}
-                setDevIndirectCost={setDevIndirectCost}
-                devInterestRate={devInterestRate}
-                setDevInterestRate={setDevInterestRate}
-                devProfitRate={devProfitRate}
-                setDevProfitRate={setDevProfitRate}
-              />
-            )}
-
+            {scene === 'abacus' && <AbacusScene abacusTab={abacusTab} setAbacusTab={setAbacusTab} />}
             {scene === 'notes' && (
               <NotesScene
                 isLoggedIn={Boolean(user)}
@@ -1786,56 +1254,17 @@ export default function App() {
                 onSaveNotes={handleManualSave}
               />
             )}
-
             {scene === 'calendar' && (
               <CalendarScene
                 examTargetDate={examTargetDate}
                 setExamTargetDate={async (nextDate) => {
                   setExamTargetDate(nextDate);
-                  await saveUserCloudData(
-                    notebooks,
-                    wrongRecords,
-                    activeNotebook?.id,
-                    nextDate,
-                    studyEvents
-                  );
+                  await saveUserCloudData(notebooks, wrongRecords, activeNotebook?.id, nextDate, studyEvents);
                 }}
                 studyEvents={studyEvents}
-                onAddEvent={async (ev) => {
-                  const nextList = [...studyEvents, ev];
-                  setStudyEvents(nextList);
-                  await saveUserCloudData(
-                    notebooks,
-                    wrongRecords,
-                    activeNotebook?.id,
-                    examTargetDate,
-                    nextList
-                  );
-                }}
-                onToggleEvent={async (evId) => {
-                  const nextList = studyEvents.map((item) =>
-                    item.id === evId ? { ...item, done: !item.done } : item
-                  );
-                  setStudyEvents(nextList);
-                  await saveUserCloudData(
-                    notebooks,
-                    wrongRecords,
-                    activeNotebook?.id,
-                    examTargetDate,
-                    nextList
-                  );
-                }}
-                onDeleteEvent={async (evId) => {
-                  const nextList = studyEvents.filter((item) => item.id !== evId);
-                  setStudyEvents(nextList);
-                  await saveUserCloudData(
-                    notebooks,
-                    wrongRecords,
-                    activeNotebook?.id,
-                    examTargetDate,
-                    nextList
-                  );
-                }}
+                onAddEvent={(ev) => updateCalendarEvents([...studyEvents, ev])}
+                onToggleEvent={(evId) => updateCalendarEvents(studyEvents.map((item) => (item.id === evId ? { ...item, done: !item.done } : item)))}
+                onDeleteEvent={(evId) => updateCalendarEvents(studyEvents.filter((item) => item.id !== evId))}
               />
             )}
           </>
@@ -1846,13 +1275,9 @@ export default function App() {
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-amber-950">
           <div className="font-black flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5">
             <span className="whitespace-nowrap">菜鳥私塾．不動產經紀人練功房</span>
-            <span className="rounded-md bg-amber-900/10 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 whitespace-nowrap">
-              {APP_VERSION}
-            </span>
+            <span className="rounded-md bg-amber-900/10 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 whitespace-nowrap">{APP_VERSION}</span>
             <span className="hidden sm:inline">|</span>
-            <span className="whitespace-nowrap">
-              作者：<span className="text-amber-800 whitespace-nowrap">見習菜鳥不動產經紀人Q哥</span>
-            </span>
+            <span className="whitespace-nowrap">作者：<span className="text-amber-800 whitespace-nowrap">見習菜鳥不動產經紀人Q哥</span></span>
           </div>
           <div className="font-bold text-rose-900 bg-rose-50/90 border border-rose-200 rounded-full px-3 py-1 whitespace-nowrap">
             © 版權所有・非經作者同意禁止翻錄重製或商用散布
@@ -1861,11 +1286,7 @@ export default function App() {
       </footer>
 
       {!isTrialExpired && !showLicenseGate && (
-        <MobileBottomNav
-          items={mobileBottomNavItems}
-          scene={scene}
-          onNavigateScene={navigateScene}
-        />
+        <MobileBottomNav items={mobileBottomNavItems} scene={scene} onNavigateScene={navigateScene} />
       )}
     </div>
   );
