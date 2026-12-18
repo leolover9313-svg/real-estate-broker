@@ -7,7 +7,12 @@ import {
   calcIncomeTax144,
   calcSellSummary,
 } from '../../utils/taxCalculators.js';
-import { InputCard, ErrorNotice, ResultBox } from './AbacusShared.jsx';
+import {
+  InputCard,
+  ErrorNotice,
+  ResultBox,
+  TaxSpecialRulesPanel,
+} from './AbacusShared.jsx';
 
 export function LandValueTaxSection() {
   const [lvtCurrent, setLvtCurrent] = useState('15000000');
@@ -138,6 +143,22 @@ export function LandValueTaxSection() {
           />
         </div>
       )}
+
+      <TaxSpecialRulesPanel
+        nonTaxableItems={[
+          '農地農用移轉與自然人得申請不課徵',
+          '配偶相互贈與土地得申請不課徵',
+        ]}
+        exemptItems={[
+          '繼承移轉免徵土增稅（前次現值重算）',
+          '公設保留地尚未被徵收前移轉免徵',
+        ]}
+        riskItems={[
+          '重購退稅後 5 年內改作他途或再移轉會追繳',
+          '一生一次／一生一屋需符合設籍與持有年限',
+        ]}
+        lawRef={TAX_CONFIG.landValueTax.lawRef}
+      />
 
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
@@ -363,6 +384,16 @@ export function IncomeTax144Section() {
         </div>
       )}
 
+      <TaxSpecialRulesPanel
+        nonTaxableItems={['自住 400 萬免稅額、重購退稅（小換大按比例退）']}
+        exemptItems={['符合排富與自住條件之重購抵減']}
+        riskItems={[
+          '登記完成次日起 30 日內須申報',
+          '重購後 5 年內改作他途或出售恐追繳稅款',
+        ]}
+        lawRef={TAX_CONFIG.incomeTax144.lawRef}
+      />
+
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
         <ResultBox
@@ -446,6 +477,13 @@ export function SellSummarySection() {
           validation={parseStrictNonNegative(summaryMiscFee)}
         />
       </div>
+
+      <TaxSpecialRulesPanel
+        nonTaxableItems={['農地農用／配偶贈與不課徵可使土增稅項降為 0']}
+        exemptItems={['新市鎮減免與重購退稅可降低實際現金流出']}
+        riskItems={['房貸提前清償違約金、交屋保留款未列入會影響實拿']}
+        lawRef="土地稅法、所得稅法、不動產經紀業管理條例"
+      />
 
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
