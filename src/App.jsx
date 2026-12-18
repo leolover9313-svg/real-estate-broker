@@ -65,7 +65,7 @@ import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.j
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 import CheckInModal, { computeCheckInStats } from './components/CheckInModal.jsx';
 
-const APP_VERSION = 'v6.8.3 · 菜鳥蛻變版';
+const APP_VERSION = 'v4.8.4 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
 const MAX_TRIAL_VISITS = 5;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
@@ -421,7 +421,6 @@ export default function App() {
   const [inAppBrowser] = useState(() => isInAppWebView());
   const [toastMessage, setToastMessage] = useState('');
 
-  // 全模組統一回頂部按鈕狀態（捲動超過一屏且停頓後顯示，捲動中隱藏）
   const [showScrollTop, setShowScrollTop] = useState(false);
   const scrollStopTimerRef = useRef(null);
 
@@ -1439,7 +1438,7 @@ export default function App() {
     { key: 'hall', label: '私塾', Icon: Compass },
     { key: 'library', label: '藏經閣', Icon: BookOpen },
     { key: 'practice', label: '演武場', Icon: Swords },
-    { key: 'wrongbook', label: `雪恥(${wrongCount})`, Icon: Flame },
+    { key: 'wrongbook', label: '雪恥', badgeCount: wrongCount, Icon: Flame },
     { key: 'notes', label: '秘笈', Icon: ScrollText },
   ];
 
@@ -1452,16 +1451,17 @@ export default function App() {
         </div>
       )}
 
-      {/* 全模組統一回頂部按鈕：捲動超過一屏出現、點擊回頂、抽屜開啟時隱藏、手機版不壓選項與底部導覽 */}
+      {/* 全模組統一回頂部按鈕：捲動超過一屏出現、點擊回頂、抽屜開啟時隱藏、手機版加提示且不壓選項與底部導覽 */}
       {showScrollTop && !drawerOpen && (
         <button
           type="button"
           onClick={scrollToTopSmooth}
-          aria-label="回到頂部"
-          title="回到頂部"
-          className="fixed bottom-20 sm:bottom-6 right-2 sm:right-6 z-40 inline-flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full border border-amber-900/30 bg-amber-900/90 text-amber-50 shadow-md hover:bg-amber-950 active:scale-95 transition cursor-pointer"
+          aria-label="回頂端"
+          title="回頂端"
+          className="fixed bottom-20 sm:bottom-6 right-2.5 sm:right-6 z-40 inline-flex items-center gap-1 rounded-full border border-amber-900/30 bg-amber-900/95 px-2.5 py-2 sm:px-3.5 sm:py-2.5 text-[11px] sm:text-xs font-black text-amber-50 shadow-md hover:bg-amber-950 active:scale-95 transition cursor-pointer"
         >
-          <ArrowUp className="h-4 w-4 sm:h-5 sm:w-5" />
+          <ArrowUp className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+          <span>回頂端</span>
         </button>
       )}
 
@@ -1541,7 +1541,7 @@ export default function App() {
                   <strong className="text-amber-950">訪客體驗說明：</strong>
                   免登入可體驗 {MAX_TRIAL_VISITS} 次（每次新開工作階段計 1 次）；超過 {MAX_TRIAL_VISITS} 次後畫面會鎖定，僅能登入 Google 帳號並啟用金鑰繼續使用。訪客期間資料僅存本機，清除瀏覽器資料會消失；本機既有資料仍保留於瀏覽器本機中（登入後改使用個人雲端資料）。
                 </div>
-                <div>
+                <div className="hidden sm:block">
                   <strong className="text-amber-950">備考提醒：</strong>
                   本系統為考生日常自修、法條對照與試算練習工具；涉及最新修法、個案稅務核定或官方簡章，仍請以主管機關最新公告為準。
                 </div>
@@ -1806,14 +1806,14 @@ export default function App() {
       )}
 
       <header className="sticky top-0 z-40 border-b-2 border-amber-900/20 bg-[#f5ebd6]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-2.5 sm:px-4 py-2 sm:py-3">
-          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-2 sm:px-4 py-2 sm:py-3">
+          <div className="flex items-center justify-between gap-1 sm:gap-2">
+            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="開啟園區導覽選單"
-                className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50 cursor-pointer"
+                className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50 cursor-pointer"
               >
                 <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
               </button>
@@ -1821,14 +1821,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateScene('hall')}
-                className="flex items-center gap-2 text-left min-w-0 flex-1 cursor-pointer"
+                className="flex items-center gap-1.5 sm:gap-2 text-left min-w-0 cursor-pointer"
               >
                 <div className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
                   <Scale className="h-6 w-6" />
                 </div>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="sm:hidden truncate text-sm font-black text-amber-950 leading-tight">
+                    <span className="sm:hidden text-xs font-black text-amber-950 leading-tight whitespace-nowrap">
                       菜鳥私塾
                     </span>
                     <span className="hidden sm:inline truncate text-lg font-extrabold text-amber-950 leading-tight">
@@ -1862,17 +1862,17 @@ export default function App() {
                 type="button"
                 onClick={() => setCheckInModalOpen(true)}
                 title="開啟簽到簿、累積天數與補簽"
-                className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-700/40 bg-emerald-50 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-black text-emerald-950 hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center gap-0.5 sm:gap-1 rounded-xl border border-emerald-700/40 bg-emerald-50 px-1.5 sm:px-2.5 py-1 text-[10px] sm:text-xs font-black text-emerald-950 hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap shrink-0"
               >
-                <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
-                <span>簽到：{checkInStats.totalDays}天</span>
+                <CalendarCheck2 className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-800 shrink-0" />
+                <span>簽到:{checkInStats.totalDays}天</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => navigateScene('calendar')}
                 title="查看武林戰報曆與考試倒數／正數"
-                className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-700/40 bg-amber-100/90 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-700/40 bg-amber-100/90 px-1.5 sm:px-2.5 py-1 text-[10px] sm:text-xs font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 {examBadge.label}
               </button>
@@ -1884,9 +1884,9 @@ export default function App() {
                     setAdminModalOpen(true);
                     loadAdminKeys();
                   }}
-                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-amber-700 bg-amber-100 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-amber-700 bg-amber-100 px-1.5 sm:px-2.5 py-1 text-[10px] sm:text-xs font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <KeyRound className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+                  <KeyRound className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-800 shrink-0" />
                   <span className="hidden sm:inline">金鑰管理</span>
                 </button>
               )}
@@ -1895,22 +1895,22 @@ export default function App() {
                 type="button"
                 onClick={() => navigateScene('wrongbook')}
                 title="點擊進入雪恥試煉場（錯題本）"
-                className="pointer-events-auto min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-orange-400 bg-orange-50 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-extrabold text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer whitespace-nowrap shrink-0"
+                className="pointer-events-auto min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center gap-0.5 sm:gap-1 rounded-xl border border-orange-400 bg-orange-50 px-1.5 sm:px-2.5 py-1 text-[10px] sm:text-xs font-extrabold text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Flame className="h-3.5 w-3.5 shrink-0" />
-                <span>錯題：{wrongCount}</span>
+                <Flame className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                <span>錯題:{wrongCount}</span>
               </button>
 
               {authLoading ? (
-                <span className="text-[11px] text-stone-500 whitespace-nowrap">驗證中</span>
+                <span className="text-[10px] text-stone-500 whitespace-nowrap">驗證中</span>
               ) : user ? (
                 <button
                   type="button"
                   onClick={handleGoogleLogout}
                   title={`已登入：${user.displayName || user.email}（點此登出）`}
-                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-stone-700 hover:bg-stone-100 whitespace-nowrap shrink-0"
+                  className="min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2 sm:px-2.5 py-1 text-[10px] sm:text-xs font-semibold text-stone-700 hover:bg-stone-100 whitespace-nowrap shrink-0"
                 >
-                  <LogOut className="h-3.5 w-3.5 shrink-0" />
+                  <LogOut className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                   <span>登出</span>
                 </button>
               ) : (
@@ -1918,9 +1918,9 @@ export default function App() {
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={loginBusy}
-                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl bg-amber-800 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60 whitespace-nowrap shrink-0"
+                  className="min-h-[32px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl bg-amber-800 px-2 sm:px-3 py-1 text-[10px] sm:text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60 whitespace-nowrap shrink-0"
                 >
-                  <LogIn className="h-3.5 w-3.5 shrink-0" />
+                  <LogIn className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                   <span>{loginBusy ? '登入中' : '登入'}</span>
                 </button>
               )}
@@ -2256,26 +2256,47 @@ export default function App() {
         </div>
       </footer>
 
+      {/* 強化手機直屏最下方導覽條，改善雪恥(0)顯示 */}
       {!isTrialExpired && !showLicenseGate && (
         <nav
           aria-label="手機底部導覽列"
-          className="sm:hidden fixed bottom-0 inset-x-0 z-40 border-t-2 border-amber-900/25 bg-[#f5ebd6]/98 backdrop-blur px-1 py-1.5"
+          className="sm:hidden fixed bottom-0 inset-x-0 z-40 border-t-2 border-amber-900/25 bg-[#fffdf7]/98 backdrop-blur px-1.5 py-1.5 shadow-[0_-4px_12px_rgba(120,53,15,0.08)]"
         >
-          <div className="grid grid-cols-5 gap-0.5">
-            {mobileBottomNavItems.map(({ key, label, Icon }) => {
+          <div className="grid grid-cols-5 gap-1">
+            {mobileBottomNavItems.map(({ key, label, badgeCount, Icon }) => {
               const active = scene === key;
+              const hasBadge = typeof badgeCount === 'number';
+              const isNonZeroBadge = hasBadge && badgeCount > 0;
+
               return (
                 <button
                   key={key}
                   type="button"
                   onClick={() => navigateScene(key)}
-                  className={`flex w-full min-w-0 flex-col items-center justify-center rounded-xl py-1 px-0.5 text-[10px] leading-tight font-black transition cursor-pointer whitespace-nowrap ${
+                  className={`relative flex w-full min-w-0 flex-col items-center justify-center rounded-xl py-1 px-0.5 text-[10px] leading-tight font-black transition cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-amber-900 text-amber-50 shadow-2xs'
-                      : 'text-amber-950/85 hover:bg-amber-900/10'
+                      : 'text-amber-950/85 hover:bg-amber-100/80'
                   }`}
                 >
-                  <Icon className="h-4 w-4 mb-0.5 shrink-0" />
+                  <div className="relative inline-flex items-center justify-center mb-0.5">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {hasBadge && (
+                      <span
+                        className={`ml-1 rounded-full px-1.5 py-0.2 text-[9px] font-black leading-none ${
+                          active
+                            ? isNonZeroBadge
+                              ? 'bg-orange-400 text-stone-950'
+                              : 'bg-amber-800 text-amber-200'
+                            : isNonZeroBadge
+                            ? 'bg-orange-600 text-white'
+                            : 'bg-stone-200/90 text-stone-600'
+                        }`}
+                      >
+                        {badgeCount}
+                      </span>
+                    )}
+                  </div>
                   <span>{label}</span>
                 </button>
               );
