@@ -1,325 +1,271 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, ChevronRight, Eye, EyeOff, List, Sparkles } from 'lucide-react';
-import {
-  LECTURE_FALLBACK_SECTIONS,
-  parseLectureMarkdown,
-} from '../utils/lectureParser.js';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, Check, ChevronDown, ChevronRight, Eye, EyeOff } from 'lucide-react';
+import { LECTURE_MD } from '../../data/lectureLandTax.js';
 
-const TONE_STYLES = {
-  gold: 'border-amber-400 bg-amber-50/90 text-amber-950',
-  red: 'border-rose-400 bg-rose-50/90 text-rose-950',
-  blue: 'border-sky-400 bg-sky-50/90 text-sky-950',
-  gray: 'border-stone-400 bg-stone-100/90 text-stone-900',
-  green: 'border-emerald-400 bg-emerald-50/90 text-emerald-950',
-};
+// ---------- 解析：## 切章，### 切段 ----------
+function parseChapters(md) {
+  const parts = md.split(/^## /m).slice(1);
+  return parts.map((part, i) => {
+    const nl = part.indexOf('\n');
+    const title = part.slice(0, nl).trim();
+    const body = part.slice(nl + 1);
+    const secParts = body.split(/^### /m);
+    const intro = secParts[0].trim();
+    const sections = secParts.slice(1).map((s) => {
+      const n = s.indexOf('\n');
+      return { heading: s.slice(0, n).trim(), body: s.slice(n + 1).trim() };
+    });
+    const words = body.replace(/\s/g, '').length;
+    return { id: 'ch-' + i, title, intro, sections, minutes: Math.max(1, Math.round(words / 400)) };
+  });
+}
 
-const BADGE_STYLES = {
-  gold: 'bg-amber-500 text-white',
-  red: 'bg-rose-600 text-white',
-  blue: 'bg-sky-600 text-white',
-  gray: 'bg-stone-600 text-white',
-  green: 'bg-emerald-600 text-white',
-};
+// ---------- 行內粗體 **x** ----------
+function Inline({ text }) {
+  const bits = String(text).split(/(\*\*[^*]+\*\*)/g);
+  return (
+    <>
+      {bits.map((b, i) =>
+        b.startsWith('**') ? (
+          <strong key={i} className="font-black text-amber-950">{b.slice(2, -2)}</strong>
+        ) : (
+          <span key={i}>{b}</span>
+        )
+      )}
+    </>
+  );
+}
 
-const LECTURE_URLS = [
-  '/lecture-land-tax.md',
-  './lecture-land-tax.md',
-  'https://raw.githubusercontent.com/leolover9313-svg/real-estate-broker/main/public/lecture-land-tax.md',
-  'https://raw.githubusercontent.com/leolover9313-svg/real-estate-broker/main/lecture-land-tax.md',
+const TONES = [
+  { key: '💡', label: '重點', cls: 'border-amber-400 bg-amber-50 text-amber-950' },
+  { key: '⚠️', label: '陷阱', cls: 'border-rose-400 bg-rose-50 text-rose-950' },
+  { key: '📜', label: '法條', cls: 'border-sky-400 bg-sky-50 text-sky-950' },
+  { key: '📋', label: '函釋要點', cls: 'border-stone-400 bg-stone-100 text-stone-900' },
+  { key: '🧮', label: '試算', cls: 'border-emerald-400 bg-emerald-50 text-emerald-950' },
 ];
 
+// ---------- 段落內容渲染：表格 / 眉註 / 條列 / 段落 ----------
+function Blocks({ body }) {
+  const lines = body.split('\n');
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\|.*\|$/.test(line.trim())) {
+      const rows = [];
+      while (i < lines.length && /^\|.*\|$/.test(lines[i].trim())) {
+        rows.push(lines[i].trim().slice(1, -1).split('|').map((c) => c.trim()));
+        i++;
+      }
+      const data = rows.filter((r) => !r.every((c) => /^[-: ]+$/.test(c)));
+      out.push(
+        <div key={out.length} className="overflow-x-auto rounded-2xl border border-amber-900/20 bg-white">
+          <table className="min-w-[520px] w-full text-left border-collapse text-sm">
+            <tbody>
+              {data.map((row, ri) => (
+                <tr key={ri} className={ri === 0 ? 'bg-amber-100 font-black text-amber-950' : 'border-t border-stone-200 even:bg-amber-50/40'}>
+                  {row.map((cell, ci) => (
+                    <td key={ci} className="px-3 py-2 align-top"><Inline text={cell} /></td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
+    if (line.trim().startsWith('>')) {
+      const buf = [];
+      while (i < lines.length && lines[i].trim().startsWith('>')) {
+        buf.push(lines[i].trim().replace(/^>\s?/, ''));
+        i++;
+      }
+      const text = buf.join('\n');
+      const tone = TONES.find((t) => text.includes(t.key)) || TONES[3];
+      out.push(
+        <div key={out.length} className={`rounded-2xl border-l-4 border p-4 text-sm leading-7 whitespace-pre-line ${tone.cls}`}>
+          <Inline text={text} />
+        </div>
+      );
+      continue;
+    }
+    if (/^\s*[-*] /.test(line) || /^\s*\d+\. /.test(line)) {
+      const items = [];
+      while (i < lines.length && (/^\s*[-*] /.test(lines[i]) || /^\s*\d+\. /.test(lines[i]))) {
+        items.push(lines[i].replace(/^\s*(?:[-*]|\d+\.)\s*/, ''));
+        i++;
+      }
+      out.push(
+        <ul key={out.length} className="list-disc pl-6 space-y-1.5 text-[15px] leading-8 text-stone-800">
+          {items.map((it, k) => <li key={k}><Inline text={it} /></li>)}
+        </ul>
+      );
+      continue;
+    }
+    if (line.trim() === '' || line.trim() === '---') { i++; continue; }
+    if (line.trim().startsWith('```')) {
+      const buf = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) { buf.push(lines[i]); i++; }
+      i++;
+      out.push(
+        <pre key={out.length} className="rounded-2xl bg-stone-900 text-amber-50 p-4 text-sm leading-7 whitespace-pre-wrap">{buf.join('\n')}</pre>
+      );
+      continue;
+    }
+    out.push(
+      <p key={out.length} className="text-[15px] sm:text-base leading-8 text-stone-800">
+        <Inline text={line.trim()} />
+      </p>
+    );
+    i++;
+  }
+  return <div className="space-y-3">{out}</div>;
+}
+
+// ---------- 範例題答案遮罩 ----------
+function SampleSection({ body }) {
+  const [open, setOpen] = useState(false);
+  const idx = body.indexOf('**答案');
+  const q = idx >= 0 ? body.slice(0, idx) : body;
+  const a = idx >= 0 ? body.slice(idx) : '';
+  return (
+    <div className="space-y-3">
+      <Blocks body={q} />
+      {a && (
+        <>
+          <button type="button" onClick={() => setOpen(!open)}
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-black text-amber-50 cursor-pointer">
+            {open ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {open ? '隱藏答案' : '點一下顯示答案'}
+          </button>
+          {open && (
+            <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4">
+              <Blocks body={a} />
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+const LS_KEY = 'lecture-land-tax-progress';
+
 export default function LectureScene() {
-  const [sections, setSections] = useState(LECTURE_FALLBACK_SECTIONS);
-  const [activeId, setActiveId] = useState(LECTURE_FALLBACK_SECTIONS[0].id);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [sourceLabel, setSourceLabel] = useState('');
-  const [revealedAnswers, setRevealedAnswers] = useState({});
+  const chapters = useMemo(() => parseChapters(LECTURE_MD), []);
+  const saved = useMemo(() => {
+    try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch { return {}; }
+  }, []);
+  const [activeId, setActiveId] = useState(saved.activeId || chapters[0]?.id);
+  const [done, setDone] = useState(saved.done || {});
+  const [openSec, setOpenSec] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const articleRef = useRef(null);
+
+  const current = chapters.find((c) => c.id === activeId) || chapters[0];
 
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
+    try { localStorage.setItem(LS_KEY, JSON.stringify({ activeId, done })); } catch {}
+  }, [activeId, done]);
 
-    const tryFetch = async () => {
-      for (const url of LECTURE_URLS) {
-        try {
-          const res = await fetch(url, { cache: 'no-store' });
-          if (!res.ok) continue;
-          const text = await res.text();
-          const trimmed = text.trim();
-          if (
-            trimmed &&
-            !trimmed.startsWith('<!doctype html') &&
-            !trimmed.startsWith('<!DOCTYPE html') &&
-            !trimmed.startsWith('<html')
-          ) {
-            return { text, url };
-          }
-        } catch {
-          // 繼續嘗試下一個來源
-        }
-      }
-      throw new Error('NOT_FOUND');
+  useEffect(() => { setOpenSec(0); setProgress(0); window.scrollTo({ top: 0 }); }, [activeId]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const el = articleRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const total = el.offsetHeight - window.innerHeight;
+      const read = Math.min(Math.max(-rect.top, 0), Math.max(total, 1));
+      setProgress(total > 0 ? Math.round((read / total) * 100) : 100);
     };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [activeId, openSec]);
 
-    tryFetch()
-      .then(({ text, url }) => {
-        if (cancelled) return;
-        const parsed = parseLectureMarkdown(text);
-        setSections(parsed);
-        setActiveId(parsed[0]?.id || LECTURE_FALLBACK_SECTIONS[0].id);
-        setSourceLabel(url.startsWith('http') ? 'GitHub Raw 備援' : '站內靜態檔');
-        setLoadError('');
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setSourceLabel('');
-        setLoadError(
-          '尚未讀取到 lecture-land-tax.md（請確認已放在 public/lecture-land-tax.md 並重新部署），目前顯示章節骨架。'
-        );
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const currentSection = useMemo(
-    () => sections.find((s) => s.id === activeId) || sections[0],
-    [sections, activeId]
-  );
-
-  const toggleAnswer = (key) => {
-    setRevealedAnswers((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
+  const doneCount = chapters.filter((c) => done[c.id]).length;
 
   return (
     <div className="w-full max-w-full min-w-0 space-y-4">
+      <div className="sticky top-0 z-20 h-1.5 rounded-full bg-amber-100 overflow-hidden">
+        <div className="h-full bg-amber-700 transition-all" style={{ width: progress + '%' }} />
+      </div>
+
       <section className="rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-center gap-2 min-w-0">
             <BookOpen className="h-5 w-5 text-amber-800 shrink-0" />
-            <h1 className="text-lg sm:text-2xl font-black text-amber-950 truncate">
-              土地法與土地相關稅法概要．御覽講堂
-            </h1>
+            <h1 className="text-lg sm:text-2xl font-black text-amber-950">土地法與土地相關稅法概要．御覽講堂</h1>
           </div>
-          <div className="flex items-center gap-2">
-            {sourceLabel && (
-              <span className="rounded-full bg-emerald-50 border border-emerald-300 px-2.5 py-1 text-[11px] font-black text-emerald-900">
-                來源：{sourceLabel}
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950">
-              <Sparkles className="h-3.5 w-3.5 text-amber-800" />
-              <span>共 {sections.length} 單元</span>
-            </span>
-          </div>
+          <span className="rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950">
+            已讀完 {doneCount} / {chapters.length} 章
+          </span>
         </div>
 
-        {loadError && (
-          <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950">
-            {loadError}
-          </div>
-        )}
-
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* 章節列表 */}
           <aside className="lg:col-span-4 rounded-2xl border border-amber-900/15 bg-[#fffaf0] p-3 space-y-1.5">
-            <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-black text-amber-900">
-              <List className="h-4 w-4 shrink-0" />
-              <span>章節目錄（點選閱讀）</span>
-            </div>
+            <div className="px-2 py-1 text-xs font-black text-amber-900">章節目錄（點選閱讀）</div>
             <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
-              {sections.map((sec) => {
-                const isActive = sec.id === currentSection?.id;
-                return (
-                  <button
-                    key={sec.id}
-                    type="button"
-                    onClick={() => setActiveId(sec.id)}
-                    className={`shrink-0 lg:shrink w-auto lg:w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-black flex items-center justify-between gap-2 transition cursor-pointer ${
-                      isActive
-                        ? 'bg-amber-900 text-amber-50 shadow-xs'
-                        : 'bg-white text-stone-800 border border-amber-900/10 hover:bg-amber-100/70'
-                    }`}
-                  >
-                    <span className="truncate">{sec.title}</span>
-                    <ChevronRight className="h-4 w-4 shrink-0 hidden lg:block" />
-                  </button>
-                );
-              })}
+              {chapters.map((ch) => (
+                <button key={ch.id} type="button" onClick={() => setActiveId(ch.id)}
+                  className={`shrink-0 lg:w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-black flex items-center justify-between gap-2 cursor-pointer ${
+                    ch.id === current.id ? 'bg-amber-900 text-amber-50' : 'bg-white text-stone-800 border border-amber-900/10 hover:bg-amber-100/70'
+                  }`}>
+                  <span className="truncate">{ch.title}</span>
+                  {done[ch.id]
+                    ? <Check className="h-4 w-4 shrink-0 text-emerald-500" />
+                    : <ChevronRight className="h-4 w-4 shrink-0 hidden lg:block" />}
+                </button>
+              ))}
             </div>
           </aside>
 
-          {/* 講義內容閱讀區 */}
-          <article className="lg:col-span-8 rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-4 sm:p-6 space-y-5 min-w-0">
-            {loading ? (
-              <div className="py-12 text-center text-sm font-bold text-stone-500">
-                正在載入御覽講堂內容…
-              </div>
-            ) : (
-              <>
-                <h2 className="text-2xl sm:text-3xl font-black text-amber-950 tracking-tight border-b-2 border-amber-900/15 pb-3 break-words">
-                  {currentSection?.title}
-                </h2>
+          <article ref={articleRef} className="lg:col-span-8 rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-4 sm:p-6 space-y-4 min-w-0">
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-black text-amber-950 border-b-2 border-amber-900/15 pb-3">{current.title}</h2>
+              <p className="mt-2 text-xs font-bold text-stone-500">預估閱讀約 {current.minutes} 分鐘 · 一段一段讀，讀完一段再展開下一段</p>
+            </div>
 
-                {!currentSection?.blocks?.length ? (
-                  <p className="text-sm sm:text-base leading-8 text-stone-600">
-                    此章節尚無區塊內容。
-                  </p>
-                ) : (
-                  <div className="space-y-4">
-                    {currentSection.blocks.map((block, idx) => {
-                      if (block.type === 'subheading') {
-                        return (
-                          <h3
-                            key={idx}
-                            className="text-lg sm:text-xl font-black text-amber-900 pt-2 break-words"
-                          >
-                            {block.text}
-                          </h3>
-                        );
-                      }
+            {current.intro && <Blocks body={current.intro} />}
 
-                      if (block.type === 'paragraph') {
-                        return (
-                          <p
-                            key={idx}
-                            className="text-[15px] sm:text-base leading-8 text-stone-800 break-words"
-                          >
-                            {block.text}
-                          </p>
-                        );
-                      }
+            {current.sections.map((sec, si) => {
+              const isOpen = openSec === si;
+              const isSample = sec.heading.includes('範例題') || sec.heading.includes('歷屆');
+              return (
+                <div key={si} className="rounded-2xl border border-amber-900/15 bg-white overflow-hidden">
+                  <button type="button" onClick={() => setOpenSec(isOpen ? -1 : si)}
+                    className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-amber-50">
+                    <span className="text-base sm:text-lg font-black text-amber-900">{sec.heading}</span>
+                    <ChevronDown className={`h-5 w-5 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {isOpen && (
+                    <div className="px-4 pb-4">
+                      {isSample ? <SampleSection body={sec.body} /> : <Blocks body={sec.body} />}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
 
-                      if (block.type === 'list') {
-                        return (
-                          <ul
-                            key={idx}
-                            className="list-disc pl-6 space-y-2 text-[15px] sm:text-base leading-8 text-stone-800"
-                          >
-                            {block.items.map((item, i) => (
-                              <li key={i} className="break-words">
-                                {item}
-                              </li>
-                            ))}
-                          </ul>
-                        );
-                      }
-
-                      if (block.type === 'note') {
-                        return (
-                          <div
-                            key={idx}
-                            className={`rounded-2xl border-l-4 border p-4 space-y-1.5 ${
-                              TONE_STYLES[block.tone] || TONE_STYLES.gray
-                            }`}
-                          >
-                            <span
-                              className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-black ${
-                                BADGE_STYLES[block.tone] || BADGE_STYLES.gray
-                              }`}
-                            >
-                              {block.label}
-                            </span>
-                            <div className="text-sm sm:text-[15px] leading-7 font-semibold whitespace-pre-line break-words">
-                              {block.text}
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      if (block.type === 'table') {
-                        return (
-                          <div
-                            key={idx}
-                            className="w-full overflow-x-auto rounded-2xl border border-amber-900/20 bg-white -webkit-overflow-scrolling-touch"
-                          >
-                            <table className="min-w-[560px] w-full text-left border-collapse text-xs sm:text-sm">
-                              <thead>
-                                <tr className="bg-amber-100/90 text-amber-950">
-                                  {block.headers.map((h, hi) => (
-                                    <th
-                                      key={hi}
-                                      className="border-b border-amber-900/15 px-3.5 py-2.5 font-black whitespace-nowrap"
-                                    >
-                                      {h}
-                                    </th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {block.rows.map((row, ri) => (
-                                  <tr
-                                    key={ri}
-                                    className="border-b border-stone-200/70 last:border-b-0 even:bg-amber-50/30"
-                                  >
-                                    {row.map((cell, ci) => (
-                                      <td
-                                        key={ci}
-                                        className="px-3.5 py-2.5 text-stone-800 align-top whitespace-nowrap sm:whitespace-normal"
-                                      >
-                                        {cell}
-                                      </td>
-                                    ))}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        );
-                      }
-
-                      if (block.type === 'question') {
-                        const qKey = `${currentSection.id}-${idx}`;
-                        const isOpen = !!revealedAnswers[qKey];
-                        return (
-                          <div
-                            key={idx}
-                            className="rounded-2xl border-2 border-amber-900/20 bg-white p-4 space-y-3"
-                          >
-                            <div className="text-sm sm:text-base font-black text-amber-950 leading-7 whitespace-pre-line">
-                              {block.question}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => toggleAnswer(qKey)}
-                              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-black text-amber-50 hover:bg-amber-800 cursor-pointer"
-                            >
-                              {isOpen ? (
-                                <>
-                                  <EyeOff className="h-4 w-4" />
-                                  <span>隱藏答案</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Eye className="h-4 w-4" />
-                                  <span>點一下顯示答案</span>
-                                </>
-                              )}
-                            </button>
-                            <div
-                              className={`rounded-xl border px-3.5 py-3 text-xs sm:text-sm leading-7 whitespace-pre-line transition ${
-                                isOpen
-                                  ? 'border-emerald-300 bg-emerald-50/80 text-emerald-950 font-semibold'
-                                  : 'border-stone-200 bg-stone-100 text-transparent select-none blur-xs'
-                              }`}
-                            >
-                              {block.answer}
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      return null;
-                    })}
-                  </div>
-                )}
-              </>
-            )}
+            <div className="flex flex-wrap gap-2 pt-2">
+              <button type="button"
+                onClick={() => setDone({ ...done, [current.id]: !done[current.id] })}
+                className={`min-h-[44px] rounded-xl px-4 py-2 text-sm font-black cursor-pointer ${
+                  done[current.id] ? 'bg-emerald-600 text-white' : 'bg-amber-900 text-amber-50'
+                }`}>
+                {done[current.id] ? '✓ 本章已讀完（點按取消）' : '標記本章已讀完'}
+              </button>
+              {chapters[chapters.indexOf(current) + 1] && (
+                <button type="button"
+                  onClick={() => setActiveId(chapters[chapters.indexOf(current) + 1].id)}
+                  className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-black bg-white border border-amber-900/20 text-amber-950 cursor-pointer">
+                  下一章 →
+                </button>
+              )}
+            </div>
           </article>
         </div>
       </section>
