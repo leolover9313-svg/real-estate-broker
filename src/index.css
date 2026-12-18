@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 /* 防隨手複製：預設停用非輸入區文字選取，保留輸入框與編輯區正常操作 */
 body:not(.allow-copy-mode) {
   -webkit-user-select: none;
