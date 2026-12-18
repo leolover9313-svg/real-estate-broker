@@ -135,7 +135,7 @@ const APP_FEATURES = [
   {
     icon: Swords,
     title: '演武練功場．實戰題庫演練',
-    desc: '四大專業考科選擇題刷題演練，答錯自動收錄，練就考場穩定度。',
+    desc: '四大專業考科選擇題刷題演練，答錯自動收錄雪恥，練就考場穩定度。',
   },
   {
     icon: Feather,
@@ -1435,6 +1435,10 @@ export default function App() {
   };
 
   const handleGoogleLogout = async () => {
+    const confirmed = window.confirm(
+      '確定要登出目前帳號嗎？登出後將回到訪客模式，雲端同步暫停。'
+    );
+    if (!confirmed) return;
     setLawGatePassedThisSession(false);
     setLoginLawGateOpen(false);
     setIntroModalOpen(false);
@@ -1553,6 +1557,17 @@ export default function App() {
     { key: 'practice', label: '演武場', Icon: Swords },
     { key: 'wrongbook', label: '雪恥', badgeCount: wrongCount, Icon: Flame },
     { key: 'notes', label: '秘笈', Icon: ScrollText },
+  ];
+
+  const allSceneTabs = [
+    { key: 'hall', label: '私塾園區' },
+    { key: 'library', label: '藏經閣' },
+    { key: 'practice', label: '演武練功場' },
+    { key: 'essay', label: '翰林申論閣' },
+    { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})` },
+    { key: 'abacus', label: '神算錢莊' },
+    { key: 'notes', label: '隨身秘笈' },
+    { key: 'calendar', label: `武林戰報曆(${examBadge.label})` },
   ];
 
   const watermarkLabel = useMemo(() => {
@@ -2002,9 +2017,9 @@ export default function App() {
 
       <header className="sticky top-0 z-40 border-b-2 border-amber-900/20 bg-[#f7edd6]/95 shadow-2xs backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-2.5 sm:px-4 py-2 sm:py-3">
-          {/* 第一行：完整顯示漢堡選單＋天秤徽章＋菜鳥私塾．不動產經紀人練功房與精簡操作 */}
-          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+          {/* 第一行：完整顯示漢堡選單＋天秤徽章＋APP 全名（手機直屏完整顯示不截斷） */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
@@ -2023,8 +2038,8 @@ export default function App() {
                   <Scale className="h-4 w-4 sm:h-6 sm:w-6" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="truncate text-sm sm:text-lg font-extrabold tracking-tight text-amber-950 leading-tight">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-sm sm:text-lg font-extrabold tracking-tight text-amber-950 leading-tight">
                       菜鳥私塾．不動產經紀人練功房
                     </span>
                     <span className="hidden sm:inline-block rounded-full bg-amber-900/10 px-2.5 py-0.5 text-xs font-semibold text-amber-900 whitespace-nowrap shrink-0">
@@ -2038,7 +2053,8 @@ export default function App() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {/* 桌機版第一行右側工具列 */}
+            <div className="hidden sm:flex items-center gap-1.5 shrink-0">
               {topEarnedBadge && (
                 <button
                   type="button"
@@ -2055,7 +2071,7 @@ export default function App() {
                 type="button"
                 onClick={() => setCheckInModalOpen(true)}
                 title="開啟簽到簿、累積天數與補簽"
-                className="hidden sm:inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border border-emerald-700/40 bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-950 hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-700/40 bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-950 hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
                 <span>簽到:{checkInStats.totalDays}天</span>
@@ -2065,7 +2081,7 @@ export default function App() {
                 type="button"
                 onClick={() => navigateScene('calendar')}
                 title="查看武林戰報曆與考試倒數／正數"
-                className="hidden sm:inline-flex min-h-[36px] items-center justify-center rounded-xl border border-amber-700/40 bg-amber-100/90 px-2.5 py-1 text-xs font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-700/40 bg-amber-100/90 px-2.5 py-1 text-xs font-black text-amber-950 hover:bg-amber-200 transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 {examBadge.label}
               </button>
@@ -2077,11 +2093,10 @@ export default function App() {
                     setAdminModalOpen(true);
                     loadAdminKeys();
                   }}
-                  aria-label="金鑰管理"
-                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-amber-700/40 bg-amber-100/80 px-2 sm:px-2.5 py-1 text-xs font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-amber-700 bg-amber-100 px-2.5 py-1 text-xs font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <KeyRound className="h-3.5 w-3.5 text-amber-800 shrink-0" />
-                  <span className="hidden sm:inline">金鑰管理</span>
+                  <span>金鑰管理</span>
                 </button>
               )}
 
@@ -2089,7 +2104,7 @@ export default function App() {
                 type="button"
                 onClick={() => navigateScene('wrongbook')}
                 title="點擊進入雪恥試煉場（錯題本）"
-                className="pointer-events-auto min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-orange-400 bg-orange-50 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-extrabold text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer whitespace-nowrap shrink-0"
+                className="pointer-events-auto min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-orange-400 bg-orange-50 px-2.5 py-1 text-xs font-extrabold text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Flame className="h-3.5 w-3.5 shrink-0" />
                 <span>錯題:{wrongCount}</span>
@@ -2102,7 +2117,7 @@ export default function App() {
                   type="button"
                   onClick={handleGoogleLogout}
                   title={`已登入：${user.displayName || user.email}（點此登出）`}
-                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-stone-700 hover:bg-stone-100 whitespace-nowrap shrink-0"
+                  className="min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogOut className="h-3.5 w-3.5 shrink-0" />
                   <span>登出</span>
@@ -2112,7 +2127,7 @@ export default function App() {
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={loginBusy}
-                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl bg-amber-800 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60 whitespace-nowrap shrink-0"
+                  className="min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl bg-amber-800 px-3 py-1 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogIn className="h-3.5 w-3.5 shrink-0" />
                   <span>{loginBusy ? '登入中' : '登入'}</span>
@@ -2121,45 +2136,93 @@ export default function App() {
             </div>
           </div>
 
-          {/* 手機直屏第二行橫向快速分頁列（與圖 2 一致） */}
-          <div className="sm:hidden flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-            {[
-              { key: 'hall', label: '私塾園區' },
-              { key: 'library', label: '藏經閣' },
-              { key: 'practice', label: '演武練功場' },
-              { key: 'essay', label: '翰林申論閣' },
-              { key: 'wrongbook', label: `雪恥(${wrongCount})` },
-              { key: 'abacus', label: '神算錢莊' },
-              { key: 'notes', label: '隨身秘笈' },
-              { key: 'calendar', label: `戰報曆(${examBadge.label})` },
-            ].map((tab) => (
+          {/* 手機直屏第二行：簽到功能、金鑰管理、錯題功能、登入/登出自成一行 */}
+          <div className="sm:hidden flex items-center justify-between gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setCheckInModalOpen(true)}
+                title="開啟簽到簿、累積天數與補簽"
+                className="min-h-[32px] inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-700/40 bg-emerald-50 px-2.5 py-1 text-[11px] font-black text-emerald-950 hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap"
+              >
+                <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
+                <span>簽到:{checkInStats.totalDays}天</span>
+              </button>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminModalOpen(true);
+                    loadAdminKeys();
+                  }}
+                  className="min-h-[32px] inline-flex items-center justify-center gap-1 rounded-xl border border-amber-700/40 bg-amber-100 px-2.5 py-1 text-[11px] font-black text-amber-950 hover:bg-amber-200 cursor-pointer whitespace-nowrap"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+                  <span>金鑰管理</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => navigateScene('wrongbook')}
+                title="點擊進入雪恥試煉場（錯題本）"
+                className="min-h-[32px] inline-flex items-center justify-center gap-1 rounded-xl border border-orange-400 bg-orange-50 px-2.5 py-1 text-[11px] font-black text-orange-800 hover:bg-orange-100 active:scale-[0.98] transition cursor-pointer whitespace-nowrap"
+              >
+                <Flame className="h-3.5 w-3.5 shrink-0" />
+                <span>錯題:{wrongCount}</span>
+              </button>
+            </div>
+
+            {authLoading ? (
+              <span className="text-[11px] text-stone-500 whitespace-nowrap">驗證中</span>
+            ) : user ? (
+              <button
+                type="button"
+                onClick={handleGoogleLogout}
+                title={`已登入：${user.displayName || user.email}（點此登出）`}
+                className="min-h-[32px] inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-100 whitespace-nowrap cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                <span>登出</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                disabled={loginBusy}
+                className="min-h-[32px] inline-flex items-center justify-center gap-1 rounded-xl bg-amber-800 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60 whitespace-nowrap cursor-pointer"
+              >
+                <LogIn className="h-3.5 w-3.5 shrink-0" />
+                <span>{loginBusy ? '登入中' : '登入'}</span>
+              </button>
+            )}
+          </div>
+
+          {/* 手機直屏全功能選單：分列兩行網格，不左右滑動 */}
+          <nav
+            aria-label="手機全功能選單"
+            className="sm:hidden grid grid-cols-4 gap-1.5 pt-0.5"
+          >
+            {allSceneTabs.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
                 onClick={() => navigateScene(tab.key)}
-                className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-xl px-3 py-1 text-xs font-bold transition ${
+                className={`min-h-[34px] w-full truncate rounded-xl px-1.5 py-1 text-[11px] font-extrabold transition cursor-pointer ${
                   scene === tab.key
                     ? 'bg-amber-800 text-amber-50 shadow-2xs'
-                    : 'bg-white/80 text-amber-950/85 border border-amber-900/10 hover:bg-amber-900/10'
+                    : 'bg-white/85 text-amber-950/90 border border-amber-900/15 hover:bg-amber-900/10'
                 }`}
               >
                 {tab.label}
               </button>
             ))}
-          </div>
+          </nav>
 
           {/* 桌機分頁導覽列 */}
           <nav className="hidden sm:flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-            {[
-              { key: 'hall', label: '私塾園區' },
-              { key: 'library', label: '藏經閣' },
-              { key: 'practice', label: '演武練功場' },
-              { key: 'essay', label: '翰林申論閣' },
-              { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})` },
-              { key: 'abacus', label: '神算錢莊' },
-              { key: 'notes', label: '隨身秘笈' },
-              { key: 'calendar', label: `武林戰報曆(${examBadge.label})` },
-            ].map((tab) => (
+            {allSceneTabs.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
