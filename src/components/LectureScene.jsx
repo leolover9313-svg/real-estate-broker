@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, ChevronDown, ChevronRight, Eye, EyeOff } from 'lucide-react';
-import { LECTURE_MD } from '../../data/lectureLandTax.js';
+import { LECTURES } from '../../data/lectures.js';
 
 // ---------- 解析：## 切章，### 切段 ----------
 function parseChapters(md) {
@@ -155,20 +155,23 @@ function SampleSection({ body }) {
   );
 }
 
-const LS_KEY = 'lecture-land-tax-progress';
+const LS_KEY = 'lecture-progress-v2';
 
 export default function LectureScene() {
-  const chapters = useMemo(() => parseChapters(LECTURE_MD), []);
+  const [subjectId, setSubjectId] = useState('land');
+  const subject = LECTURES.find((l) => l.id === subjectId) || LECTURES[0];
+  const chapters = useMemo(() => parseChapters(subject.md), [subject]);
   const saved = useMemo(() => {
     try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch { return {}; }
   }, []);
-  const [activeId, setActiveId] = useState(saved.activeId || chapters[0]?.id);
+  const [activeId, setActiveId] = useState(null);
   const [done, setDone] = useState(saved.done || {});
   const [closedSec, setClosedSec] = useState({});
   const [progress, setProgress] = useState(0);
   const articleRef = useRef(null);
 
   const current = chapters.find((c) => c.id === activeId) || chapters[0];
+  const doneKey = subjectId + ':' + current.id;
 
   useEffect(() => {
     try { localStorage.setItem(LS_KEY, JSON.stringify({ activeId, done })); } catch {}
@@ -190,7 +193,7 @@ export default function LectureScene() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [activeId, closedSec]);
 
-  const doneCount = chapters.filter((c) => done[c.id]).length;
+  const doneCount = chapters.filter((c) => done[subjectId + ':' + c.id]).length;
 
   return (
     <div className="w-full max-w-full min-w-0 space-y-4">
@@ -202,11 +205,23 @@ export default function LectureScene() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
           <div className="flex items-center gap-2 min-w-0">
             <BookOpen className="h-5 w-5 text-amber-800 shrink-0" />
-            <h1 className="text-lg sm:text-2xl font-black text-amber-950">土地法與土地相關稅法概要．御覽講堂</h1>
+            <h1 className="text-lg sm:text-2xl font-black text-amber-950">{subject.name}．御覽講堂</h1>
           </div>
           <span className="rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950">
             已讀完 {doneCount} / {chapters.length} 章
           </span>
+        </div>
+
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {LECTURES.map((l) => (
+            <button key={l.id} type="button"
+              onClick={() => { setSubjectId(l.id); setActiveId(null); }}
+              className={`shrink-0 min-h-[42px] rounded-full px-4 py-2 text-sm font-black cursor-pointer ${
+                l.id === subjectId ? 'bg-amber-900 text-amber-50' : 'bg-white border border-amber-900/20 text-stone-800 hover:bg-amber-100/70'
+              }`}>
+              {l.name}
+            </button>
+          ))}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -219,7 +234,7 @@ export default function LectureScene() {
                     ch.id === current.id ? 'bg-amber-900 text-amber-50' : 'bg-white text-stone-800 border border-amber-900/10 hover:bg-amber-100/70'
                   }`}>
                   <span className="truncate">{ch.title}</span>
-                  {done[ch.id]
+                  {done[subjectId + ':' + ch.id]
                     ? <Check className="h-4 w-4 shrink-0 text-emerald-500" />
                     : <ChevronRight className="h-4 w-4 shrink-0 hidden lg:block" />}
                 </button>
@@ -256,11 +271,11 @@ export default function LectureScene() {
 
             <div className="flex flex-wrap gap-2 pt-2">
               <button type="button"
-                onClick={() => setDone({ ...done, [current.id]: !done[current.id] })}
+                onClick={() => setDone({ ...done, [doneKey]: !done[doneKey] })}
                 className={`min-h-[44px] rounded-xl px-4 py-2 text-sm font-black cursor-pointer ${
-                  done[current.id] ? 'bg-emerald-600 text-white' : 'bg-amber-900 text-amber-50'
+                  done[doneKey] ? 'bg-emerald-600 text-white' : 'bg-amber-900 text-amber-50'
                 }`}>
-                {done[current.id] ? '✓ 本章已讀完（點按取消）' : '標記本章已讀完'}
+                {done[doneKey] ? '✓ 本章已讀完（點按取消）' : '標記本章已讀完'}
               </button>
               {chapters[chapters.indexOf(current) + 1] && (
                 <button type="button"
