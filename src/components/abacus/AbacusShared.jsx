@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   ShieldAlert,
+  FileWarning,
 } from 'lucide-react';
 import { TAX_CONFIG } from '../../config/taxConfig.js';
 import {
@@ -97,6 +98,23 @@ export function ErrorNotice({ errors = [] }) {
       <ul className="list-disc pl-5 text-xs font-bold space-y-0.5">
         {errors.map((err, i) => (
           <li key={i}>{err}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function TaxRiskAlertBlock({ risks = [] }) {
+  if (!Array.isArray(risks) || risks.length === 0) return null;
+  return (
+    <div className="rounded-2xl border border-amber-800/20 bg-[#fffdf7] p-3.5 space-y-1.5 min-w-0">
+      <div className="flex items-center gap-1.5 text-xs font-black text-amber-950">
+        <FileWarning className="h-4 w-4 text-amber-800 shrink-0" />
+        <span>可能發生的稅務狀況（免徵／不課徵／追繳提醒）</span>
+      </div>
+      <ul className="list-disc pl-5 text-[11px] sm:text-xs text-stone-700 space-y-1 leading-relaxed">
+        {risks.map((item, idx) => (
+          <li key={idx}>{item}</li>
         ))}
       </ul>
     </div>
@@ -312,6 +330,7 @@ export function ResultBox({
   effectiveLabel,
   taxType,
   taxAmount,
+  taxRisks = [],
 }) {
   return (
     <div className="space-y-3 min-w-0">
@@ -341,6 +360,8 @@ export function ResultBox({
           <span>{TAX_CONFIG.disclaimer}</span>
         </div>
       </div>
+
+      <TaxRiskAlertBlock risks={taxRisks} />
 
       {taxType && typeof taxAmount === 'number' && (
         <LatePenaltyBlock taxType={taxType} taxAmount={taxAmount} />
