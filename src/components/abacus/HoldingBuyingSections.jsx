@@ -7,19 +7,39 @@ import {
   calcHouseTax2,
   calcDeedTax,
   calcStampFee,
+  applyNewTownReduction,
 } from '../../utils/taxCalculators.js';
-import { InputCard, ErrorNotice, ResultBox } from './AbacusShared.jsx';
+import {
+  InputCard,
+  ErrorNotice,
+  ResultBox,
+  TaxSpecialRulesPanel,
+} from './AbacusShared.jsx';
 
 export function LandTaxSection() {
   const [landMode, setLandMode] = useState('progressive');
   const [landValue, setLandValue] = useState('10000000');
   const [startingUnit, setStartingUnit] = useState('1000000');
   const [landSelfYears, setLandSelfYears] = useState('3');
+  const [newTownEnabled, setNewTownEnabled] = useState(false);
+  const [newTownYear, setNewTownYear] = useState(1);
 
-  const result = useMemo(
-    () => calcLandTax({ landMode, landValue, startingUnit, landSelfYears }),
-    [landMode, landValue, startingUnit, landSelfYears]
-  );
+  const result = useMemo(() => {
+    const base = calcLandTax({ landMode, landValue, startingUnit, landSelfYears });
+    if (base.errors.length) return base;
+    const nt = applyNewTownReduction({
+      baseTax: base.tax,
+      enabled: newTownEnabled,
+      completionYearIndex: newTownYear,
+    });
+    return {
+      ...base,
+      tax: nt.finalTax,
+      formula: nt.label
+        ? `${base.formula}\n${nt.label} → 減免後實繳 ${fmtMoney(nt.finalTax)}`
+        : base.formula,
+    };
+  }, [landMode, landValue, startingUnit, landSelfYears, newTownEnabled, newTownYear]);
 
   return (
     <div className="space-y-4">
@@ -77,6 +97,24 @@ export function LandTaxSection() {
         )}
       </div>
 
+      <TaxSpecialRulesPanel
+        showNewTownToggle
+        newTownEnabled={newTownEnabled}
+        setNewTownEnabled={setNewTownEnabled}
+        newTownYear={newTownYear}
+        setNewTownYear={setNewTownYear}
+        nonTaxableItems={['農業用地作農業使用（目前停徵田賦）']}
+        exemptItems={[
+          '新市鎮第 1 年免徵、第 2～5 年遞減減免',
+          '無償供公眾通行道路、騎樓走廊地減免',
+        ]}
+        riskItems={[
+          '自用住宅全國限 1 處（含配偶及未成年子女）',
+          '戶籍遷出或改作營業未申報恐改按累進課徵',
+        ]}
+        lawRef={TAX_CONFIG.landTax.lawRef}
+      />
+
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
         <ResultBox
@@ -98,17 +136,30 @@ export function HouseTax2Section() {
   const [houseValue, setHouseValue] = useState('2000000');
   const [houseCountyTier, setHouseCountyTier] = useState('high');
   const [nonSelfCount, setNonSelfCount] = useState('2');
+  const [newTownEnabled, setNewTownEnabled] = useState(false);
+  const [newTownYear, setNewTownYear] = useState(1);
 
-  const result = useMemo(
-    () =>
-      calcHouseTax2({
-        houseMode,
-        houseValue,
-        houseCountyTier,
-        nonSelfCount,
-      }),
-    [houseMode, houseValue, houseCountyTier, nonSelfCount]
-  );
+  const result = useMemo(() => {
+    const base = calcHouseTax2({
+      houseMode,
+      houseValue,
+      houseCountyTier,
+      nonSelfCount,
+    });
+    if (base.errors.length) return base;
+    const nt = applyNewTownReduction({
+      baseTax: base.tax,
+      enabled: newTownEnabled,
+      completionYearIndex: newTownYear,
+    });
+    return {
+      ...base,
+      tax: nt.finalTax,
+      formula: nt.label
+        ? `${base.formula}\n${nt.label} → 減免後實繳 ${fmtMoney(nt.finalTax)}`
+        : base.formula,
+    };
+  }, [houseMode, houseValue, houseCountyTier, nonSelfCount, newTownEnabled, newTownYear]);
 
   return (
     <div className="space-y-4">
@@ -175,6 +226,24 @@ export function HouseTax2Section() {
         />
       </div>
 
+      <TaxSpecialRulesPanel
+        showNewTownToggle
+        newTownEnabled={newTownEnabled}
+        setNewTownEnabled={setNewTownEnabled}
+        newTownYear={newTownYear}
+        setNewTownYear={setNewTownYear}
+        nonTaxableItems={['符合公益出租／申報租賃達標者可享 1.5% 優惠']}
+        exemptItems={[
+          '住家用房屋現值 10 萬元以下免徵（全國限 3 戶、自然人）',
+          '新市鎮第 1 年免徵、第 2～5 年遞減減免',
+        ]}
+        riskItems={[
+          '單一自住 1% 需符合房屋現值門檻',
+          '非自住全國歸戶戶數增加會跳級課徵',
+        ]}
+        lawRef={TAX_CONFIG.houseTax2.lawRef}
+      />
+
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
         <ResultBox
@@ -194,11 +263,25 @@ export function HouseTax2Section() {
 export function DeedTaxSection() {
   const [deedValue, setDeedValue] = useState('5000000');
   const [deedType, setDeedType] = useState('transfer');
+  const [newTownEnabled, setNewTownEnabled] = useState(false);
+  const [newTownYear, setNewTownYear] = useState(1);
 
-  const result = useMemo(
-    () => calcDeedTax({ deedValue, deedType }),
-    [deedValue, deedType]
-  );
+  const result = useMemo(() => {
+    const base = calcDeedTax({ deedValue, deedType });
+    if (base.errors.length) return base;
+    const nt = applyNewTownReduction({
+      baseTax: base.tax,
+      enabled: newTownEnabled && deedType === 'transfer',
+      completionYearIndex: newTownYear,
+    });
+    return {
+      ...base,
+      tax: nt.finalTax,
+      formula: nt.label
+        ? `${base.formula}\n${nt.label} → 減免後實繳 ${fmtMoney(nt.finalTax)}`
+        : base.formula,
+    };
+  }, [deedValue, deedType, newTownEnabled, newTownYear]);
 
   return (
     <div className="space-y-4">
@@ -224,6 +307,21 @@ export function DeedTaxSection() {
           </select>
         </div>
       </div>
+
+      <TaxSpecialRulesPanel
+        showNewTownToggle={deedType === 'transfer'}
+        newTownEnabled={newTownEnabled}
+        setNewTownEnabled={setNewTownEnabled}
+        newTownYear={newTownYear}
+        setNewTownYear={setNewTownYear}
+        nonTaxableItems={['繼承取得房屋不課徵契稅']}
+        exemptItems={[
+          '公有／公立學校非營業用取得免徵',
+          '新市鎮買賣移轉第 1 年免徵、第 2～5 年遞減減免',
+        ]}
+        riskItems={['逾期申報除滯納金外，另涉怠報金風險']}
+        lawRef={TAX_CONFIG.deedTax.lawRef}
+      />
 
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
@@ -269,6 +367,13 @@ export function StampFeeSection() {
           validation={parseStrictNonNegative(feeBaseValue)}
         />
       </div>
+
+      <TaxSpecialRulesPanel
+        nonTaxableItems={['部分協議書或非移轉契約不在印花稅課徵範圍']}
+        exemptItems={['依土地登記規費收費標準或特別法減免']}
+        riskItems={['契約書未貼花或貼花不足恐涉罰鍰']}
+        lawRef={TAX_CONFIG.stampAndFee.lawRef}
+      />
 
       <ErrorNotice errors={result.errors} />
       {!result.errors.length && (
