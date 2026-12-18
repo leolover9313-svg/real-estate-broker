@@ -595,8 +595,8 @@ export default function LibraryScene({
   };
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-3.5 sm:p-5 shadow-sm space-y-2.5 sm:space-y-3">
+    <div className="space-y-4 w-full max-w-full min-w-0 overflow-x-hidden">
+      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-3.5 sm:p-5 shadow-sm space-y-2.5 sm:space-y-3 min-w-0 overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-900/10 pb-2.5 sm:pb-3">
           <div className="flex items-start gap-2.5 min-w-0">
             <BookOpen className="h-5 w-5 text-amber-800 shrink-0 mt-0.5" />
@@ -668,7 +668,7 @@ export default function LibraryScene({
           </div>
         </div>
 
-        <div className={`${mobileToolbarOpen ? 'block' : 'hidden'} sm:block space-y-3`}>
+        <div className={`${mobileToolbarOpen ? 'block' : 'hidden'} sm:block space-y-3 min-w-0`}>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <select
               value={selectedLawId}
@@ -682,7 +682,7 @@ export default function LibraryScene({
                 setActiveArticleNum(target?.articles?.[0]?.num || '');
                 if (setAiError) setAiError('');
               }}
-              className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-stone-900 focus:border-amber-700 focus:outline-none"
+              className="w-full max-w-full min-w-0 truncate min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-stone-900 focus:border-amber-700 focus:outline-none"
             >
               {normalizedLawLibrary.map((law) => {
                 const dynCount = (law.articles || []).length;
@@ -697,7 +697,7 @@ export default function LibraryScene({
             <select
               value={selectedChapter}
               onChange={(e) => setSelectedChapter(e.target.value)}
-              className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-stone-800 focus:border-amber-700 focus:outline-none"
+              className="w-full max-w-full min-w-0 truncate min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-stone-800 focus:border-amber-700 focus:outline-none"
             >
               {chapters.map((ch) => (
                 <option key={ch} value={ch}>
@@ -706,19 +706,19 @@ export default function LibraryScene({
               ))}
             </select>
 
-            <div className="relative">
+            <div className="relative min-w-0">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="搜尋條號或關鍵字（如：優先購買）"
-                className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-white pl-9 pr-3 py-2 text-xs sm:text-sm focus:border-amber-700 focus:outline-none"
+                className="w-full max-w-full min-w-0 min-h-[40px] rounded-xl border border-stone-300 bg-white pl-9 pr-3 py-2 text-xs sm:text-sm focus:border-amber-700 focus:outline-none"
               />
             </div>
           </div>
 
-          <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-r from-[#fffaf0] to-[#f8ebd2]/70 p-3 space-y-2">
+          <div className="rounded-2xl border border-amber-900/20 bg-gradient-to-r from-[#fffaf0] to-[#f8ebd2]/70 p-3 space-y-2 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
               <div className="flex items-center gap-1.5 font-black text-amber-950">
                 <Swords className="h-4 w-4 text-amber-800 shrink-0" />
@@ -750,14 +750,14 @@ export default function LibraryScene({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fffaf0] border border-amber-900/15 p-2.5">
-            <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl bg-[#fffaf0] border border-amber-900/15 p-2.5 min-w-0 overflow-hidden">
+            <div className="flex items-center gap-1.5 w-full max-w-full min-w-0 overflow-hidden">
               <ListFilter className="h-4 w-4 text-amber-800 shrink-0" />
               <select
                 value={activeArticle?.num || ''}
                 onChange={(e) => handleSelectArticle(e.target.value)}
                 aria-label="快速跳轉條號"
-                className="flex-1 min-h-[36px] rounded-xl border border-amber-900/20 bg-white px-2.5 py-1 text-xs font-black text-amber-950 focus:border-amber-700 focus:outline-none"
+                className="flex-1 min-w-0 max-w-full truncate min-h-[36px] rounded-xl border border-amber-900/20 bg-white px-2.5 py-1 text-xs font-black text-amber-950 focus:border-amber-700 focus:outline-none"
               >
                 {filteredArticles.length === 0 ? (
                   <option value="">無符合條文</option>
@@ -785,7 +785,7 @@ export default function LibraryScene({
                 onClick={() => handleStepArticle(-1)}
                 disabled={activeIndex <= 0}
                 aria-label="上一條"
-                className="min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2 text-xs font-extrabold text-amber-950 hover:bg-amber-100/60 disabled:opacity-40 cursor-pointer shrink-0"
+                className="min-h-[36px] w-9 inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white text-xs font-extrabold text-amber-950 hover:bg-amber-100/60 disabled:opacity-40 cursor-pointer shrink-0"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -796,13 +796,13 @@ export default function LibraryScene({
                   activeIndex < 0 || activeIndex >= filteredArticles.length - 1
                 }
                 aria-label="下一條"
-                className="min-h-[36px] inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white px-2 text-xs font-extrabold text-amber-950 hover:bg-amber-100/60 disabled:opacity-40 cursor-pointer shrink-0"
+                className="min-h-[36px] w-9 inline-flex items-center justify-center rounded-xl border border-amber-900/20 bg-white text-xs font-extrabold text-amber-950 hover:bg-amber-100/60 disabled:opacity-40 cursor-pointer shrink-0"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
               <button
                 type="button"
                 onClick={() => setOnlySavedMode((prev) => !prev)}
@@ -830,16 +830,16 @@ export default function LibraryScene({
         </div>
       </section>
 
-      <div className="space-y-4">
+      <div className="space-y-4 min-w-0">
         {!activeArticle ? (
           <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-8 text-center text-xs text-stone-500">
             目前篩選條件下沒有符合的條文，可切換章節或取消「只看已收藏」。
           </div>
         ) : (
           <>
-            <article className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+            <article className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
-                <div className="space-y-0.5">
+                <div className="space-y-0.5 min-w-0">
                   <div className="text-xs font-extrabold text-amber-800">
                     {currentLaw?.name}（共 {totalLawArticles} 條次，含增訂子條）
                     {activeArticle.chapter ? `｜ ${activeArticle.chapter}` : ''}
