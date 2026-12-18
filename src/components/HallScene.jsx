@@ -81,7 +81,7 @@ export default function HallScene({
   onNavigateScene,
   onOpenDrawer,
 }) {
-  const [selectedPreviewKey, setSelectedPreviewKey] = useState('library');
+  const [selectedPreviewKey, setSelectedPreviewKey] = useState('notes');
   const [brokenImages, setBrokenImages] = useState({});
 
   const nowLabel = useMemo(() => {
@@ -96,7 +96,7 @@ export default function HallScene({
 
   const activePreviewCard =
     HALL_BUILDINGS.find((b) => b.key === selectedPreviewKey) ||
-    HALL_BUILDINGS[0];
+    HALL_BUILDINGS[5];
 
   return (
     <div className="space-y-5">
@@ -145,18 +145,13 @@ export default function HallScene({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {HALL_BUILDINGS.map((b) => {
           const Icon = b.icon;
-          const isSelectedPreview = selectedPreviewKey === b.key;
           const showImg = Boolean(b.imageSrc) && !brokenImages[b.key];
 
           return (
             <div
               key={b.key}
               onClick={() => setSelectedPreviewKey(b.key)}
-              className={`group rounded-3xl border-2 bg-[#fffdf8] p-4 sm:p-5 shadow-2xs transition-all duration-200 flex flex-col justify-between gap-3.5 cursor-pointer ${
-                isSelectedPreview
-                  ? 'border-amber-700/70 ring-2 ring-amber-400/35 shadow-sm'
-                  : 'border-amber-900/15 hover:border-amber-700/50 hover:shadow-sm'
-              }`}
+              className="group rounded-3xl border-2 border-amber-900/15 hover:border-amber-700/80 hover:ring-2 hover:ring-amber-400/40 bg-[#fffdf8] p-4 sm:p-5 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between gap-3.5 cursor-pointer"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -174,7 +169,6 @@ export default function HallScene({
                   <div
                     className={`relative flex h-48 sm:h-56 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b ${b.frameClass} p-3`}
                   >
-                    {/* 外圈呼吸光暈 */}
                     <div
                       aria-hidden="true"
                       className={`qbro-outer-halo pointer-events-none absolute inset-3 rounded-2xl blur-xl transition-transform duration-300 group-hover:scale-110 ${b.haloClass}`}
