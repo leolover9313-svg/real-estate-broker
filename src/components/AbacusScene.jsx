@@ -142,6 +142,9 @@ const TAX_CONFIG = {
     ],
     lawRef: '遺產及贈與稅法第 12-1、13、15、17、17-1、18 條（2026/09/13 起施行 2 年內贈與新法；2027/01/01 起適用新免稅額 1,492 萬）',
   },
+  familyCompare: {
+    lawRef: '遺產及贈與稅法第 19、22、13、17 條、契稅條例第 3 條、土地稅法第 33 條、土地登記規費收費標準',
+  },
   rentalTax: {
     standardExpenseRatio: 0.43,
     publicLandlordExemptionPerUnit: 180000,
@@ -360,7 +363,7 @@ function InputCard({
  * 如果逾期（逾期成本試算）區塊
  */
 function LatePenaltyBlock({
-  taxType = 'landTax', // 'landTax' | 'houseTax2' | 'deedTax' | 'stampFee' | 'landValueTax' | 'incomeTax144' | 'giftTax' | 'estateTax' | 'rentalTax'
+  taxType = 'landTax',
   taxAmount = 0,
 }) {
   const [open, setOpen] = useState(false);
@@ -369,7 +372,7 @@ function LatePenaltyBlock({
   const [paymentDate, setPaymentDate] = useState('2027-01-10');
   const [postalRate, setPostalRate] = useState(TAX_CONFIG.latePenalty.defaultPostalRatePercent);
   const [autoAmend, setAutoAmend] = useState(false);
-  const [bizTaxMode, setBizTaxMode] = useState('none'); // 供營業稅滯報/怠報教學對照
+  const [bizTaxMode, setBizTaxMode] = useState('none');
 
   const isNationalTax = ['incomeTax144', 'giftTax', 'estateTax', 'rentalTax'].includes(taxType);
   const safeTax = Math.max(0, Number(taxAmount) || 0);
@@ -378,7 +381,6 @@ function LatePenaltyBlock({
     const filingLateDays = diffDays(dueDate, filingDate);
     const payLateDays = diffDays(dueDate, paymentDate);
 
-    // 1. 滯納金（未逾 3 日免加徵；每逾 3 日 1%；最高 10%）
     const steps =
       payLateDays >= TAX_CONFIG.latePenalty.surchargeStepDays
         ? Math.floor(payLateDays / TAX_CONFIG.latePenalty.surchargeStepDays)
@@ -390,7 +392,6 @@ function LatePenaltyBlock({
     const surcharge = autoAmend ? 0 : safeTax * surchargeRate;
     const enforcementWarning = payLateDays > TAX_CONFIG.latePenalty.enforcementDays;
 
-    // 2. 國稅滯納利息（逾 30 日後按日加計郵政儲金一年期定存利率）
     const interestDays = isNationalTax
       ? autoAmend
         ? payLateDays
@@ -402,7 +403,6 @@ function LatePenaltyBlock({
         ? (safeTax + surcharge) * rateNum * (interestDays / 365)
         : 0;
 
-    // 3. 分稅目逾期申報罰則說明與估算
     let filingPenaltyText = '本稅目無額外固定申報怠報金（以實務公告為準）。';
     let filingPenaltyAmount = 0;
 
@@ -422,7 +422,6 @@ function LatePenaltyBlock({
       }
     }
 
-    // 營業稅滯報／怠報金試算對照
     let bizPenalty = 0;
     let bizText = '';
     if (bizTaxMode === 'lateReturn') {
@@ -562,11 +561,11 @@ function ResultBox({ title, mainValue, formula, lawRef, note, effectiveLabel, ta
     <div className="space-y-3 min-w-0">
       <div className="rounded-2xl border-2 border-amber-900/20 bg-[#fffaf0] p-4 space-y-2.5 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/90 bg-amber-50 px-3 py-1.5 text-[11px] font-black text-amber-950">
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 leading-snug break-words">
             <Calendar className="h-3.5 w-3.5 text-amber-800 shrink-0" />
             <span>{effectiveLabel || TAX_CONFIG.effectiveYearLabel}</span>
           </span>
-          <span className="text-amber-900">法條：{lawRef}</span>
+          <span className="text-amber-900 leading-snug break-words">法條：{lawRef}</span>
         </div>
 
         <div className="text-base sm:text-lg font-black text-amber-950 break-words">
@@ -664,11 +663,11 @@ export default function AbacusScene({
   const [oldIncomeTaxRate, setOldIncomeTaxRate] = useState('0.2');
   const [isHighValueHouse, setIsHighValueHouse] = useState(false);
 
-  // 7. 賣房總成本彙總
+  // 7. 賣房總成本彙總（統一仲介費率以 2 代表 2%）
   const [summarySalePrice, setSummarySalePrice] = useState('18000000');
   const [summaryLvt, setSummaryLvt] = useState('450000');
   const [summaryIncomeTax, setSummaryIncomeTax] = useState('1820000');
-  const [summaryBrokerFee, setSummaryBrokerFee] = useState('720000');
+  const [summaryBrokerRate, setSummaryBrokerRate] = useState('2');
 
   // 8. 贈與稅
   const [giftDate, setGiftDate] = useState('2026-12-18');
@@ -686,15 +685,15 @@ export default function AbacusScene({
   const [parentCount, setParentCount] = useState('0');
   const [otherEstateDeduction, setOtherEstateDeduction] = useState('0');
 
-  // 10. 贈與 vs 繼承 vs 買賣比較
+  // 10. 贈與 vs 繼承 vs 買賣比較（統一仲介費率以 2 代表 2%）
   const [familyValue, setFamilyValue] = useState('20000000');
   const [familyPrevValue, setFamilyPrevValue] = useState('12000000');
-  const [familyBrokerRate, setFamilyBrokerRate] = useState('0.02');
+  const [familyBrokerRate, setFamilyBrokerRate] = useState('2');
 
-  // 11. 租賃所得稅
+  // 11. 租賃所得稅（統一邊際稅率以 12 代表 12%）
   const [annualRent, setAnnualRent] = useState('360000');
   const [isPublicLandlord, setIsPublicLandlord] = useState(false);
-  const [rentTaxRate, setRentTaxRate] = useState('0.12');
+  const [rentTaxRate, setRentTaxRate] = useState('12');
 
   // 12. 估價四大法
   const [costNew, setCostNew] = useState('8000000');
@@ -910,18 +909,24 @@ export default function AbacusScene({
     const vPrice = parseStrictNonNegative(summarySalePrice);
     const vLvt = parseStrictNonNegative(summaryLvt);
     const vInc = parseStrictNonNegative(summaryIncomeTax);
-    const vFee = parseStrictNonNegative(summaryBrokerFee);
-    const errors = [vPrice, vLvt, vInc, vFee].filter((x) => !x.valid).map((x) => x.reason);
+    const vRate = parseStrictNonNegative(summaryBrokerRate);
+    const errors = [vPrice, vLvt, vInc, vRate].filter((x) => !x.valid).map((x) => x.reason);
     if (errors.length) return { errors };
-    const totalCost = vLvt.value + vInc.value + vFee.value;
+    const brokerFee = vPrice.value * (vRate.value / 100);
+    const totalCost = vLvt.value + vInc.value + brokerFee;
     const netProceeds = vPrice.value - totalCost;
     return {
       errors: [],
+      brokerFee,
       totalCost,
       netProceeds,
-      formula: `${fmtMoney(vPrice.value)} - (${fmtMoney(vLvt.value)} + ${fmtMoney(vInc.value)} + ${fmtMoney(vFee.value)}) = ${fmtMoney(netProceeds)}`,
+      formula: [
+        `仲介服務費 = ${fmtMoney(vPrice.value)} × ${vRate.value}% = ${fmtMoney(brokerFee)}`,
+        `稅費與仲介總成本 = ${fmtMoney(vLvt.value)} + ${fmtMoney(vInc.value)} + ${fmtMoney(brokerFee)} = ${fmtMoney(totalCost)}`,
+        `預估實拿金額 = ${fmtMoney(vPrice.value)} - ${fmtMoney(totalCost)} = ${fmtMoney(netProceeds)}`,
+      ].join('\n'),
     };
-  }, [summarySalePrice, summaryLvt, summaryIncomeTax, summaryBrokerFee]);
+  }, [summarySalePrice, summaryLvt, summaryIncomeTax, summaryBrokerRate]);
 
   const giftTaxResult = useMemo(() => {
     const vAmt = parseStrictNonNegative(giftAmount);
@@ -1039,17 +1044,18 @@ export default function AbacusScene({
     const errors = [vVal, vPrev, vRate].filter((x) => !x.valid).map((x) => x.reason);
     if (errors.length) return { errors };
 
-    const giftTax = calcProgressiveTax(
-      Math.max(0, vVal.value - TAX_CONFIG.giftTax.exemption2026),
-      TAX_CONFIG.giftTax.brackets
-    );
-    const giftTotal = giftTax + vVal.value * TAX_CONFIG.stampAndFee.regFeeRate;
+    const regFee = vVal.value * TAX_CONFIG.stampAndFee.regFeeRate;
 
-    const estateTax = calcProgressiveTax(
-      Math.max(0, vVal.value - TAX_CONFIG.estateTax.exemption2026 - TAX_CONFIG.estateTax.funeralDeduction),
-      TAX_CONFIG.estateTax.brackets
+    const giftTaxable = Math.max(0, vVal.value - TAX_CONFIG.giftTax.exemption2026);
+    const giftTax = calcProgressiveTax(giftTaxable, TAX_CONFIG.giftTax.brackets);
+    const giftTotal = giftTax + regFee;
+
+    const estateTaxable = Math.max(
+      0,
+      vVal.value - TAX_CONFIG.estateTax.exemption2026 - TAX_CONFIG.estateTax.funeralDeduction
     );
-    const estateTotal = estateTax + vVal.value * TAX_CONFIG.stampAndFee.regFeeRate;
+    const estateTax = calcProgressiveTax(estateTaxable, TAX_CONFIG.estateTax.brackets);
+    const estateTotal = estateTax + regFee;
 
     const deedTax = vVal.value * TAX_CONFIG.deedTax.rates.transfer;
     const lvt = calcLandValueTaxCore({
@@ -1063,7 +1069,22 @@ export default function AbacusScene({
     const brokerFee = vVal.value * (vRate.value / 100);
     const saleTotal = deedTax + lvt + brokerFee;
 
-    return { errors: [], giftTotal, estateTotal, saleTotal, deedTax, lvt, brokerFee };
+    const formula = [
+      `【贈與】課稅淨額 = ${fmtMoney(vVal.value)} - 2,440,000 = ${fmtMoney(giftTaxable)} → 贈與稅 ${fmtMoney(giftTax)} + 登記規費 (${fmtMoney(vVal.value)} × 0.1% = ${fmtMoney(regFee)}) = ${fmtMoney(giftTotal)}`,
+      `【繼承】課稅淨額 = ${fmtMoney(vVal.value)} - 13,330,000 - 1,380,000 = ${fmtMoney(estateTaxable)} → 遺產稅 ${fmtMoney(estateTax)} + 登記規費 ${fmtMoney(regFee)} = ${fmtMoney(estateTotal)}`,
+      `【買賣】契稅 (${fmtMoney(vVal.value)} × 6% = ${fmtMoney(deedTax)}) + 土增稅 ${fmtMoney(lvt)} + 仲介費 (${fmtMoney(vVal.value)} × ${vRate.value}% = ${fmtMoney(brokerFee)}) = ${fmtMoney(saleTotal)}`,
+    ].join('\n');
+
+    return {
+      errors: [],
+      giftTotal,
+      estateTotal,
+      saleTotal,
+      deedTax,
+      lvt,
+      brokerFee,
+      formula,
+    };
   }, [familyValue, familyPrevValue, familyBrokerRate]);
 
   const rentalTaxResult = useMemo(() => {
@@ -1138,7 +1159,7 @@ export default function AbacusScene({
               神算錢莊．乾坤百曉稅賦算盤
             </h1>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950 leading-snug break-words max-w-full">
             <Coins className="h-3.5 w-3.5 text-amber-800 shrink-0" />
             <span>{TAX_CONFIG.effectiveYearLabel}</span>
           </span>
@@ -1434,7 +1455,7 @@ export default function AbacusScene({
               <InputCard label="成交總價" example="18,000,000" value={summarySalePrice} onChange={setSummarySalePrice} validation={parseStrictNonNegative(summarySalePrice)} />
               <InputCard label="土地增值稅" example="450,000" value={summaryLvt} onChange={setSummaryLvt} validation={parseStrictNonNegative(summaryLvt)} />
               <InputCard label="房地合一／舊制所得稅" example="1,820,000" value={summaryIncomeTax} onChange={setSummaryIncomeTax} validation={parseStrictNonNegative(summaryIncomeTax)} />
-              <InputCard label="仲介服務費" example="720,000" value={summaryBrokerFee} onChange={setSummaryBrokerFee} validation={parseStrictNonNegative(summaryBrokerFee)} />
+              <InputCard label="仲介費率" hint="以 2 代表 2%" suffix="%" example="2" value={summaryBrokerRate} onChange={setSummaryBrokerRate} validation={parseStrictNonNegative(summaryBrokerRate)} />
             </div>
             <ErrorNotice errors={sellSummaryResult.errors} />
             {!sellSummaryResult.errors.length && (
@@ -1577,7 +1598,7 @@ export default function AbacusScene({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <InputCard label="標的現值／買賣價" example="20,000,000" value={familyValue} onChange={setFamilyValue} validation={parseStrictNonNegative(familyValue)} />
               <InputCard label="前次移轉現值（買賣用）" example="12,000,000" value={familyPrevValue} onChange={setFamilyPrevValue} validation={parseStrictNonNegative(familyPrevValue)} />
-              <InputCard label="仲介費率（買賣用）" suffix="%" example="2" value={familyBrokerRate} onChange={setFamilyBrokerRate} validation={parseStrictNonNegative(familyBrokerRate)} />
+              <InputCard label="仲介費率（買賣用）" hint="以 2 代表 2%" suffix="%" example="2" value={familyBrokerRate} onChange={setFamilyBrokerRate} validation={parseStrictNonNegative(familyBrokerRate)} />
             </div>
             <ErrorNotice errors={familyCompareResult.errors} />
             {!familyCompareResult.errors.length && (
@@ -1599,7 +1620,14 @@ export default function AbacusScene({
                     </div>
                   </div>
                 </div>
-                <LatePenaltyBlock taxType="giftTax" taxAmount={familyCompareResult.giftTotal} />
+                <ResultBox
+                  title="三種過戶方式稅負總覽"
+                  mainValue={`贈與 ${fmtMoney(familyCompareResult.giftTotal)}／繼承 ${fmtMoney(familyCompareResult.estateTotal)}／買賣 ${fmtMoney(familyCompareResult.saleTotal)}`}
+                  formula={familyCompareResult.formula}
+                  lawRef={TAX_CONFIG.familyCompare.lawRef}
+                  taxType="giftTax"
+                  taxAmount={familyCompareResult.giftTotal}
+                />
               </>
             )}
           </div>
@@ -1610,7 +1638,7 @@ export default function AbacusScene({
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <InputCard label="全年租金收入" example="360,000" value={annualRent} onChange={setAnnualRent} validation={parseStrictNonNegative(annualRent)} />
-              <InputCard label="綜所稅邊際稅率" suffix="%" example="12" value={rentTaxRate} onChange={setRentTaxRate} validation={parseStrictNonNegative(rentTaxRate)} />
+              <InputCard label="綜所稅邊際稅率" hint="以 12 代表 12%" suffix="%" example="12" value={rentTaxRate} onChange={setRentTaxRate} validation={parseStrictNonNegative(rentTaxRate)} />
               <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-3.5 flex items-center text-xs font-black text-amber-950">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={isPublicLandlord} onChange={(e) => setIsPublicLandlord(e.target.checked)} />
