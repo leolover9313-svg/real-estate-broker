@@ -658,7 +658,7 @@ export default function App() {
   const allSceneTabs = [
     { key: 'hall', label: '私塾園區', mobileLabel: '私塾園區' },
     { key: 'library', label: '藏經閣', mobileLabel: '藏經閣' },
-    { key: 'lecture', label: '講義', mobileLabel: '講義' },
+    { key: 'lecture', label: '御覽講堂', mobileLabel: '御覽講堂' },
     { key: 'practice', label: '演武練功場', mobileLabel: '演武場' },
     { key: 'essay', label: '翰林申論閣', mobileLabel: '申論閣' },
     { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})`, mobileLabel: `雪恥(${wrongCount})` },
