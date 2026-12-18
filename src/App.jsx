@@ -46,6 +46,7 @@ import { useSecurityShield } from './hooks/useSecurityShield.js';
 import { useAppWorkspace } from './hooks/useAppWorkspace.js';
 import AdminKeyModal from './components/AdminKeyModal.jsx';
 import WelcomeIntroModal from './components/WelcomeIntroModal.jsx';
+import ConfirmDialog from './components/ConfirmDialog.jsx';
 import AppDrawer from './components/AppDrawer.jsx';
 import AppHeader from './components/AppHeader.jsx';
 import MobileBottomNav from './components/MobileBottomNav.jsx';
@@ -190,9 +191,11 @@ export default function App() {
   const [allowUserCopy, setAllowUserCopy] = useState(false);
   const [allowUserScreenshot, setAllowUserScreenshot] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [nearFooter, setNearFooter] = useState(false);
   const scrollStopTimerRef = useRef(null);
   const [scene, setScene] = useState('hall');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [pendingDeleteNotebookId, setPendingDeleteNotebookId] = useState(null);
 
   const showToast = useCallback((msg) => setToastMessage(msg), []);
 
@@ -240,14 +243,22 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const evaluate = () => {
-      if (drawerOpen) return setShowScrollTop(false);
+      if (drawerOpen) {
+        setShowScrollTop(false);
+        return;
+      }
+      const docEl = document.documentElement;
       const threshold = Math.max(240, Number(window.innerHeight) || 640);
       const y =
         window.scrollY ||
         window.pageYOffset ||
-        document.documentElement?.scrollTop ||
+        docEl?.scrollTop ||
         document.body?.scrollTop ||
         0;
+      const scrollHeight = Math.max(docEl?.scrollHeight || 0, document.body?.scrollHeight || 0);
+      const distanceToBottom = scrollHeight - (y + (window.innerHeight || 0));
+      setNearFooter(distanceToBottom < 160);
+
       setShowScrollTop(false);
       if (scrollStopTimerRef.current) clearTimeout(scrollStopTimerRef.current);
       if (y > threshold) {
@@ -657,6 +668,11 @@ export default function App() {
     { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
   ];
 
+  const pendingNotebookTarget = useMemo(
+    () => workspace.notebooks.find((n) => n.id === pendingDeleteNotebookId) || null,
+    [workspace.notebooks, pendingDeleteNotebookId]
+  );
+
   return (
     <div
       className={`min-h-screen flex flex-col bg-[#fbf6ea] text-stone-800 pb-24 sm:pb-0 transition-[filter] duration-150 ${
@@ -676,24 +692,42 @@ export default function App() {
       )}
 
       {toastMessage && (
-        <div className="fixed bottom-32 sm:bottom-20 right-3 sm:right-5 z-50 flex items-center gap-2 rounded-2xl border-2 border-emerald-700/30 bg-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-50 shadow-xl">
+        <div className="fixed bottom-32 sm:bottom-20 right-4 sm:right-6 z-50 flex items-center gap-2 rounded-2xl border-2 border-emerald-700/30 bg-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-50 shadow-xl">
           <CheckCircle className="h-4 w-4 text-emerald-300 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {showScrollTop && !drawerOpen && (
+      {showScrollTop && !drawerOpen && !nearFooter && (
         <button
           type="button"
           onClick={scrollToTopSmooth}
           aria-label="回頂端"
           title="回頂端"
-          className="fixed bottom-24 sm:bottom-6 right-2.5 sm:right-6 z-40 inline-flex items-center gap-1 rounded-full border border-amber-900/30 bg-amber-900/95 px-2.5 py-2 sm:px-3.5 sm:py-2.5 text-[11px] sm:text-xs font-black text-amber-50 shadow-md hover:bg-amber-950 active:scale-95 transition cursor-pointer"
+          className="fixed bottom-24 sm:bottom-8 right-4 sm:right-6 z-40 inline-flex items-center gap-1 rounded-full border border-amber-900/30 bg-amber-900/95 px-3 py-2 sm:px-3.5 sm:py-2.5 text-[11px] sm:text-xs font-black text-amber-50 shadow-md hover:bg-amber-950 active:scale-95 transition cursor-pointer"
         >
           <ArrowUp className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
           <span>回頂端</span>
         </button>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteNotebookId)}
+        title="刪除自訂筆記本"
+        message={
+          pendingNotebookTarget
+            ? `確定要刪除「${pendingNotebookTarget.title}」嗎？筆記本內的紀錄將一併移除。`
+            : '確定要刪除此筆記本嗎？'
+        }
+        confirmText="確認刪除"
+        cancelText="取消"
+        onCancel={() => setPendingDeleteNotebookId(null)}
+        onConfirm={async () => {
+          const targetId = pendingDeleteNotebookId;
+          setPendingDeleteNotebookId(null);
+          if (targetId) await workspace.handleDeleteNotebook(targetId);
+        }}
+      />
 
       <CheckInModal
         open={workspace.checkInModalOpen}
@@ -930,7 +964,7 @@ export default function App() {
                 activeNotebookId={workspace.activeNotebook?.id}
                 setActiveNotebookId={workspace.setActiveNotebookId}
                 onCreateNotebook={workspace.handleCreateNotebook}
-                onDeleteNotebook={workspace.handleDeleteNotebook}
+                onDeleteNotebook={(targetId) => setPendingDeleteNotebookId(targetId)}
                 onAddEntryToNotebook={workspace.handleAddEntryToNotebook}
                 onDeleteEntryFromNotebook={workspace.handleDeleteEntryFromNotebook}
                 wrongRecords={workspace.wrongRecords}
@@ -973,7 +1007,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t-2 border-amber-900/20 bg-[#efe2c6] py-4 px-3 sm:px-4 text-center">
+      <footer className="border-t-2 border-amber-900/20 bg-[#efe2c6] pt-4 pb-24 sm:pb-10 px-3 sm:px-4 text-center">
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-amber-950">
           <div className="font-black flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5">
             <span className="whitespace-nowrap">菜鳥私塾．不動產經紀人練功房</span>
