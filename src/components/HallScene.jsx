@@ -20,7 +20,8 @@ const HALL_BUILDINGS = [
     desc: '逐條翻閱核心法典與夫子白話拆解、考點提醒與隨堂抽考。',
     icon: BookOpen,
     imageSrc: '/buildings/library.png',
-    accent: 'from-amber-100/90 to-[#fffdf7]',
+    accent: 'from-amber-100/95 via-[#fffdf6] to-amber-50/70',
+    glowClass: 'from-amber-300/45 via-orange-200/25 to-transparent',
   },
   {
     key: 'practice',
@@ -29,7 +30,8 @@ const HALL_BUILDINGS = [
     desc: '四大專業考科選擇題刷題演練，答錯自動收錄雪恥。',
     icon: Swords,
     imageSrc: '/buildings/practice.png',
-    accent: 'from-orange-50/90 to-[#fffdf7]',
+    accent: 'from-orange-100/80 via-[#fffdf7] to-amber-50/60',
+    glowClass: 'from-orange-300/45 via-amber-200/25 to-transparent',
   },
   {
     key: 'essay',
@@ -38,7 +40,8 @@ const HALL_BUILDINGS = [
     desc: '四段式申論架構、AI 夫子深度解析與草稿練習。',
     icon: Feather,
     imageSrc: '/buildings/essay.png',
-    accent: 'from-sky-50/90 to-[#fffdf7]',
+    accent: 'from-sky-100/75 via-[#fffdf7] to-amber-50/50',
+    glowClass: 'from-sky-300/40 via-amber-200/20 to-transparent',
   },
   {
     key: 'wrongbook',
@@ -47,7 +50,8 @@ const HALL_BUILDINGS = [
     desc: '專攻歷次答錯考題，連對 3 次過關，把弱點變強項。',
     icon: Flame,
     imageSrc: '/buildings/wrongbook.png',
-    accent: 'from-rose-50/90 to-[#fffdf7]',
+    accent: 'from-rose-100/80 via-[#fffdf7] to-orange-50/60',
+    glowClass: 'from-rose-300/45 via-orange-200/25 to-transparent',
   },
   {
     key: 'abacus',
@@ -56,7 +60,8 @@ const HALL_BUILDINGS = [
     desc: '地價稅、土增稅、契稅、房地合一、房屋稅與估價四大法試算。',
     icon: Calculator,
     imageSrc: '/buildings/abacus.png',
-    accent: 'from-emerald-50/90 to-[#fffdf7]',
+    accent: 'from-emerald-100/75 via-[#fffdf7] to-amber-50/50',
+    glowClass: 'from-emerald-300/40 via-amber-200/20 to-transparent',
   },
   {
     key: 'notes',
@@ -65,7 +70,8 @@ const HALL_BUILDINGS = [
     desc: '四大考科獨立秘笈筆記與分筆整理，重點隨時累積。',
     icon: ScrollText,
     imageSrc: '/buildings/notes.png',
-    accent: 'from-amber-50/90 to-[#fffdf7]',
+    accent: 'from-amber-100/85 via-[#fffdf7] to-yellow-50/60',
+    glowClass: 'from-amber-300/45 via-yellow-200/25 to-transparent',
   },
 ];
 
@@ -94,11 +100,11 @@ export default function HallScene({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-3xl border-2 border-amber-900/20 bg-gradient-to-b from-[#fffaf0] to-[#f8ebd2]/60 p-5 sm:p-7 shadow-sm space-y-4">
+      <section className="rounded-3xl border-2 border-amber-900/25 bg-gradient-to-b from-[#fffaf0] to-[#f8ebd2]/70 p-5 sm:p-7 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950">
-            <Compass className="h-3.5 w-3.5 text-amber-800 shrink-0" />
-            <span>菜鳥私塾．武林練功園區</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-900 px-3.5 py-1 text-xs font-black text-amber-50 shadow-2xs">
+            <Compass className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+            <span>菜鳥私塾．必勝練功園區</span>
           </span>
 
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-amber-900/15 px-3 py-1 text-xs font-bold text-stone-700">
@@ -146,43 +152,51 @@ export default function HallScene({
             <div
               key={b.key}
               onClick={() => setSelectedPreviewKey(b.key)}
-              className={`rounded-3xl border-2 bg-gradient-to-b ${b.accent} p-4 sm:p-5 shadow-2xs transition flex flex-col justify-between gap-3 cursor-pointer ${
+              className={`group rounded-3xl border-2 bg-gradient-to-b ${b.accent} p-4 sm:p-5 shadow-sm transition-all duration-200 flex flex-col justify-between gap-3.5 cursor-pointer ${
                 isSelectedPreview
-                  ? 'border-amber-700/60 ring-2 ring-amber-400/30'
-                  : 'border-amber-900/15 hover:border-amber-700/40'
+                  ? 'border-amber-700 ring-2 ring-amber-500/35 shadow-md'
+                  : 'border-amber-900/20 hover:border-amber-700/60 hover:shadow-md'
               }`}
             >
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-amber-900 px-2.5 py-0.5 text-[11px] font-black text-amber-50">
+                  <span className="rounded-full bg-amber-900 px-3 py-0.5 text-[11px] font-black text-amber-50 shadow-2xs">
                     {b.badge}
                   </span>
                   {b.key === 'wrongbook' && (
-                    <span className="rounded-full bg-orange-100 border border-orange-300 px-2 py-0.5 text-[11px] font-black text-orange-900">
+                    <span className="rounded-full bg-orange-100 border border-orange-300 px-2.5 py-0.5 text-[11px] font-black text-orange-900">
                       錯題 {wrongCount}
                     </span>
                   )}
                 </div>
 
                 {showImg && (
-                  <div className="flex h-36 sm:h-40 w-full items-center justify-center overflow-hidden rounded-2xl border border-amber-900/10 bg-white/90 p-2.5">
+                  <div
+                    className={`relative flex h-44 sm:h-48 w-full items-center justify-center overflow-hidden rounded-2xl border-2 border-amber-900/15 bg-gradient-to-t ${b.glowClass} p-3 shadow-inner`}
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-4 rounded-full bg-amber-300/25 blur-2xl"
+                    />
                     <img
                       src={b.imageSrc}
                       alt={`${b.title}建築圖示`}
                       onError={() =>
                         setBrokenImages((prev) => ({ ...prev, [b.key]: true }))
                       }
-                      className="h-full w-auto max-w-full object-contain drop-shadow-sm"
+                      className="qbro-building-hero relative z-10 h-full w-full object-contain scale-110 transition-transform duration-300 group-hover:scale-125"
                     />
                   </div>
                 )}
 
                 <div className="flex items-center gap-2 text-base sm:text-lg font-black text-amber-950">
-                  <Icon className="h-5 w-5 text-amber-800 shrink-0" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-900/10 text-amber-900">
+                    <Icon className="h-4 w-4 shrink-0" />
+                  </span>
                   <span>{b.title}</span>
                 </div>
 
-                <p className="text-xs text-stone-600 leading-relaxed">
+                <p className="text-xs text-stone-700 leading-relaxed">
                   {b.desc}
                 </p>
               </div>
@@ -194,7 +208,7 @@ export default function HallScene({
                     e.stopPropagation();
                     onNavigateScene?.(b.key);
                   }}
-                  className="inline-flex items-center gap-1 text-xs font-black text-amber-900 hover:text-amber-950 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-xl bg-amber-900/10 px-3 py-1.5 text-xs font-black text-amber-950 hover:bg-amber-900 hover:text-amber-50 transition cursor-pointer"
                 >
                   <span>點擊進入</span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0" />
