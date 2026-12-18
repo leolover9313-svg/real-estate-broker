@@ -12,7 +12,6 @@ import {
   Clock,
   Sparkles,
 } from 'lucide-react';
-import { CORE_SUBJECTS, getDisplayArticleCount } from '../utils/lawLibrary.js';
 
 const HALL_BUILDINGS = [
   {
@@ -21,6 +20,7 @@ const HALL_BUILDINGS = [
     title: '藏經閣',
     desc: '逐條翻閱核心法典與夫子白話拆解、考點提醒與隨堂抽考。',
     icon: BookOpen,
+    imageSrc: '/buildings/library.png',
     accent: 'from-amber-100/90 to-[#fffdf7]',
   },
   {
@@ -29,6 +29,7 @@ const HALL_BUILDINGS = [
     title: '演武練功場',
     desc: '四大專業考科選擇題刷題演練，答錯自動收錄雪恥。',
     icon: Swords,
+    imageSrc: '/buildings/practice.png',
     accent: 'from-orange-50/90 to-[#fffdf7]',
   },
   {
@@ -37,6 +38,7 @@ const HALL_BUILDINGS = [
     title: '翰林申論閣',
     desc: '四段式申論架構、AI 夫子深度解析與草稿練習。',
     icon: Feather,
+    imageSrc: '/buildings/essay.png',
     accent: 'from-sky-50/90 to-[#fffdf7]',
   },
   {
@@ -45,6 +47,7 @@ const HALL_BUILDINGS = [
     title: '雪恥試煉場',
     desc: '專攻歷次答錯考題，連對 3 次過關，把弱點變強項。',
     icon: Flame,
+    imageSrc: '/buildings/wrongbook.png',
     accent: 'from-rose-50/90 to-[#fffdf7]',
   },
   {
@@ -53,6 +56,7 @@ const HALL_BUILDINGS = [
     title: '神算錢莊',
     desc: '地價稅、土增稅、契稅、房地合一、房屋稅與估價四大法試算。',
     icon: Calculator,
+    imageSrc: '/buildings/abacus.png',
     accent: 'from-emerald-50/90 to-[#fffdf7]',
   },
   {
@@ -61,6 +65,7 @@ const HALL_BUILDINGS = [
     title: '隨身秘笈',
     desc: '四大考科獨立秘笈筆記與分筆整理，重點隨時累積。',
     icon: ScrollText,
+    imageSrc: '/buildings/notes.png',
     accent: 'from-amber-50/90 to-[#fffdf7]',
   },
   {
@@ -69,22 +74,19 @@ const HALL_BUILDINGS = [
     title: '武林戰報曆',
     desc: '掌握考試倒數／正數天數與每日備考行程。',
     icon: CalendarDays,
+    imageSrc: '/buildings/calendar.png',
     accent: 'from-stone-50 to-[#fffdf7]',
   },
 ];
 
 export default function HallScene({
-  normalizedLawLibrary = [],
-  lawsGroupedBySubject = {},
-  activeHallSubject,
-  setActiveHallSubject,
   syncStatus = '',
   wrongCount = 0,
-  onOpenLawDirectly,
   onNavigateScene,
   onOpenDrawer,
 }) {
   const [selectedPreviewKey, setSelectedPreviewKey] = useState('notes');
+  const [brokenImages, setBrokenImages] = useState({});
 
   const nowLabel = useMemo(() => {
     const d = new Date();
@@ -95,9 +97,6 @@ export default function HallScene({
     const mm = String(d.getMinutes()).padStart(2, '0');
     return `${y}年${m}月${day}日 ${hh}:${mm}`;
   }, []);
-
-  const currentSubjectLaws =
-    lawsGroupedBySubject?.[activeHallSubject] || normalizedLawLibrary;
 
   const activePreviewCard =
     HALL_BUILDINGS.find((b) => b.key === selectedPreviewKey) ||
@@ -151,6 +150,8 @@ export default function HallScene({
         {HALL_BUILDINGS.map((b) => {
           const Icon = b.icon;
           const isSelectedPreview = selectedPreviewKey === b.key;
+          const showImg = Boolean(b.imageSrc) && !brokenImages[b.key];
+
           return (
             <div
               key={b.key}
@@ -161,7 +162,7 @@ export default function HallScene({
                   : 'border-amber-900/15 hover:border-amber-700/40'
               }`}
             >
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="rounded-full bg-amber-900 px-2.5 py-0.5 text-[11px] font-black text-amber-50">
                     {b.badge}
@@ -172,6 +173,19 @@ export default function HallScene({
                     </span>
                   )}
                 </div>
+
+                {showImg && (
+                  <div className="flex h-28 w-full items-center justify-center overflow-hidden rounded-2xl border border-amber-900/10 bg-white/80 p-2">
+                    <img
+                      src={b.imageSrc}
+                      alt={`${b.title}建築圖示`}
+                      onError={() =>
+                        setBrokenImages((prev) => ({ ...prev, [b.key]: true }))
+                      }
+                      className="h-full w-auto max-w-full object-contain"
+                    />
+                  </div>
+                )}
 
                 <div className="flex items-center gap-2 text-base sm:text-lg font-black text-amber-950">
                   <Icon className="h-5 w-5 text-amber-800 shrink-0" />
@@ -224,48 +238,6 @@ export default function HallScene({
           <ArrowRight className="h-3.5 w-3.5 shrink-0" />
         </button>
       </div>
-
-      {/* 四大考科典籍快速直達 */}
-      <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-3.5">
-        <div className="text-sm sm:text-base font-black text-amber-950">
-          四大專業考科典籍直達
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {CORE_SUBJECTS.map((subj) => (
-            <button
-              key={subj}
-              type="button"
-              onClick={() => setActiveHallSubject?.(subj)}
-              className={`min-h-[34px] rounded-xl px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                activeHallSubject === subj
-                  ? 'bg-amber-900 text-amber-50'
-                  : 'bg-[#fffaf0] text-stone-800 border border-amber-900/15 hover:bg-amber-100/70'
-              }`}
-            >
-              {subj}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {currentSubjectLaws.map((law) => (
-            <button
-              key={law.id}
-              type="button"
-              onClick={() => onOpenLawDirectly?.(law.id)}
-              className="rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-3.5 text-left hover:border-amber-700 hover:bg-amber-50/70 transition cursor-pointer flex items-center justify-between gap-2"
-            >
-              <span className="text-xs sm:text-sm font-black text-stone-900 leading-snug">
-                {law.name}
-              </span>
-              <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900 whitespace-nowrap">
-                {getDisplayArticleCount(law)} 條次
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }
