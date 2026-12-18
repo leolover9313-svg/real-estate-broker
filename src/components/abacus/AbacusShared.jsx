@@ -7,7 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   ShieldAlert,
-  FileWarning,
+  ShieldCheck,
 } from 'lucide-react';
 import { TAX_CONFIG } from '../../config/taxConfig.js';
 import {
@@ -104,64 +104,109 @@ export function ErrorNotice({ errors = [] }) {
   );
 }
 
-export function TaxRiskAlertBlock({ risks = [] }) {
-  if (!Array.isArray(risks) || risks.length === 0) return null;
-  return (
-    <div className="rounded-2xl border border-amber-800/20 bg-[#fffdf7] p-3.5 space-y-1.5 min-w-0">
-      <div className="flex items-center gap-1.5 text-xs font-black text-amber-950">
-        <FileWarning className="h-4 w-4 text-amber-800 shrink-0" />
-        <span>可能發生的稅務狀況（免徵／不課徵／追繳提醒）</span>
-      </div>
-      <ul className="list-disc pl-5 text-[11px] sm:text-xs text-stone-700 space-y-1 leading-relaxed">
-        {risks.map((item, idx) => (
-          <li key={idx}>{item}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-export function NewTownReductionControl({
-  enabled = false,
-  setEnabled,
-  yearIndex = 1,
-  setYearIndex,
+/**
+ * 各計算機內建：新市鎮條例減徵開關 + 得申請不課徵／免徵／追繳提醒
+ */
+export function TaxSpecialRulesPanel({
+  showNewTownToggle = false,
+  newTownEnabled = false,
+  setNewTownEnabled,
+  newTownYear = 1,
+  setNewTownYear,
+  nonTaxableItems = [],
+  exemptItems = [],
+  riskItems = [],
+  lawRef = '',
 }) {
   return (
-    <div className="rounded-2xl border border-emerald-700/25 bg-emerald-50/50 p-3.5 space-y-2">
+    <div className="rounded-2xl border border-emerald-700/25 bg-emerald-50/40 p-3.5 space-y-3 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="inline-flex items-center gap-2 text-xs font-black text-emerald-950 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled?.(e.target.checked)}
-          />
-          <span>套用《新市鎮開發條例》5 年遞減減免（房屋／地價／契稅）</span>
-        </label>
-        <span className="text-[10px] font-bold text-emerald-900">
-          {TAX_CONFIG.newTownReduction.lawRef}
-        </span>
+        <div className="inline-flex items-center gap-1.5 text-xs font-black text-emerald-950">
+          <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0" />
+          <span>新市鎮減徵、得申請不課徵、免徵與稅務狀況檢核</span>
+        </div>
+        {lawRef && (
+          <span className="text-[10px] font-bold text-emerald-900 break-words">
+            {lawRef}
+          </span>
+        )}
       </div>
 
-      {enabled && (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
-          <select
-            value={yearIndex}
-            onChange={(e) => setYearIndex?.(Number(e.target.value))}
-            className="min-h-[40px] rounded-xl border border-emerald-700/30 bg-white px-3 text-xs font-black text-emerald-950"
-          >
-            <option value={1}>取得使照第 1 年（免徵 100%）</option>
-            <option value={2}>取得使照第 2 年（減徵 80%）</option>
-            <option value={3}>取得使照第 3 年（減徵 60%）</option>
-            <option value={4}>取得使照第 4 年（減徵 40%）</option>
-            <option value={5}>取得使照第 5 年（減徵 20%）</option>
-            <option value={6}>第 6 年起（恢復全額課徵）</option>
-          </select>
-          <span className="text-[11px] text-emerald-900/90 leading-snug">
-            {TAX_CONFIG.newTownReduction.notice}
-          </span>
+      {showNewTownToggle && (
+        <div className="rounded-xl border border-emerald-700/20 bg-white p-3 space-y-2">
+          <label className="inline-flex items-center gap-2 text-xs font-black text-emerald-950 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={newTownEnabled}
+              onChange={(e) => setNewTownEnabled?.(e.target.checked)}
+            />
+            <span>
+              套用《新市鎮開發條例》第 25 條 5 年遞減減免（第 1 年免徵、第 2～5 年減 80/60/40/20%）
+            </span>
+          </label>
+
+          {newTownEnabled && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <select
+                value={newTownYear}
+                onChange={(e) => setNewTownYear?.(Number(e.target.value))}
+                className="min-h-[40px] rounded-xl border border-emerald-700/30 bg-[#fffdf9] px-3 text-xs font-black text-emerald-950"
+              >
+                <option value={1}>取得使照第 1 年（免徵 100%）</option>
+                <option value={2}>取得使照第 2 年（減徵 80%）</option>
+                <option value={3}>取得使照第 3 年（減徵 60%）</option>
+                <option value={4}>取得使照第 4 年（減徵 40%）</option>
+                <option value={5}>取得使照第 5 年（減徵 20%）</option>
+                <option value={6}>第 6 年起（恢復全額課徵）</option>
+              </select>
+              <span className="text-[11px] text-stone-600 leading-snug">
+                {TAX_CONFIG.newTownReduction.notice}
+              </span>
+            </div>
+          )}
         </div>
       )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px] leading-relaxed">
+        <div className="rounded-xl border border-sky-200 bg-white p-2.5 space-y-1">
+          <div className="font-black text-sky-900">得申請不課徵／不計入</div>
+          {nonTaxableItems.length ? (
+            <ul className="list-disc pl-4 text-stone-700 space-y-0.5">
+              {nonTaxableItems.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ul>
+          ) : (
+            <div className="text-stone-500">本稅目無獨立不課徵態樣，詳見總覽。</div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-emerald-200 bg-white p-2.5 space-y-1">
+          <div className="font-black text-emerald-900">免徵／停徵／減徵態樣</div>
+          {exemptItems.length ? (
+            <ul className="list-disc pl-4 text-stone-700 space-y-0.5">
+              {exemptItems.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ul>
+          ) : (
+            <div className="text-stone-500">依各縣市或特別法公告認定。</div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-amber-300 bg-white p-2.5 space-y-1">
+          <div className="font-black text-amber-950">可能發生的稅務狀況／追繳</div>
+          {riskItems.length ? (
+            <ul className="list-disc pl-4 text-stone-700 space-y-0.5">
+              {riskItems.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ul>
+          ) : (
+            <div className="text-stone-500">請對照最新法規與核定通知。</div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -330,7 +375,6 @@ export function ResultBox({
   effectiveLabel,
   taxType,
   taxAmount,
-  taxRisks = [],
 }) {
   return (
     <div className="space-y-3 min-w-0">
@@ -360,8 +404,6 @@ export function ResultBox({
           <span>{TAX_CONFIG.disclaimer}</span>
         </div>
       </div>
-
-      <TaxRiskAlertBlock risks={taxRisks} />
 
       {taxType && typeof taxAmount === 'number' && (
         <LatePenaltyBlock taxType={taxType} taxAmount={taxAmount} />
