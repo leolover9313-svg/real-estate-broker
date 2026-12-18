@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
 import * as questionBankModule from '../../data/questions/index.js';
+import ConfirmDialog from './ConfirmDialog.jsx';
 
 const QUESTION_COUNT_OPTIONS = [10, 25, 50];
 const FIRST_QUESTION_READ_BONUS_SECONDS = 10;
@@ -153,6 +154,7 @@ export default function PracticeScene({
   const [activeSeconds, setActiveSeconds] = useState(0);
   const [selectedYear, setSelectedYear] = useState('全部年度');
   const [submitted, setSubmitted] = useState(false);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const questionCardRefs = useRef({});
 
   useEffect(() => {
@@ -265,6 +267,7 @@ export default function PracticeScene({
     setHasFirstAnswerStarted(false);
     setActiveSeconds(0);
     setSubmitted(false);
+    setConfirmSubmitOpen(false);
     if (typeof nextSeed === 'number') {
       setDrawSeed(nextSeed);
     }
@@ -322,17 +325,7 @@ export default function PracticeScene({
     }
   };
 
-  const handleSubmitOrRestart = () => {
-    if (submitted) {
-      resetSessionState({ nextSeed: drawSeed + 1 });
-      return;
-    }
-    if (summaryStats.unanswered > 0) {
-      const ok = window.confirm(
-        `還有 ${summaryStats.unanswered} 題未答，確定交卷？`
-      );
-      if (!ok) return;
-    }
+  const finalizeSubmit = () => {
     setSubmitted(true);
     if (questionCount === 25 && totalCount >= 25 && summaryStats.unanswered === 0) {
       onComplete25QuizScore?.(selectedSubject, summaryStats.score);
@@ -340,6 +333,18 @@ export default function PracticeScene({
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  };
+
+  const handleSubmitOrRestart = () => {
+    if (submitted) {
+      resetSessionState({ nextSeed: drawSeed + 1 });
+      return;
+    }
+    if (summaryStats.unanswered > 0) {
+      setConfirmSubmitOpen(true);
+      return;
+    }
+    finalizeSubmit();
   };
 
   const handleOptionClick = async (q, qKey, optIdx) => {
@@ -354,6 +359,20 @@ export default function PracticeScene({
 
   return (
     <div className="space-y-4">
+      <ConfirmDialog
+        open={confirmSubmitOpen}
+        title="尚未作答完畢"
+        message={`還有 ${summaryStats.unanswered} 題未答，確定交卷嗎？`}
+        confirmText="確定交卷"
+        cancelText="繼續作答"
+        danger={false}
+        onCancel={() => setConfirmSubmitOpen(false)}
+        onConfirm={() => {
+          setConfirmSubmitOpen(false);
+          finalizeSubmit();
+        }}
+      />
+
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex items-center gap-2 border-b border-amber-900/10 pb-3">
           <Swords className="h-5 w-5 text-amber-800 shrink-0" />
