@@ -64,10 +64,10 @@ const HALL_BUILDINGS = [
     haloClass: 'bg-emerald-300/40 ring-4 ring-emerald-400/25',
   },
   {
-    key: 'notes',
-    badge: '掌門書齋',
-    title: '隨身秘笈',
-    desc: '四大考科獨立秘笈筆記與分筆整理，重點隨時累積。',
+    key: 'lecture',
+    badge: '十章附錄精讀',
+    title: '御覽講堂',
+    desc: '土地法與稅法講義精讀，搭配五色眉註、滑動表格與範例題遮罩。',
     icon: ScrollText,
     imageSrc: '/buildings/notes.png',
     frameClass: 'from-amber-100/80 via-[#f7efe0] to-amber-50/70 border-amber-900/15',
@@ -81,7 +81,7 @@ export default function HallScene({
   onNavigateScene,
   onOpenDrawer,
 }) {
-  const [selectedPreviewKey, setSelectedPreviewKey] = useState('notes');
+  const [selectedPreviewKey, setSelectedPreviewKey] = useState('lecture');
   const [brokenImages, setBrokenImages] = useState({});
 
   const nowLabel = useMemo(() => {
@@ -181,7 +181,7 @@ export default function HallScene({
                       }
                       className="qbro-building-breathe relative z-10 h-full w-full object-contain transition-transform duration-300 group-hover:scale-110"
                     />
-                    {b.key === 'notes' && syncStatus && (
+                    {b.key === 'lecture' && syncStatus && (
                       <span className="absolute bottom-2.5 right-2.5 z-20 rounded-full border border-amber-900/15 bg-white/95 px-2.5 py-0.5 text-[11px] font-bold text-stone-700 shadow-2xs">
                         {syncStatus}
                       </span>
