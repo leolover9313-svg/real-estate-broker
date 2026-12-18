@@ -47,9 +47,24 @@ export const TAX_CONFIG = {
       items: [
         { key: 'rentalTax', label: '11. 租賃所得稅' },
         { key: 'appraisal', label: '12. 估價四大法' },
+        { key: 'exemptions', label: '13. 減免／不課徵／免徵' },
       ],
     },
   ],
+
+  newTownReduction: {
+    // 取得使用執照後第 1～5 年減免比例（第 6 年起為 0）
+    ratesByYear: {
+      1: 1.0,
+      2: 0.8,
+      3: 0.6,
+      4: 0.4,
+      5: 0.2,
+    },
+    notice:
+      '新市鎮特定區內建築物興建完成後，房屋稅、地價稅及買賣契稅適用 5 年遞減減免；第 6 年起恢復全額課徵（需依當地稅捐機關公告及申請規定為準）。',
+    lawRef: '新市鎮開發條例第 25 條',
+  },
 
   latePenalty: {
     surchargeStepDays: 3,
@@ -107,7 +122,7 @@ export const TAX_CONFIG = {
   houseTax2: {
     singleSelfUseRate: 0.01,
     selfUseRate: 0.012,
-    rentalOrPublicRate: 0.015, // 出租申報達租金標準／公益出租人等優惠參考 1.5%
+    rentalOrPublicRate: 0.015,
     commercialRate: 0.03,
     nonSelfUseTiers: {
       low: [0.02, 0.024, 0.028, 0.032, 0.036, 0.042, 0.048],
