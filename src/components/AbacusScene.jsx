@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Calculator,
   AlertTriangle,
@@ -107,9 +107,7 @@ function MoneyField({
         value={displayValue}
         placeholder={placeholder}
         onChange={(e) => {
-          const rawInput = e.target.value;
-          // 允許數字、小數點與負號，移除其他字元
-          const sanitized = rawInput.replace(/[^0-9.-]/g, '');
+          const sanitized = e.target.value.replace(/[^0-9.-]/g, '');
           onChange?.(sanitized);
         }}
         className={`w-full min-h-[40px] rounded-xl border px-3 py-2 text-sm font-bold focus:outline-none ${
@@ -157,61 +155,40 @@ function ResultYearBanner({ note = '' }) {
 export default function AbacusScene({
   abacusTab = 'landTax',
   setAbacusTab,
-  landTaxMode = 'progressive',
-  setLandTaxMode,
-  taxableLandValue = '10000000',
-  setTaxableLandValue,
-  startingUnitValue = '1000000',
-  setStartingUnitValue,
-  currentLandValue = '15000000',
-  setCurrentLandValue,
-  prevLandValue = '10000000',
-  setPrevLandValue,
-  landValueTaxMode = 'onceLife10',
-  setLandValueTaxMode,
-  longHoldReduction = '0',
-  setLongHoldReduction,
-  deedBaseValue = '5000000',
-  setDeedBaseValue,
-  deedRate = '0.06',
-  setDeedRate,
-  salePrice = '18000000',
-  setSalePrice,
-  buyCost = '12000000',
-  setBuyCost,
-  transferExpense = '800000',
-  setTransferExpense,
-  incomeTaxMode = '0.35',
-  setIncomeTaxMode,
-  houseCurrentValue = '2000000',
-  setHouseCurrentValue,
-  houseTaxRate = '0.032',
-  setHouseTaxRate,
-  costNew = '8000000',
-  setCostNew,
-  elapsedYears = '10',
-  setElapsedYears,
-  totalLifeYears = '50',
-  setTotalLifeYears,
-  netIncome = '600000',
-  setNetIncome,
-  capRate = '0.025',
-  setCapRate,
-  compPrice = '12000000',
-  setCompPrice,
-  adjFactor = '1.05',
-  setAdjFactor,
-  devTotalSales = '100000000',
-  setDevTotalSales,
-  devDirectCost = '45000000',
-  setDevDirectCost,
-  devIndirectCost = '8000000',
-  setDevIndirectCost,
-  devInterestRate = '0.04',
-  setDevInterestRate,
-  devProfitRate = '0.15',
-  setDevProfitRate,
 }) {
+  const [landTaxMode, setLandTaxMode] = useState('progressive');
+  const [taxableLandValue, setTaxableLandValue] = useState('10000000');
+  const [startingUnitValue, setStartingUnitValue] = useState('1000000');
+
+  const [currentLandValue, setCurrentLandValue] = useState('15000000');
+  const [prevLandValue, setPrevLandValue] = useState('10000000');
+  const [landValueTaxMode, setLandValueTaxMode] = useState('onceLife10');
+  const [longHoldReduction, setLongHoldReduction] = useState('0');
+
+  const [deedBaseValue, setDeedBaseValue] = useState('5000000');
+  const [deedRate, setDeedRate] = useState('0.06');
+
+  const [salePrice, setSalePrice] = useState('18000000');
+  const [buyCost, setBuyCost] = useState('12000000');
+  const [transferExpense, setTransferExpense] = useState('800000');
+  const [incomeTaxMode, setIncomeTaxMode] = useState('0.35');
+
+  const [houseCurrentValue, setHouseCurrentValue] = useState('2000000');
+  const [houseTaxRate, setHouseTaxRate] = useState('0.032');
+
+  const [costNew, setCostNew] = useState('8000000');
+  const [elapsedYears, setElapsedYears] = useState('10');
+  const [totalLifeYears, setTotalLifeYears] = useState('50');
+  const [netIncome, setNetIncome] = useState('600000');
+  const [capRate, setCapRate] = useState('0.025');
+  const [compPrice, setCompPrice] = useState('12000000');
+  const [adjFactor, setAdjFactor] = useState('1.05');
+  const [devTotalSales, setDevTotalSales] = useState('100000000');
+  const [devDirectCost, setDevDirectCost] = useState('45000000');
+  const [devIndirectCost, setDevIndirectCost] = useState('8000000');
+  const [devInterestRate, setDevInterestRate] = useState('0.04');
+  const [devProfitRate, setDevProfitRate] = useState('0.15');
+
   const tabs = [
     { key: 'landTax', label: '地價稅' },
     { key: 'landValueTax', label: '土地增值稅' },
@@ -221,7 +198,6 @@ export default function AbacusScene({
     { key: 'appraisal', label: '估價四大法' },
   ];
 
-  // 1. 地價稅計算
   const landTaxCalc = useMemo(() => {
     const tv = parseNumericValue(taxableLandValue);
     const base = parseNumericValue(startingUnitValue);
@@ -278,7 +254,6 @@ export default function AbacusScene({
     };
   }, [taxableLandValue, startingUnitValue, landTaxMode]);
 
-  // 2. 土地增值稅計算
   const landValueTaxCalc = useMemo(() => {
     const cur = parseNumericValue(currentLandValue);
     const prev = parseNumericValue(prevLandValue);
@@ -317,17 +292,15 @@ export default function AbacusScene({
         landValueTaxMode === 'onceLife10'
           ? '一生一次自用住宅用地稅率 10%'
           : '一生一屋自用住宅用地稅率 10%';
+    } else if (netGain <= safePrev) {
+      tax = netGain * 0.2;
+      detail = '一般用地第一級稅率 20%（漲價倍數未逾 1 倍）';
+    } else if (netGain <= safePrev * 2) {
+      tax = netGain * 0.3 - safePrev * 0.1;
+      detail = '一般用地第二級稅率 30%（漲價倍數逾 1 倍未達 2 倍）';
     } else {
-      if (netGain <= safePrev) {
-        tax = netGain * 0.2;
-        detail = '一般用地第一級稅率 20%（漲價倍數未逾 1 倍）';
-      } else if (netGain <= safePrev * 2) {
-        tax = netGain * 0.3 - safePrev * 0.1;
-        detail = '一般用地第二級稅率 30%（漲價倍數逾 1 倍未達 2 倍）';
-      } else {
-        tax = netGain * 0.4 - safePrev * 0.3;
-        detail = '一般用地第三級稅率 40%（漲價倍數逾 2 倍）';
-      }
+      tax = netGain * 0.4 - safePrev * 0.3;
+      detail = '一般用地第三級稅率 40%（漲價倍數逾 2 倍）';
     }
 
     return {
@@ -338,24 +311,15 @@ export default function AbacusScene({
     };
   }, [currentLandValue, prevLandValue, longHoldReduction, landValueTaxMode]);
 
-  // 3. 契稅計算
   const deedTaxCalc = useMemo(() => {
     const base = parseNumericValue(deedBaseValue);
     const rate = Number(deedRate) || 0.06;
     if (Number.isFinite(base) && base < 0) {
-      return {
-        error: '契稅課稅現值不可為負數，請修正後再查看計算結果。',
-        tax: null,
-      };
+      return { error: '契稅課稅現值不可為負數，請修正後再查看計算結果。', tax: null };
     }
-    const safeBase = Number.isFinite(base) ? base : 0;
-    return {
-      error: '',
-      tax: safeBase * rate,
-    };
+    return { error: '', tax: (Number.isFinite(base) ? base : 0) * rate };
   }, [deedBaseValue, deedRate]);
 
-  // 4. 房地合一稅計算
   const incomeTaxCalc = useMemo(() => {
     const sp = parseNumericValue(salePrice);
     const bc = parseNumericValue(buyCost);
@@ -375,35 +339,24 @@ export default function AbacusScene({
       };
     }
 
-    const safeSp = Number.isFinite(sp) ? sp : 0;
-    const safeBc = Number.isFinite(bc) ? bc : 0;
-    const safeTe = Number.isFinite(te) ? te : 0;
-    const profit = Math.max(0, safeSp - safeBc - safeTe);
-    return {
-      error: '',
-      profit,
-      tax: profit * rate,
-    };
+    const profit = Math.max(
+      0,
+      (Number.isFinite(sp) ? sp : 0) -
+        (Number.isFinite(bc) ? bc : 0) -
+        (Number.isFinite(te) ? te : 0)
+    );
+    return { error: '', profit, tax: profit * rate };
   }, [salePrice, buyCost, transferExpense, incomeTaxMode]);
 
-  // 5. 房屋稅計算
   const houseTaxCalc = useMemo(() => {
     const hv = parseNumericValue(houseCurrentValue);
     const rate = Number(houseTaxRate) || 0.032;
     if (Number.isFinite(hv) && hv < 0) {
-      return {
-        error: '房屋現值不可為負數，請修正後再查看計算結果。',
-        tax: null,
-      };
+      return { error: '房屋現值不可為負數，請修正後再查看計算結果。', tax: null };
     }
-    const safeHv = Number.isFinite(hv) ? hv : 0;
-    return {
-      error: '',
-      tax: safeHv * rate,
-    };
+    return { error: '', tax: (Number.isFinite(hv) ? hv : 0) * rate };
   }, [houseCurrentValue, houseTaxRate]);
 
-  // 6. 估價四大法計算
   const appraisalCalc = useMemo(() => {
     const cn = parseNumericValue(costNew);
     const ey = parseNumericValue(elapsedYears);
@@ -448,18 +401,12 @@ export default function AbacusScene({
     const safeIc = Number.isFinite(ic) ? ic : 0;
 
     const depRatio = Math.min(1, safeEy / safeLy);
-    const costValue = Math.max(0, safeCn * (1 - depRatio));
-    const incomeValue = cr > 0 ? safeNi / cr : 0;
-    const compValue = safeCp * af;
-    const devLandValue =
-      (safeTs - safeDc - safeIc) / (1 + ir + pr);
-
     return {
       error: '',
-      costValue,
-      incomeValue,
-      compValue,
-      devLandValue,
+      costValue: Math.max(0, safeCn * (1 - depRatio)),
+      incomeValue: cr > 0 ? safeNi / cr : 0,
+      compValue: safeCp * af,
+      devLandValue: (safeTs - safeDc - safeIc) / (1 + ir + pr),
     };
   }, [
     costNew,
@@ -475,9 +422,6 @@ export default function AbacusScene({
     devInterestRate,
     devProfitRate,
   ]);
-
-  const isProgressiveDisabled = landTaxMode !== 'progressive';
-  const isLongHoldDisabled = landValueTaxMode !== 'general';
 
   return (
     <div className="space-y-4">
@@ -496,7 +440,6 @@ export default function AbacusScene({
           </span>
         </div>
 
-        {/* 計算項目切換 */}
         <div className="flex flex-wrap gap-1.5">
           {tabs.map((t) => (
             <button
@@ -514,13 +457,12 @@ export default function AbacusScene({
           ))}
         </div>
 
-        {/* 1. 地價稅 */}
         {abacusTab === 'landTax' && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setLandTaxMode?.('progressive')}
+                onClick={() => setLandTaxMode('progressive')}
                 className={`min-h-[34px] rounded-xl px-3 py-1.5 text-xs font-black cursor-pointer ${
                   landTaxMode === 'progressive'
                     ? 'bg-amber-800 text-amber-50'
@@ -531,7 +473,7 @@ export default function AbacusScene({
               </button>
               <button
                 type="button"
-                onClick={() => setLandTaxMode?.('selfUse2')}
+                onClick={() => setLandTaxMode('selfUse2')}
                 className={`min-h-[34px] rounded-xl px-3 py-1.5 text-xs font-black cursor-pointer ${
                   landTaxMode === 'selfUse2'
                     ? 'bg-amber-800 text-amber-50'
@@ -552,7 +494,7 @@ export default function AbacusScene({
                 label="累進起點地價（元）"
                 value={startingUnitValue}
                 onChange={setStartingUnitValue}
-                disabled={isProgressiveDisabled}
+                disabled={landTaxMode !== 'progressive'}
                 disabledReason="自用住宅 2‰ 模式不適用"
               />
             </div>
@@ -577,7 +519,6 @@ export default function AbacusScene({
           </div>
         )}
 
-        {/* 2. 土地增值稅 */}
         {abacusTab === 'landValueTax' && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
@@ -589,7 +530,7 @@ export default function AbacusScene({
                 <button
                   key={m.key}
                   type="button"
-                  onClick={() => setLandValueTaxMode?.(m.key)}
+                  onClick={() => setLandValueTaxMode(m.key)}
                   className={`min-h-[34px] rounded-xl px-3 py-1.5 text-xs font-black cursor-pointer ${
                     landValueTaxMode === m.key
                       ? 'bg-amber-800 text-amber-50'
@@ -616,7 +557,7 @@ export default function AbacusScene({
                 label="長期持有減徵金額（元）"
                 value={longHoldReduction}
                 onChange={setLongHoldReduction}
-                disabled={isLongHoldDisabled}
+                disabled={landValueTaxMode !== 'general'}
                 disabledReason="自用住宅 10% 模式不適用"
               />
             </div>
@@ -643,7 +584,6 @@ export default function AbacusScene({
           </div>
         )}
 
-        {/* 3. 契稅 */}
         {abacusTab === 'deedTax' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -658,7 +598,7 @@ export default function AbacusScene({
                 </label>
                 <select
                   value={deedRate}
-                  onChange={(e) => setDeedRate?.(e.target.value)}
+                  onChange={(e) => setDeedRate(e.target.value)}
                   className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold text-stone-900"
                 >
                   <option value="0.06">買賣／贈與／占有（6%）</option>
@@ -687,20 +627,11 @@ export default function AbacusScene({
           </div>
         )}
 
-        {/* 4. 房地合一稅 */}
         {abacusTab === 'incomeTax' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <MoneyField
-                label="成交價額（元）"
-                value={salePrice}
-                onChange={setSalePrice}
-              />
-              <MoneyField
-                label="取得成本（元）"
-                value={buyCost}
-                onChange={setBuyCost}
-              />
+              <MoneyField label="成交價額（元）" value={salePrice} onChange={setSalePrice} />
+              <MoneyField label="取得成本（元）" value={buyCost} onChange={setBuyCost} />
               <MoneyField
                 label="可減除移轉費用（元）"
                 value={transferExpense}
@@ -712,7 +643,7 @@ export default function AbacusScene({
                 </label>
                 <select
                   value={incomeTaxMode}
-                  onChange={(e) => setIncomeTaxMode?.(e.target.value)}
+                  onChange={(e) => setIncomeTaxMode(e.target.value)}
                   className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold text-stone-900"
                 >
                   <option value="0.45">持有 2 年以內（45%）</option>
@@ -745,7 +676,6 @@ export default function AbacusScene({
           </div>
         )}
 
-        {/* 5. 房屋稅 */}
         {abacusTab === 'houseTax' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -760,7 +690,7 @@ export default function AbacusScene({
                 </label>
                 <select
                   value={houseTaxRate}
-                  onChange={(e) => setHouseTaxRate?.(e.target.value)}
+                  onChange={(e) => setHouseTaxRate(e.target.value)}
                   className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold text-stone-900"
                 >
                   <option value="0.012">住家用自住／公益出租（1.2%）</option>
@@ -790,60 +720,25 @@ export default function AbacusScene({
           </div>
         )}
 
-        {/* 6. 估價四大法 */}
         {abacusTab === 'appraisal' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <MoneyField
-                label="建物重置成本（元）"
-                value={costNew}
-                onChange={setCostNew}
-              />
-              <MoneyField
-                label="經過年數（年）"
-                value={elapsedYears}
-                onChange={setElapsedYears}
-              />
-              <MoneyField
-                label="經濟耐用年數（年）"
-                value={totalLifeYears}
-                onChange={setTotalLifeYears}
-              />
-              <MoneyField
-                label="建物淨收益（元／年）"
-                value={netIncome}
-                onChange={setNetIncome}
-              />
-              <MoneyField
-                label="比較標的價格（元）"
-                value={compPrice}
-                onChange={setCompPrice}
-              />
-              <MoneyField
-                label="開發後總銷售金額（元）"
-                value={devTotalSales}
-                onChange={setDevTotalSales}
-              />
-              <MoneyField
-                label="直接成本（元）"
-                value={devDirectCost}
-                onChange={setDevDirectCost}
-              />
-              <MoneyField
-                label="間接成本（元）"
-                value={devIndirectCost}
-                onChange={setDevIndirectCost}
-              />
+              <MoneyField label="建物重置成本（元）" value={costNew} onChange={setCostNew} />
+              <MoneyField label="經過年數（年）" value={elapsedYears} onChange={setElapsedYears} />
+              <MoneyField label="經濟耐用年數（年）" value={totalLifeYears} onChange={setTotalLifeYears} />
+              <MoneyField label="建物淨收益（元／年）" value={netIncome} onChange={setNetIncome} />
+              <MoneyField label="比較標的價格（元）" value={compPrice} onChange={setCompPrice} />
+              <MoneyField label="開發後總銷售金額（元）" value={devTotalSales} onChange={setDevTotalSales} />
+              <MoneyField label="直接成本（元）" value={devDirectCost} onChange={setDevDirectCost} />
+              <MoneyField label="間接成本（元）" value={devIndirectCost} onChange={setDevIndirectCost} />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-3.5 space-y-1.5">
-                <label className="text-xs font-black text-amber-950">
-                  收益資本化率
-                </label>
+                <label className="text-xs font-black text-amber-950">收益資本化率</label>
                 <select
                   value={capRate}
-                  onChange={(e) => setCapRate?.(e.target.value)}
+                  onChange={(e) => setCapRate(e.target.value)}
                   className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold text-stone-900"
                 >
                   <option value="0.02">2.0%</option>
@@ -854,12 +749,10 @@ export default function AbacusScene({
               </div>
 
               <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-3.5 space-y-1.5">
-                <label className="text-xs font-black text-amber-950">
-                  比較法調整係數
-                </label>
+                <label className="text-xs font-black text-amber-950">比較法調整係數</label>
                 <select
                   value={adjFactor}
-                  onChange={(e) => setAdjFactor?.(e.target.value)}
+                  onChange={(e) => setAdjFactor(e.target.value)}
                   className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold text-stone-900"
                 >
                   <option value="0.95">0.95（-5%）</option>
@@ -870,12 +763,10 @@ export default function AbacusScene({
               </div>
 
               <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-3.5 space-y-1.5">
-                <label className="text-xs font-black text-amber-950">
-                  開發分析利潤率
-                </label>
+                <label className="text-xs font-black text-amber-950">開發分析利潤率</label>
                 <select
                   value={devProfitRate}
-                  onChange={(e) => setDevProfitRate?.(e.target.value)}
+                  onChange={(e) => setDevProfitRate(e.target.value)}
                   className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold text-stone-900"
                 >
                   <option value="0.1">10%</option>
