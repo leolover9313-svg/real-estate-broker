@@ -1,56 +1,18 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@layer base {
-  html {
-    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
-    -webkit-text-size-adjust: 100%;
-    scroll-behavior: smooth;
-  }
-
-  body {
-    margin: 0;
-    background-color: #fbf6ea;
-    color: #292524;
-    overflow-x: hidden;
-    word-break: normal;
-    overflow-wrap: break-word;
-    line-height: 1.55;
-  }
-
-  button, input, select, textarea {
-    font-family: inherit;
-  }
-}
-
-@media (max-width: 640px) {
-  body {
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
-  }
-
-  h1, h2, h3, h4, p, span, div, button, label {
-    word-break: normal;
-    overflow-wrap: break-word;
-  }
-
-  button {
-    max-width: 100%;
-  }
-}
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  /* 防隨手複製：停用非輸入區文字選取，保留輸入框與編輯區正常操作 */
-body {
+/* 防隨手複製：預設停用非輸入區文字選取，保留輸入框與編輯區正常操作 */
+body:not(.allow-copy-mode) {
   -webkit-user-select: none;
   -moz-user-select: none;
   -ms-user-select: none;
   user-select: none;
+}
+
+body.allow-copy-mode {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
 }
 
 input,
@@ -61,6 +23,19 @@ textarea,
   -ms-user-select: text !important;
   user-select: text !important;
 }
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
+
+@keyframes watermarkDrift {
+  0% {
+    transform: translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: translate3d(-18px, 12px, 0);
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0);
+  }
+}
+
+.qbro-watermark-drift {
+  animation: watermarkDrift 12s ease-in-out infinite;
 }
