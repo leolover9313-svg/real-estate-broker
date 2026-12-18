@@ -30,7 +30,6 @@ import {
   buildNormalizedLawLibrary,
 } from './utils/lawLibrary.js';
 import {
-  BUILT_IN_SUBJECT_NOTEBOOKS,
   loadGuestLocalData,
   normalizeNotebooksWithBuiltIns,
 } from './utils/notebookStorage.js';
@@ -191,7 +190,6 @@ export default function App() {
   const [allowUserCopy, setAllowUserCopy] = useState(false);
   const [allowUserScreenshot, setAllowUserScreenshot] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
-  const [nearFooter, setNearFooter] = useState(false);
   const scrollStopTimerRef = useRef(null);
   const [scene, setScene] = useState('hall');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -249,24 +247,23 @@ export default function App() {
       }
       const docEl = document.documentElement;
       const threshold = Math.max(240, Number(window.innerHeight) || 640);
-      const y =
-        window.scrollY ||
-        window.pageYOffset ||
-        docEl?.scrollTop ||
-        document.body?.scrollTop ||
-        0;
-      const scrollHeight = Math.max(docEl?.scrollHeight || 0, document.body?.scrollHeight || 0);
-      const distanceToBottom = scrollHeight - (y + (window.innerHeight || 0));
-      setNearFooter(distanceToBottom < 160);
+      const y = Math.max(
+        window.scrollY || 0,
+        window.pageYOffset || 0,
+        docEl?.scrollTop || 0,
+        document.body?.scrollTop || 0
+      );
 
-      setShowScrollTop(false);
       if (scrollStopTimerRef.current) clearTimeout(scrollStopTimerRef.current);
       if (y > threshold) {
         scrollStopTimerRef.current = setTimeout(() => {
           if (!drawerOpen) setShowScrollTop(true);
-        }, 280);
+        }, 120);
+      } else {
+        setShowScrollTop(false);
       }
     };
+
     window.addEventListener('scroll', evaluate, { passive: true });
     document.addEventListener('scroll', evaluate, { passive: true });
     window.addEventListener('resize', evaluate, { passive: true });
@@ -698,7 +695,7 @@ export default function App() {
         </div>
       )}
 
-      {showScrollTop && !drawerOpen && !nearFooter && (
+      {showScrollTop && !drawerOpen && (
         <button
           type="button"
           onClick={scrollToTopSmooth}
