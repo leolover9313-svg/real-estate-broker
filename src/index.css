@@ -41,3 +41,18 @@ textarea,
 .qbro-watermark-drift {
   animation: watermarkDrift 12s ease-in-out infinite;
 }
+
+@keyframes buildingAuraPulse {
+  0%, 100% {
+    transform: scale(1) translateY(0px);
+    filter: drop-shadow(0 8px 16px rgba(180, 83, 9, 0.22));
+  }
+  50% {
+    transform: scale(1.045) translateY(-3px);
+    filter: drop-shadow(0 12px 24px rgba(217, 119, 6, 0.38));
+  }
+}
+
+.qbro-building-hero {
+  animation: buildingAuraPulse 3.6s ease-in-out infinite;
+}
