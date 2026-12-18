@@ -2000,16 +2000,16 @@ export default function App() {
         </div>
       )}
 
-      <header className="sticky top-0 z-40 border-b-2 border-amber-900/20 bg-[#f5ebd6]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-2.5 sm:px-4 py-2 sm:py-3">
-          {/* 第一行：手機直屏專注顯示「選單＋菜鳥私塾完整標題＋登入／登出」；桌機維持單行 */}
+      <header className="sticky top-0 z-40 border-b-2 border-amber-900/25 bg-gradient-to-r from-[#f7ebd2] via-[#fff8e8] to-[#f4e4c1] shadow-sm backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-2.5 sm:px-4 py-2.5 sm:py-3">
+          {/* 第一行：手機直屏保留天秤徽章與「菜鳥私塾．必勝練功」氣勢 */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="開啟園區導覽選單"
-                className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/25 bg-white text-amber-950 shadow-sm hover:bg-amber-50 cursor-pointer"
+                className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-900/30 bg-white text-amber-950 shadow-xs hover:bg-amber-50 cursor-pointer"
               >
                 <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
               </button>
@@ -2019,13 +2019,16 @@ export default function App() {
                 onClick={() => navigateScene('hall')}
                 className="flex items-center gap-2 text-left min-w-0 cursor-pointer"
               >
-                <div className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-900 bg-amber-500 text-white shadow-sm">
-                  <Scale className="h-6 w-6" />
+                <div className="flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-amber-950 bg-gradient-to-br from-amber-500 to-amber-700 text-white shadow-sm">
+                  <Scale className="h-4 w-4 sm:h-6 sm:w-6" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="sm:hidden text-base font-black text-amber-950 leading-tight whitespace-nowrap">
+                    <span className="sm:hidden text-sm font-black tracking-tight text-amber-950 leading-tight whitespace-nowrap">
                       菜鳥私塾
+                    </span>
+                    <span className="sm:hidden rounded-md bg-amber-900 px-1.5 py-0.5 text-[10px] font-black text-amber-50 whitespace-nowrap">
+                      必勝登榜
                     </span>
                     <span className="hidden sm:inline truncate text-lg font-extrabold text-amber-950 leading-tight">
                       菜鳥私塾．不動產經紀人練功房
@@ -2042,7 +2045,6 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {/* 桌機版顯示於第一行右側 */}
               <div className="hidden sm:flex items-center gap-1.5">
                 {topEarnedBadge && (
                   <button
@@ -2107,7 +2109,7 @@ export default function App() {
                   type="button"
                   onClick={handleGoogleLogout}
                   title={`已登入：${user.displayName || user.email}（點此登出）`}
-                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100 whitespace-nowrap shrink-0"
+                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2.5 py-1 text-xs font-bold text-stone-700 hover:bg-stone-100 whitespace-nowrap shrink-0"
                 >
                   <LogOut className="h-3.5 w-3.5 shrink-0" />
                   <span>登出</span>
@@ -2117,7 +2119,7 @@ export default function App() {
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={loginBusy}
-                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl bg-amber-800 px-3 py-1 text-xs font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60 whitespace-nowrap shrink-0"
+                  className="min-h-[34px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-xl bg-amber-900 px-3 py-1 text-xs font-black text-white shadow-sm hover:bg-amber-950 disabled:opacity-60 whitespace-nowrap shrink-0"
                 >
                   <LogIn className="h-3.5 w-3.5 shrink-0" />
                   <span>{loginBusy ? '登入中' : '登入'}</span>
@@ -2126,7 +2128,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* 第二行（僅手機直屏顯示）：簽到、倒數考日、金鑰、錯題移至此行，避免擠掉菜鳥私塾名稱 */}
+          {/* 第二行（僅手機直屏顯示）：簽到、倒數考日、金鑰、錯題 */}
           <div className="sm:hidden flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
             <button
               type="button"
