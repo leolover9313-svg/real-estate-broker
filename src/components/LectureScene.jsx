@@ -4,12 +4,12 @@ import { LECTURE_MD } from '../../data/lectureLandTax.js';
 
 // ---------- 解析：## 切章，### 切段 ----------
 function parseChapters(md) {
-  const parts = md.split(/^## /m).slice(1);
+  const parts = md.split(/^# /m).slice(2); // 第一段是講義總標題，跳過
   return parts.map((part, i) => {
     const nl = part.indexOf('\n');
     const title = part.slice(0, nl).trim();
     const body = part.slice(nl + 1);
-    const secParts = body.split(/^### /m);
+    const secParts = body.split(/^## /m);
     const intro = secParts[0].trim();
     const sections = secParts.slice(1).map((s) => {
       const n = s.indexOf('\n');
@@ -104,6 +104,10 @@ function Blocks({ body }) {
       continue;
     }
     if (line.trim() === '' || line.trim() === '---') { i++; continue; }
+    if (line.trim().startsWith('### ')) {
+      out.push(<h4 key={out.length} className="text-base sm:text-lg font-black text-amber-900 pt-2">{line.trim().slice(4)}</h4>);
+      i++; continue;
+    }
     if (line.trim().startsWith('```')) {
       const buf = [];
       i++;
@@ -160,7 +164,7 @@ export default function LectureScene() {
   }, []);
   const [activeId, setActiveId] = useState(saved.activeId || chapters[0]?.id);
   const [done, setDone] = useState(saved.done || {});
-  const [openSec, setOpenSec] = useState(0);
+  const [closedSec, setClosedSec] = useState({});
   const [progress, setProgress] = useState(0);
   const articleRef = useRef(null);
 
@@ -170,7 +174,7 @@ export default function LectureScene() {
     try { localStorage.setItem(LS_KEY, JSON.stringify({ activeId, done })); } catch {}
   }, [activeId, done]);
 
-  useEffect(() => { setOpenSec(0); setProgress(0); window.scrollTo({ top: 0 }); }, [activeId]);
+  useEffect(() => { setClosedSec({}); setProgress(0); window.scrollTo({ top: 0 }); }, [activeId]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -184,7 +188,7 @@ export default function LectureScene() {
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
     return () => window.removeEventListener('scroll', onScroll);
-  }, [activeId, openSec]);
+  }, [activeId, closedSec]);
 
   const doneCount = chapters.filter((c) => done[c.id]).length;
 
@@ -226,17 +230,17 @@ export default function LectureScene() {
           <article ref={articleRef} className="lg:col-span-8 rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-4 sm:p-6 space-y-4 min-w-0">
             <div>
               <h2 className="text-2xl sm:text-3xl font-black text-amber-950 border-b-2 border-amber-900/15 pb-3">{current.title}</h2>
-              <p className="mt-2 text-xs font-bold text-stone-500">預估閱讀約 {current.minutes} 分鐘 · 一段一段讀，讀完一段再展開下一段</p>
+              <p className="mt-2 text-xs font-bold text-stone-500">預估閱讀約 {current.minutes} 分鐘 · 點段落標題可以收合</p>
             </div>
 
             {current.intro && <Blocks body={current.intro} />}
 
             {current.sections.map((sec, si) => {
-              const isOpen = openSec === si;
+              const isOpen = !closedSec[si];
               const isSample = sec.heading.includes('範例題') || sec.heading.includes('歷屆');
               return (
                 <div key={si} className="rounded-2xl border border-amber-900/15 bg-white overflow-hidden">
-                  <button type="button" onClick={() => setOpenSec(isOpen ? -1 : si)}
+                  <button type="button" onClick={() => setClosedSec({ ...closedSec, [si]: isOpen })}
                     className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-amber-50">
                     <span className="text-base sm:text-lg font-black text-amber-900">{sec.heading}</span>
                     <ChevronDown className={`h-5 w-5 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
