@@ -396,6 +396,8 @@ export default function App() {
   const [licenseError, setLicenseError] = useState('');
   // 降級進站：雲端查詢失敗時不擋整站，先以快取/外門身分進站，背景自動重試
   const [licenseDegraded, setLicenseDegraded] = useState(false);
+  // 離線橫幅手動重連中：按鈕顯示「重新連線中…」並停用，避免點了沒反應的感覺
+  const [reconnecting, setReconnecting] = useState(false);
   const [isLicenseVerified, setIsLicenseVerified] = useState(false);
   const [licensePlan, setLicensePlan] = useState('');
   const [licenseExpiresAt, setLicenseExpiresAt] = useState('');
@@ -491,7 +493,9 @@ export default function App() {
     return map;
   }, []);
 
-  const loadUserCloudData = useCallback(async (currentUser) => {
+  // silent：離線橫幅手動重連時用，不切整頁「驗證中」畫面、不先藏橫幅，
+  // 讓橫幅按鈕自己顯示重新連線中，成功才收起橫幅、失敗保留可再按。
+  const loadUserCloudData = useCallback(async (currentUser, { silent = false } = {}) => {
     if (!currentUser) return;
     const uid = currentUser.uid;
     const ws = workspaceRef.current;
@@ -521,9 +525,11 @@ export default function App() {
     const userIsAdmin = roleInfo.role !== 'none';
 
     setWelcomeSeen(readWelcomeSeenFlag(uid));
-    setLicenseChecking(true);
+    if (!silent) {
+      setLicenseChecking(true);
+      setLicenseDegraded(false);
+    }
     setLicenseError('');
-    setLicenseDegraded(false);
 
     let timeoutId = null;
     try {
@@ -537,7 +543,8 @@ export default function App() {
       });
 
       const { data, fromCache } = await Promise.race([fetchPromise, timeoutPromise]);
-      if (fromCache) setLicenseDegraded(true);
+      // 真的連上雲端（非快取）才解除離線橫幅；silent 重連成功靠這行收起橫幅
+      setLicenseDegraded(Boolean(fromCache));
       if (data) {
         // v3 點數雲端同步：雲端錢包與本機合併（花掉的不復活、買入的不消失）
         if (data[POINTS_CLOUD_FIELD]) {
@@ -622,6 +629,18 @@ export default function App() {
       setLicenseChecking(false);
     }
   }, []);
+
+  // 離線橫幅「重新確認」：立即進入重新連線中狀態（按鈕停用防連點），
+  // silent 重查雲端，成功橫幅自動收起、失敗恢復可再按。
+  const handleReconnect = useCallback(async () => {
+    if (!user || reconnecting) return;
+    setReconnecting(true);
+    try {
+      await loadUserCloudData(user, { silent: true });
+    } finally {
+      setReconnecting(false);
+    }
+  }, [user, reconnecting, loadUserCloudData]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
@@ -1167,8 +1186,23 @@ export default function App() {
       <main key={inOuterPreview ? 'outer-preview' : 'master'} className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 pb-6">
         {licenseDegraded && user && !inOuterPreview && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs sm:text-sm font-bold text-amber-950">
-            <span>網路不穩，先以離線紀錄進站，雲端同步會自動重試，不影響練功。</span>
-            <button type="button" onClick={() => loadUserCloudData(user)} className="rounded-full bg-amber-900 px-3 py-1 text-xs font-black text-amber-50 cursor-pointer">重新確認</button>
+            <span>{reconnecting ? '正在重新連線雲端，請稍候…' : '網路不穩，先以離線紀錄進站，雲端同步會自動重試，不影響練功。'}</span>
+            <button
+              type="button"
+              onClick={handleReconnect}
+              disabled={reconnecting}
+              aria-busy={reconnecting}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-amber-900 px-4 py-1.5 text-xs font-black text-amber-50 shadow-sm transition duration-150 hover:bg-amber-800 hover:shadow active:scale-95 active:bg-amber-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70 disabled:hover:bg-amber-900 disabled:active:scale-100 cursor-pointer"
+            >
+              {reconnecting ? (
+                <>
+                  <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-amber-50/40 border-t-amber-50" aria-hidden="true" />
+                  重新連線中…
+                </>
+              ) : (
+                '重新確認'
+              )}
+            </button>
           </div>
         )}
         {licenseChecking ? (
