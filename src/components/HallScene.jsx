@@ -132,7 +132,10 @@ export default function HallScene({
     const day = String(d.getDate()).padStart(2, '0');
     const hh = String(d.getHours()).padStart(2, '0');
     const mm = String(d.getMinutes()).padStart(2, '0');
-    return `${y}年${m}月${day}日 ${hh}:${mm}`;
+    const exam = new Date(2027, 10, 13);
+    const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const days = Math.max(0, Math.round((exam - today) / 86400000));
+    return `${y}年${m}月${day}日 ${hh}:${mm} · 考日倒數 D-${days}`;
   }, []);
 
   const activePreviewCard =
@@ -143,36 +146,23 @@ export default function HallScene({
     <div className="space-y-5">
       <img src="/hall-banner.webp" alt="菜鳥私塾書院" className="w-full max-h-52 object-cover rounded-3xl border-2 border-amber-900/20 shadow-sm" onError={(e)=>{e.currentTarget.style.display='none'}} />
       <section className="rounded-3xl border-2 border-amber-900/20 bg-gradient-to-b from-[#fffaf0] to-[#f8ebd2]/65 p-5 sm:p-7 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950">
-            <Compass className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <span className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-2 text-xs sm:text-sm font-black text-amber-950 text-center">
+            <Compass className="h-4 w-4 text-amber-800 shrink-0" />
             <span>菜鳥私塾．武林練功園區</span>
           </span>
-
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-amber-900/15 px-3 py-1 text-xs font-bold text-stone-700">
-            <Clock className="h-3.5 w-3.5 text-amber-800 shrink-0" />
+          <span className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-white border border-amber-900/15 px-3 py-2 text-xs sm:text-sm font-bold text-stone-700 text-center">
+            <Clock className="h-4 w-4 text-amber-800 shrink-0" />
             <span>{nowLabel}</span>
           </span>
-
-          {equippedTitle && (
-            <button
-              type="button"
-              onClick={() => onNavigateScene?.('titles')}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-amber-900 px-5 py-2.5 text-base sm:text-lg font-black text-amber-50 shadow-md ring-2 ring-amber-300/70 hover:bg-amber-950 cursor-pointer"
-              aria-label={`目前稱號 ${equippedTitle.name}，點我進稱號牆`}
-            >
-              <Trophy className="h-5 w-5 shrink-0 text-amber-300" />
+          {equippedTitle ? (
+            <button type="button" onClick={() => onNavigateScene?.('titles')} className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-white border border-amber-900/15 px-3 py-2 text-xs sm:text-sm font-black text-amber-950 hover:bg-amber-50 cursor-pointer text-center" aria-label={`目前稱號 ${equippedTitle.name}，點我進稱號牆`}>
+              <Trophy className="h-4 w-4 shrink-0 text-amber-800" />
               <span>{equippedTitle.icon} {equippedTitle.name} · 稱號牆 ›</span>
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => onNavigateScene?.('membership')}
-            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-amber-400 px-5 py-2.5 text-base sm:text-lg font-black text-amber-950 shadow-md cursor-pointer"
-            aria-label={isMaster ? '掌門人點數無限，點我看點數錢包' : `目前 ${pointsBalance} 點，點我看點數錢包`}
-          >
-            {isMaster ? '👑 ∞ 掌門人 ›' : `🪙 目前 ${formatPointsBalance(pointsBalance, currentTier)} ›`}
+          ) : <span />}
+          <button type="button" onClick={() => onNavigateScene?.('membership')} className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-white border border-amber-900/15 px-3 py-2 text-xs sm:text-sm font-black text-amber-950 hover:bg-amber-50 cursor-pointer text-center" aria-label={isMaster ? '掌門人點數無限，點我看點數錢包' : `目前 ${pointsBalance} 點，點我看點數錢包`}>
+            <span>{isMaster ? '👑 ∞ 掌門人 ›' : `🪙 目前 ${formatPointsBalance(pointsBalance, currentTier)} ›`}</span>
           </button>
         </div>
 
