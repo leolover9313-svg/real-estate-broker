@@ -150,7 +150,7 @@ function EmptyState({ onClear }) {
   );
 }
 
-export default function EssayWritingScene({ currentTier = 'outer', checkInDates = [], onQuickSaveNote, db = null, role = 'none' }) {
+export default function EssayWritingScene({ currentTier = 'outer', checkInDates = [], onQuickSaveNote, db = null, role = 'none', onAiLimitBlocked }) {
   const isMaster = role === 'main' || isUnlimitedTier(currentTier);
   const [tab, setTab] = useState('topics');
   const [openId, setOpenId] = useState(null);
@@ -248,7 +248,11 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
     if (aiLoadingId) return;
     const gate = consumeWritingAiUse({ tier: currentTier });
     refreshQuota();
-    if (!gate.ok) { setAiError((m) => ({ ...m, [id]: gate.message })); return; }
+    if (!gate.ok) {
+      setAiError((m) => ({ ...m, [id]: gate.message }));
+      onAiLimitBlocked?.({ message: gate.message, redeemItem: 'writingAi', redeemCost: WRITING_AI_COST, retry: () => generateSample(t, id) });
+      return;
+    }
     setAiError((m) => ({ ...m, [id]: '' }));
     setAiLoadingId(id);
     try { trackAiCall(db, 'writing'); } catch {}
@@ -272,7 +276,12 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
 
   const redeemAndGenerate = (t, id) => {
     const r = redeemPoints('writingAi', checkInDates, null, { unlimited: isMaster });
-    if (!r.ok) { setAiError((m) => ({ ...m, [id]: r.message })); refreshQuota(); return; }
+    if (!r.ok) {
+      setAiError((m) => ({ ...m, [id]: r.message }));
+      refreshQuota();
+      onAiLimitBlocked?.({ message: r.message, redeemItem: 'writingAi', redeemCost: WRITING_AI_COST, retry: () => generateSample(t, id) });
+      return;
+    }
     // 立刻顯示扣點後餘額，使用者在題目處就看得到，不用捲回最上方
     setPointsBalance(r.balance);
     setAiNotice((m) => ({ ...m, [id]: isMaster ? '👑 掌門人特權：不扣點，正在生成範文…' : `已扣 ${r.cost} 點，目前剩 ${r.balance} 點，正在生成範文…` }));

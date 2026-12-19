@@ -58,7 +58,6 @@ import AppHeader from './components/AppHeader.jsx';
 import MobileBottomNav from './components/MobileBottomNav.jsx';
 import {
   LicenseCheckingScreen,
-  TrialExpiredScreen,
   LicenseGateScreen,
 } from './components/GateScreens.jsx';
 import HallScene from './components/HallScene.jsx';
@@ -76,6 +75,7 @@ import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.j
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 import CheckInModal, { computeCheckInStats } from './components/CheckInModal.jsx';
 import MembershipScene from './components/MembershipScene.jsx';
+import PaywallPromptModal from './components/PaywallPromptModal.jsx';
 import Mascot from './components/Mascot.jsx';
 import AudioToggle from './components/AudioToggle.jsx';
 import { playClick } from './utils/audio.js';
@@ -426,6 +426,10 @@ export default function App() {
   // v3 AI 超限提示視窗：{ message, retry }，retry 是兌換成功後重跑原本的 AI 請求
   const [aiLimitInfo, setAiLimitInfo] = useState(null);
   const [aiLimitMsg, setAiLimitMsg] = useState('');
+  // 訪客體驗用完的拜師入門提示：可關閉繼續瀏覽，同一個分頁不重複打擾
+  const [trialPaywallDismissed, setTrialPaywallDismissed] = useState(() => {
+    try { return sessionStorage.getItem('qbro_trial_paywall_dismissed_v1') === '1'; } catch { return false; }
+  });
 
   const checkInStats = useMemo(
     () => computeCheckInStats(workspace.checkInDates),
@@ -483,6 +487,8 @@ export default function App() {
   const isTrialMode = !user && !authLoading;
   const trialRemaining = Math.max(0, MAX_TRIAL_VISITS - trialVisitsUsed);
   const isTrialExpired = isTrialMode && trialVisitsUsed > MAX_TRIAL_VISITS;
+  const showTrialPaywall = isTrialExpired && !trialPaywallDismissed;
+  const dismissTrialPaywall = () => { setTrialPaywallDismissed(true); try { sessionStorage.setItem('qbro_trial_paywall_dismissed_v1', '1'); } catch {} };
 
   const navigateScene = (nextScene) => {
     playClick();
@@ -1032,7 +1038,7 @@ export default function App() {
       />
 
       <ClassicLawGateModal
-        open={!showLicenseGate && !isTrialExpired && !lawGatePassedThisSession && loginLawGateOpen}
+        open={!showLicenseGate && !showTrialPaywall && !lawGatePassedThisSession && loginLawGateOpen}
         lawLibrary={normalizedLawLibrary}
         seconds={10}
         onComplete={() => {
@@ -1050,7 +1056,7 @@ export default function App() {
       />
 
       <WelcomeIntroModal
-        open={!showLicenseGate && !isTrialExpired && !loginLawGateOpen && introModalOpen}
+        open={!showLicenseGate && !showTrialPaywall && !loginLawGateOpen && introModalOpen}
         appVersion={APP_VERSION}
         features={APP_FEATURES}
         maxTrialVisits={MAX_TRIAL_VISITS}
@@ -1127,7 +1133,7 @@ export default function App() {
           <span className="inline-flex items-center gap-1 leading-snug">
             <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
             <span>
-              訪客體驗第 {Math.min(trialVisitsUsed, MAX_TRIAL_VISITS)} / {MAX_TRIAL_VISITS} 次（剩餘 {trialRemaining} 次，用完即鎖定需登入啟用金鑰；僅存本機，清除瀏覽器資料會消失）
+              訪客體驗第 {Math.min(trialVisitsUsed, MAX_TRIAL_VISITS)} / {MAX_TRIAL_VISITS} 次（剩餘 {trialRemaining} 次，用完會溫和提示拜師入門，可關閉繼續瀏覽；僅存本機，清除瀏覽器資料會消失）
             </span>
           </span>
           <button
@@ -1196,12 +1202,6 @@ export default function App() {
             onRetry={() => user && loadUserCloudData(user)}
             onLogout={handleGoogleLogout}
           />
-        ) : isTrialExpired ? (
-          <TrialExpiredScreen
-            maxTrialVisits={MAX_TRIAL_VISITS}
-            loginBusy={loginBusy}
-            onLogin={handleGoogleLogin}
-          />
         ) : showLicenseGate ? (
           <LicenseGateScreen
             userEmail={user.email}
@@ -1213,13 +1213,6 @@ export default function App() {
           />
         ) : (
           <>
-            {scene === 'hall' && (
-              <div className="mx-auto max-w-3xl px-4 pt-4">
-                <button type="button" onClick={() => navigateScene('titles')} className="rounded-full bg-amber-900 text-amber-50 px-4 py-1.5 text-sm font-black cursor-pointer">
-                  {getEquippedTitle(collectStats(workspace, checkInStats)).icon} {getEquippedTitle(collectStats(workspace, checkInStats)).name} · 稱號牆 ›
-                </button>
-              </div>
-            )}
             {scene === 'writing' && (
               <EssayWritingScene
                 currentTier={currentTier}
@@ -1227,11 +1220,13 @@ export default function App() {
                 checkInDates={workspace.checkInDates}
                 onQuickSaveNote={workspace.handleQuickSaveNote}
                 db={inOuterPreview ? null : db}
+                onAiLimitBlocked={(info) => { setAiLimitMsg(''); setAiLimitInfo(info); }}
               />
             )}
             {scene === 'titles' && <TitleWallScene stats={collectStats(workspace, checkInStats)} />}
             {scene === 'hall' && (
               <HallScene
+                equippedTitle={getEquippedTitle(collectStats(workspace, checkInStats))}
                 role={effectiveRole}
                 currentTier={currentTier}
                 checkInDates={workspace.checkInDates}
@@ -1378,60 +1373,37 @@ export default function App() {
         )}
       </main>
 
-      {aiLimitInfo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-stone-950/60 backdrop-blur-[2px]">
-          <div className="w-full max-w-sm rounded-3xl border-2 border-amber-900/30 bg-[#fffdf7] p-5 shadow-2xl text-center space-y-3">
-            <div className="flex justify-center">
-              <Mascot pose="tired" className="w-24" message="今天的 AI 次數用完了" />
-            </div>
-            <p className="text-sm font-bold leading-6 text-stone-800">{aiLimitInfo.message}</p>
-            <p className="text-xs font-bold text-stone-500">
-              {isMaster ? '👑 掌門人特權：點數 ∞，AI 不限次' : `你目前有 ${getPointsBalance(workspace.checkInDates)} 點（簽到每天 +10 點）`}
-            </p>
-            {aiLimitMsg && (
-              <p className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-800">
-                {aiLimitMsg}
-              </p>
-            )}
-            <div className="grid gap-2">
-              <button
-                type="button"
-                className="min-h-[44px] rounded-2xl bg-amber-900 px-4 py-2.5 text-sm font-black text-amber-50 hover:bg-amber-800 cursor-pointer"
-                onClick={() => {
-                  const res = redeemPoints('aiAnalysis', workspace.checkInDates, null, { unlimited: isMaster });
-                  if (!res.ok) {
-                    setAiLimitMsg(res.message);
-                    return;
-                  }
-                  const retry = aiLimitInfo.retry;
-                  setAiLimitInfo(null);
-                  showToast(res.message);
-                  retry?.();
-                }}
-              >
-                用 2 點兌換一次，繼續解析
-              </button>
-              <button
-                type="button"
-                className="min-h-[44px] rounded-2xl border border-amber-900/30 bg-white px-4 py-2.5 text-sm font-black text-amber-950 hover:bg-amber-50 cursor-pointer"
-                onClick={() => {
-                  setAiLimitInfo(null);
-                  navigateScene('membership');
-                }}
-              >
-                去「拜師入門」看點數與方案
-              </button>
-              <button
-                type="button"
-                className="min-h-[40px] rounded-2xl px-4 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 cursor-pointer"
-                onClick={() => setAiLimitInfo(null)}
-              >
-                先不用，明天再來
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PaywallPromptModal
+        open={showTrialPaywall}
+        reason="trial"
+        message={`外門訪客體驗 ${MAX_TRIAL_VISITS} 次已經用完。先不用急著決定：關閉這個視窗就能繼續逛講堂、題庫和文心劍閣；想長期保存錯題、筆記、簽到與講義進度，再登入拜師入門也不遲。`}
+        pointsBalance={getPointsBalance(workspace.checkInDates)}
+        isMaster={isMaster}
+        onGoMembership={() => { dismissTrialPaywall(); navigateScene('membership'); }}
+        onClose={dismissTrialPaywall}
+      />
+
+      <PaywallPromptModal
+        open={Boolean(aiLimitInfo)}
+        reason="ai"
+        message={aiLimitInfo?.message || ''}
+        pointsBalance={getPointsBalance(workspace.checkInDates)}
+        isMaster={isMaster}
+        redeemCost={aiLimitInfo?.redeemCost ?? 2}
+        redeemLabel={aiLimitInfo?.redeemItem === 'writingAi' ? `用 ${aiLimitInfo?.redeemCost ?? 30} 點兌換一次，繼續生成範文` : '用 2 點兌換一次，繼續解析'}
+        redeemError={aiLimitMsg}
+        onRedeem={() => {
+          const item = aiLimitInfo?.redeemItem || 'aiAnalysis';
+          const res = redeemPoints(item, workspace.checkInDates, null, { unlimited: isMaster });
+          if (!res.ok) { setAiLimitMsg(res.message); return; }
+          const retry = aiLimitInfo?.retry;
+          setAiLimitInfo(null);
+          showToast(res.message);
+          retry?.();
+        }}
+        onGoMembership={() => { setAiLimitInfo(null); navigateScene('membership'); }}
+        onClose={() => setAiLimitInfo(null)}
+      />
 
       <footer className="border-t-2 border-amber-900/20 bg-[#efe2c6] pt-4 pb-24 sm:pb-10 px-3 sm:px-4 text-center">
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-amber-950">
@@ -1451,7 +1423,7 @@ export default function App() {
         </div>
       </footer>
 
-      {!isTrialExpired && !showLicenseGate && (
+      {!showLicenseGate && (
         <MobileBottomNav
           items={mobileBottomNavItems}
           scene={scene}
