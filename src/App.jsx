@@ -72,6 +72,8 @@ import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 import CheckInModal, { computeCheckInStats } from './components/CheckInModal.jsx';
 import MembershipScene from './components/MembershipScene.jsx';
 import Mascot from './components/Mascot.jsx';
+import AudioToggle from './components/AudioToggle.jsx';
+import { playClick } from './utils/audio.js';
 import { fetchRoleForUser, saveSubAdminEmails, isMasterRole, tierForRole } from './utils/roles.js';
 import { trackVisit, trackLogin, trackModuleClick } from './utils/analytics.js';
 import {
@@ -427,6 +429,7 @@ export default function App() {
   const isTrialExpired = isTrialMode && trialVisitsUsed > MAX_TRIAL_VISITS;
 
   const navigateScene = (nextScene) => {
+    playClick();
     trackModuleClick(db, nextScene);
     setScene(nextScene);
     setDrawerOpen(false);
@@ -979,6 +982,8 @@ export default function App() {
         onLogin={handleGoogleLogin}
         onLogout={handleGoogleLogout}
       />
+
+      <AudioToggle />
 
       <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 pb-6">
         {licenseChecking || Boolean(licenseError) ? (

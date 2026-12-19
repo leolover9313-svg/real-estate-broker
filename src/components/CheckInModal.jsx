@@ -12,6 +12,7 @@ import {
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
 import Mascot from './Mascot.jsx';
 import { usePointsWallet } from '../utils/points.js';
+import { playCheckIn } from '../utils/audio.js';
 
 function formatYmd(dateObj) {
   const y = dateObj.getFullYear();
@@ -302,7 +303,7 @@ export default function CheckInModal({
           <button
             type="button"
             disabled={stats.checkedToday}
-            onClick={() => { setJustChecked(true); onCheckInToday?.(); }}
+            onClick={() => { setJustChecked(true); playCheckIn(); onCheckInToday?.(); }}
             className={`min-h-[42px] shrink-0 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-black transition ${
               stats.checkedToday
                 ? 'bg-emerald-100 text-emerald-900 border border-emerald-300 cursor-default'

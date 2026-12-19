@@ -14,6 +14,7 @@ import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
 import * as questionBankModule from '../../data/questions/index.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Mascot from './Mascot.jsx';
+import { playCorrect, playWrong } from '../utils/audio.js';
 
 const QUESTION_COUNT_OPTIONS = [10, 25, 50];
 const FIRST_QUESTION_READ_BONUS_SECONDS = 10;
@@ -348,8 +349,12 @@ export default function PracticeScene({
     if (!hasFirstAnswerStarted) {
       setHasFirstAnswerStarted(true);
     }
+    const firstAnswer = selectedAnswers?.[qKey] === undefined;
     if (typeof onSelectOption === 'function') {
       await onSelectOption({ ...q, id: qKey }, optIdx);
+    }
+    if (firstAnswer) {
+      if (isCorrectOption(q, optIdx)) playCorrect(); else playWrong();
     }
   };
 

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { REALMS, ACHIEVEMENTS, currentRealm, unlockedTitles, getEquippedTitle, equipTitle } from '../utils/titles.js';
+import { playTitleUnlock } from '../utils/audio.js';
 
 export default function TitleWallScene({ stats = {} }) {
   const realm = currentRealm(stats);
   const unlocked = unlockedTitles(stats);
   const [equipped, setEquipped] = useState(() => getEquippedTitle(stats));
-  const choose = (t) => { equipTitle(t.id); setEquipped(t); };
+  const choose = (t) => { equipTitle(t.id); setEquipped(t); playTitleUnlock(); };
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 space-y-5">
       <div className="rounded-3xl bg-amber-900 text-amber-50 p-5 text-center">
