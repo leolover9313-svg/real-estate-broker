@@ -27,6 +27,9 @@ export const POINTS_PRICING_DRAFT = {
   // 兌換項目：key 是程式用的代號，label 給使用者看，points 是扣幾點
   redeemItems: {
     aiAnalysis: { label: 'AI 解析一次', points: 2 },
+    // 講義已改重要度分級定價（基礎 20／重要 40／核心必考 50，見 lectureTiers.js），
+    // 在講堂依章節直接扣點（unlockLectureChapterWithPoints）；這裡的 30 是舊制
+    // 「兌換一次解鎖額度」的價格，僅供既有額度相容，不再新售。
     lectureChapter: { label: '講義章節一章', points: 30 },
     essayReview: { label: '申論批改一次', points: 20 },
     writingAi: { label: 'AI 生成範文一次', points: 20 },
@@ -36,7 +39,7 @@ export const POINTS_PRICING_DRAFT = {
   // 超過之後可用點數兌換（aiAnalysis 2 點一次）。
   // master＝掌門人（主管理員）：無限，不計次、不扣點
   aiDailyLimit: { outer: 5, inner: 20, disciple: 20, master: Infinity },
-  // 文心劍閣 AI 生成範文每日免費次數（字數多、成本高，獨立計數）：外門2/內門5/親傳10，超限30點兌換一次
+  // 文心劍閣 AI 生成範文每日免費次數（字數多、成本高，獨立計數）：外門2/內門5/親傳10，超限20點兌換一次
   writingAiDailyLimit: { outer: 2, inner: 5, disciple: 10, master: Infinity },
 };
 
@@ -251,7 +254,7 @@ export function consumeCredit(itemKey, walletIn = null, { unlimited = false } = 
 }
 
 // 講義章節解鎖：已解鎖直接放行；有兌換額度就用掉一次並記下章節；
-// 都沒有就回 ok=false，由畫面提示用 30 點兌換（redeemPoints 後再呼叫本函式）。
+// 都沒有就回 ok=false；新制分級解鎖請改用 unlockLectureChapterWithPoints。
 export function unlockLectureChapter(chapterId, walletIn = null, { unlimited = false } = {}) {
   const id = String(chapterId || '');
   const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
@@ -265,6 +268,63 @@ export function unlockLectureChapter(chapterId, walletIn = null, { unlimited = f
   wallet.unlockedLectureChapters = [...wallet.unlockedLectureChapters, id];
   pushLedger(wallet, 'unlock', `解鎖講義章節 ${id}`, 0);
   return { ok: true, wallet: writePointsWallet(wallet) };
+}
+
+// 講義章節分級解鎖（基礎 20／重要 40／核心必考 50 點，價格由 lectureTiers.js 決定）：
+// - 已解鎖／掌門人：直接放行，不扣點
+// - 有舊制解鎖額度（credits.lectureChapter）：優先用額度，不再扣點（既有權益不縮水）
+// - 都沒有：檢查餘額，夠才一次完成「扣點＋記錄解鎖」，明細寫明章節與級別；
+//   不夠回 ok=false 且不扣點，message 給畫面顯示。
+export function unlockLectureChapterWithPoints(
+  chapterId,
+  cost,
+  checkInDates = [],
+  walletIn = null,
+  { unlimited = false, tierLabel = '' } = {}
+) {
+  const id = String(chapterId || '');
+  const points = safeNumber(cost);
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  if (!id || points <= 0) return { ok: false, wallet, cost: points, message: '章節代號或價格不正確。' };
+  if (unlimited) return { ok: true, unlimited: true, wallet, already: true, cost: 0 };
+  if (wallet.unlockedLectureChapters.includes(id)) {
+    return { ok: true, wallet, already: true, cost: 0, balance: getPointsBalance(checkInDates, wallet) };
+  }
+  if (wallet.credits.lectureChapter > 0) {
+    wallet.credits.lectureChapter -= 1;
+    wallet.unlockedLectureChapters = [...wallet.unlockedLectureChapters, id];
+    pushLedger(wallet, 'unlock', `解鎖講義章節 ${id}（用解鎖額度）`, 0);
+    const saved = writePointsWallet(wallet);
+    return {
+      ok: true,
+      wallet: saved,
+      cost: 0,
+      usedCredit: true,
+      balance: getPointsBalance(checkInDates, saved),
+      message: '已用解鎖額度打開這一章。',
+    };
+  }
+  const balance = getPointsBalance(checkInDates, wallet);
+  if (balance < points) {
+    return {
+      ok: false,
+      wallet,
+      cost: points,
+      balance,
+      message: `點數不足：這一章需要 ${points} 點，你目前有 ${balance} 點。簽到可以累積點數，或到「拜師入門」看儲值方式。`,
+    };
+  }
+  wallet.spent += points;
+  wallet.unlockedLectureChapters = [...wallet.unlockedLectureChapters, id];
+  pushLedger(wallet, 'unlock', `解鎖講義章節 ${id}${tierLabel ? `（${tierLabel}）` : ''}`, -points);
+  const saved = writePointsWallet(wallet);
+  return {
+    ok: true,
+    wallet: saved,
+    cost: points,
+    balance: getPointsBalance(checkInDates, saved),
+    message: `這一章已解鎖，扣 ${points} 點，慢慢看，不用急。`,
+  };
 }
 
 // 人工發放／儲值入點（管理者確認轉帳後，或金鑰兌換點數時呼叫）

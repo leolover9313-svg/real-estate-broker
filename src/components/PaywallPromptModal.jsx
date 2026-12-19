@@ -71,7 +71,7 @@ export default function PaywallPromptModal({
           <Coins className="mt-0.5 h-5 w-5 shrink-0 text-amber-800" />
           <p className="text-sm leading-6 text-stone-700">
             <b className="text-amber-950">只想速通，不必買一整年：</b>
-            儲值 NT$100 送 20 點共 120 點，AI 解析 2 點一次、文心劍閣範文 20 點一次、講義一章 30 點、申論批改 20 點。點數不會過期，也沒有自動續訂。
+            儲值 NT$100 送 20 點共 120 點，AI 解析 2 點一次、文心劍閣範文 20 點一次、講義依重要度分級 20／40／50 點一章（每科前三章免費）、申論批改 20 點。點數不會過期，也沒有自動續訂。
           </p>
         </div>
 

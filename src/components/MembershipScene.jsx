@@ -42,9 +42,10 @@ export const PRICING = {
   pointsPackPrice: 100, // 元
   pointsPackAmount: 120, // 點（100 元送 20 點）
   pointsPackBonus: 20, // 贈送點數
-  // 兌換扣點以 utils/points.js 為唯一來源（AI 2／範文 20／講義章節 30／申論 20）
+  // 兌換扣點以 utils/points.js 為唯一來源（AI 2／範文 20／申論 20）；
+  // 講義改重要度分級（基礎 20／重要 40／核心必考 50，見 lectureTiers.js），到講堂依章節解鎖，這裡只顯示不兌換
   pointsCosts: [
-    { key: 'lectureChapter', label: '講義一章', points: POINTS_PRICING_DRAFT.redeemItems.lectureChapter.points },
+    { key: 'lectureChapter', label: '講義一章（★20／★★40／★★★50 點）', points: null },
     { key: 'aiAnalysis', label: 'AI 解析一次', points: POINTS_PRICING_DRAFT.redeemItems.aiAnalysis.points },
     { key: 'essayReview', label: '申論批改一次', points: POINTS_PRICING_DRAFT.redeemItems.essayReview.points },
     { key: 'writingAi', label: '文心劍閣 AI 範文一次', points: POINTS_PRICING_DRAFT.redeemItems.writingAi.points },
@@ -135,7 +136,7 @@ const FAQS = [
   },
   {
     q: '簽到累積的點數可以做什麼？',
-    a: '每天簽到 +10 點，連續 7 天再 +70、30 天 +300。點數可以兌換 AI 解析（2 點一次）、文心劍閣 AI 範文（20 點一次）、講義章節（30 點一章）、申論批改（20 點一次），也可以用 50 點補簽昨天。兌換到的次數會存在你的點數錢包裡，用掉才扣次數。',
+    a: '每天簽到 +10 點，連續 7 天再 +70、30 天 +300。點數可以兌換 AI 解析（2 點一次）、文心劍閣 AI 範文（20 點一次）、講義章節（依重要度分級：基礎 20、重要 40、核心必考 50 點一章，每科前三章免費）、申論批改（20 點一次），也可以用 50 點補簽昨天。兌換到的次數會存在你的點數錢包裡，用掉才扣次數。',
   },
   {
     q: '買了不適合，可以退款嗎？',
@@ -362,18 +363,20 @@ export default function MembershipScene({
               <span className="text-[15px] font-bold text-stone-800">{c.label}</span>
               <button
                 type="button"
-                onClick={() => handleRedeem(c)}
-                disabled={isMaster || balance < c.points}
+                onClick={() => c.points != null && handleRedeem(c)}
+                disabled={isMaster || c.points == null || balance < c.points}
                 className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-black ${
                   isMaster
                     ? 'cursor-default bg-amber-400 text-amber-950'
-                    : balance >= c.points
-                      ? 'cursor-pointer bg-amber-900 text-amber-50 hover:bg-amber-800'
-                      : 'cursor-not-allowed bg-stone-200 text-stone-400'
+                    : c.points == null
+                      ? 'cursor-default bg-amber-100 text-amber-900'
+                      : balance >= c.points
+                        ? 'cursor-pointer bg-amber-900 text-amber-50 hover:bg-amber-800'
+                        : 'cursor-not-allowed bg-stone-200 text-stone-400'
                 }`}
               >
                 <Zap className="h-4 w-4" />
-                {isMaster ? '∞ 掌門人免扣點' : `${c.points} 點兌換`}
+                {isMaster ? '∞ 掌門人免扣點' : c.points == null ? '到講堂依章節解鎖' : `${c.points} 點兌換`}
               </button>
             </li>
           ))}

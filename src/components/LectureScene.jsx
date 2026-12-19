@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, ChevronDown, ChevronRight, Eye, EyeOff, Lock } from 'lucide-react';
-import { POINTS_PRICING_DRAFT, unlockLectureChapter, usePointsWallet } from '../utils/points.js';
+import { unlockLectureChapterWithPoints, usePointsWallet } from '../utils/points.js';
+import { getLectureChapterExamFreq, getLectureChapterTier } from '../utils/lectureTiers.js';
 import { LECTURES } from '../../data/lectures.js';
 
 // ---------- 解析：## 切章，### 切段 ----------
@@ -173,10 +174,9 @@ function SampleSection({ body }) {
 const LS_KEY = 'lecture-progress-v2';
 
 export default function LectureScene({ currentTier = 'outer', checkInDates = [], onGoMembership } = {}) {
-  const { wallet, balance, redeem, setWallet, unlimited } = usePointsWallet(checkInDates, currentTier);
+  const { wallet, balance, setWallet, unlimited } = usePointsWallet(checkInDates, currentTier);
   const [lockMsg, setLockMsg] = useState('');
   const fullAccess = unlimited || ['inner','disciple','master'].includes(currentTier);
-  const chapterCost = POINTS_PRICING_DRAFT.redeemItems.lectureChapter.points;
   const [subjectId, setSubjectId] = useState('land');
   const subject = LECTURES.find((l) => l.id === subjectId) || LECTURES[0];
   const chapters = useMemo(() => parseChapters(subject.md), [subject]);
@@ -219,16 +219,18 @@ export default function LectureScene({ currentTier = 'outer', checkInDates = [],
   const isUnlocked = (ch, idx) => fullAccess || idx < 3 || wallet.unlockedLectureChapters.includes(chapterKey(ch));
   const currentIdx = chapters.indexOf(current);
   const currentUnlocked = isUnlocked(current, currentIdx);
+  const currentTierInfo = getLectureChapterTier(chapterKey(current));
+  const currentFreq = getLectureChapterExamFreq(chapterKey(current));
   const handleUnlock = () => {
-    let w = wallet;
-    if (!(w.credits.lectureChapter > 0)) {
-      const res = redeem('lectureChapter');
-      if (!res.ok) { setLockMsg(res.message); return; }
-      w = res.wallet;
-    }
-    const res2 = unlockLectureChapter(chapterKey(current), w, { unlimited });
-    if (res2.wallet) setWallet(res2.wallet);
-    setLockMsg(res2.ok ? '這一章已解鎖，慢慢看，不用急。' : res2.message);
+    const res = unlockLectureChapterWithPoints(
+      chapterKey(current),
+      currentTierInfo.points,
+      checkInDates,
+      wallet,
+      { unlimited, tierLabel: `${currentTierInfo.starText} ${currentTierInfo.label}` }
+    );
+    if (res.wallet) setWallet(res.wallet);
+    setLockMsg(res.ok ? (res.message || '這一章已解鎖，慢慢看，不用急。') : res.message);
   };
 
   return (
@@ -263,40 +265,51 @@ export default function LectureScene({ currentTier = 'outer', checkInDates = [],
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <aside className="lg:col-span-4 rounded-2xl border border-amber-900/15 bg-[#fffaf0] p-3 space-y-1.5">
             <div className="px-2 py-1 text-xs font-black text-amber-900">章節目錄（點選閱讀）</div>
+            <div className="px-2 pb-1 text-[11px] leading-5 text-stone-500">★ 基礎 20 點 · ★★ 重要 40 點 · ★★★ 核心必考 50 點；約考次數為近十年（106–115 年）題庫關鍵字比對估計</div>
             <div ref={chapterStripRef} className="flex flex-col gap-1.5">
-              {chapters.map((ch, chIdx) => (
+              {chapters.map((ch, chIdx) => {
+                const tierInfo = getLectureChapterTier(chapterKey(ch));
+                const freq = getLectureChapterExamFreq(chapterKey(ch));
+                return (
                 <button key={ch.id} type="button" onClick={(e) => { setActiveId(ch.id); e.currentTarget.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'}); }}
                   className={`w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-black flex items-center justify-between gap-2 cursor-pointer ${
                     ch.id === current.id ? 'bg-amber-900 text-amber-50' : 'bg-white text-stone-800 border border-amber-900/10 hover:bg-amber-100/70'
                   }`}>
-                  <span className="min-w-0 break-words leading-snug line-clamp-2">{ch.title}</span>
+                  <span className="min-w-0">
+                    <span className="block break-words leading-snug line-clamp-2">{ch.title}</span>
+                    <span className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] font-bold opacity-75">
+                      <span>{tierInfo.starText} {tierInfo.label}</span>
+                      {freq != null && <span>近十年約考 {freq} 次</span>}
+                    </span>
+                  </span>
                   {done[subjectId + ':' + ch.id]
                     ? <Check className="h-4 w-4 shrink-0 text-emerald-500" />
                     : !isUnlocked(ch, chIdx)
-                      ? <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-black opacity-80"><Lock className="h-3.5 w-3.5" />{chapterCost}點</span>
+                      ? <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-black opacity-80"><Lock className="h-3.5 w-3.5" />{tierInfo.points}點</span>
                       : chIdx < 3 && !fullAccess
                         ? <span className="shrink-0 text-[11px] font-black text-emerald-600">免費</span>
                         : <ChevronRight className="h-4 w-4 shrink-0 hidden lg:block" />}
                 </button>
-              ))}
+                );
+              })}
             </div>
           </aside>
 
           <article ref={articleRef} className="lg:col-span-8 rounded-2xl border border-amber-900/15 bg-[#fffdf9] px-5 py-5 sm:p-7 space-y-5 min-w-0">
             <div>
               <h2 className="text-2xl sm:text-3xl font-black text-amber-950 border-b-2 border-amber-900/15 pb-3">{current.title}</h2>
-              <p className="mt-2 text-xs font-bold text-stone-500">預估閱讀約 {current.minutes} 分鐘 · 點段落標題可以收合</p>
+              <p className="mt-2 text-xs font-bold text-stone-500">預估閱讀約 {current.minutes} 分鐘 · {currentTierInfo.starText} {currentTierInfo.label}{currentFreq != null ? ` · 近十年約考 ${currentFreq} 次` : ''} · 點段落標題可以收合</p>
             </div>
 
             {!currentUnlocked ? (
               <div className="rounded-3xl border-2 border-amber-300 bg-amber-50 p-5 sm:p-7 space-y-4 text-center">
                 <div className="text-4xl">🔒</div>
                 <h3 className="text-xl font-black text-amber-950">這一章還沒解鎖</h3>
-                <p className="text-sm sm:text-base leading-7 text-stone-700">外門弟子每科免費看前三章，先看看合不合你的讀法。想繼續這一章，用 {chapterCost} 點解鎖就好，解鎖後一直能看；成為內門弟子則四科全開。</p>
+                <p className="text-sm sm:text-base leading-7 text-stone-700">外門弟子每科免費看前三章，先看看合不合你的讀法。這一章是{currentTierInfo.starText} {currentTierInfo.label}{currentFreq != null ? `，近十年約考 ${currentFreq} 次` : ''}，用 {currentTierInfo.points} 點解鎖就好，解鎖後一直能看；成為內門弟子則四科全開。</p>
                 <p className="text-sm font-black text-amber-900">目前點數：{unlimited ? '∞ 掌門人' : balance + ' 點'}{wallet.credits.lectureChapter > 0 ? ` · 已有 ${wallet.credits.lectureChapter} 次解鎖額度` : ''}</p>
                 {lockMsg && <p className="rounded-xl bg-white border border-amber-200 px-3 py-2 text-sm font-bold text-amber-950">{lockMsg}</p>}
                 <div className="flex flex-wrap justify-center gap-2">
-                  <button type="button" onClick={handleUnlock} className="min-h-[44px] rounded-xl bg-amber-900 px-5 py-2 text-sm font-black text-amber-50 cursor-pointer">{wallet.credits.lectureChapter > 0 ? '用解鎖額度打開本章' : `用 ${chapterCost} 點解鎖本章`}</button>
+                  <button type="button" onClick={handleUnlock} className="min-h-[44px] rounded-xl bg-amber-900 px-5 py-2 text-sm font-black text-amber-50 cursor-pointer">{wallet.credits.lectureChapter > 0 ? '用解鎖額度打開本章' : `用 ${currentTierInfo.points} 點解鎖本章`}</button>
                   {onGoMembership && <button type="button" onClick={onGoMembership} className="min-h-[44px] rounded-xl bg-white border border-amber-900/25 px-5 py-2 text-sm font-black text-amber-950 cursor-pointer">去拜師入門看看</button>}
                   <button type="button" onClick={() => setActiveId(chapters[0].id)} className="min-h-[44px] rounded-xl bg-white border border-amber-900/25 px-5 py-2 text-sm font-black text-amber-950 cursor-pointer">回第一章免費看</button>
                 </div>
