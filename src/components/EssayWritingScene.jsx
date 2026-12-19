@@ -1,10 +1,90 @@
 import React, { useMemo, useState } from 'react';
 import { PenLine, BookOpen, Quote, Sparkles, ChevronDown, Search, X, Copy, BookmarkPlus, Loader2, Wand2 } from 'lucide-react';
-import * as geminiServiceModule from '../../services/geminiService.js';
 import { getWritingAiQuota, consumeWritingAiUse, refundWritingAiUse, redeemPoints, getPointsBalance, POINTS_PRICING_DRAFT } from '../utils/points.js';
 import { trackAiCall } from '../utils/analytics.js';
 
-const callWritingAi = typeof geminiServiceModule?.askEssayMasterGemini === 'function' ? geminiServiceModule.askEssayMasterGemini : null;
+// 文心劍閣專用國文作文生成：不可用申論 AI（askEssayMasterGemini），
+// 那支函式會強制套「破題與結論／法規依據與要件／涵攝與例外／結論綜整」申論格式。
+// 這裡直接呼叫 Gemini，prompt 只要求寫作文本文。
+const WRITING_MODEL_ORDER = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3-flash',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+];
+
+function cleanWritingText(raw, title) {
+  return String(raw || '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\*\*/g, '').replace(/^#+\s*/, '').trim())
+    // 保險：萬一模型還是吐申論小標題，整行拿掉
+    .filter((line) => !/^[一二三四五六七八九十]+、.*(破題|法規依據|涵攝|結論綜整|教學解析)/.test(line))
+    .filter((line) => !line.includes('==='))
+    .filter((line) => line !== title && line !== `【${title}】`)
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+async function askWritingGemini({ title, prompt: topicPrompt, type, theme }) {
+  const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+  if (!apiKey) throw new Error('夫子暫時忙碌，請稍後再試');
+
+  const prompt = [
+    '你是一位台灣國文老師，請直接寫一篇國文作文範文本文。',
+    `題目：「${title}」`,
+    topicPrompt ? `題目要旨（僅供理解題意，不要在文章中分析它）：${topicPrompt}` : '',
+    type ? `題型：${type}` : '',
+    theme ? `主題方向：${theme}` : '',
+    '',
+    '寫作要求：',
+    '1. 全文約 600 至 800 字，四到五段，起承轉合完整，段與段之間空一行。',
+    '2. 依題型寫：抒情題以具體生活場景與感受入筆；議論題立場明確、舉例說理；記敘題有人物與事件。',
+    '3. 文句流暢優美，可適當引用一句名言佳句並註明出處，事例具體，不要空泛口號。',
+    '4. 結尾收束有力，呼應開頭，不要喊口號式的結語。',
+    '',
+    '嚴格禁止：',
+    '- 不要小標題、不要條列、不要編號段落。',
+    '- 不要申論結構，不要「破題與結論」「法規依據與要件」「涵攝與例外」「結論綜整」這類段落。',
+    '- 不要引用法條，不要提不動產法規、國土計畫法、都市計畫法等法律內容。',
+    '- 不要分析題目、不要說明寫作策略、不要提評分、閱卷、考生、考試。',
+    '- 不要加標題、不要前言後記、不要說明你如何寫。',
+    '',
+    '直接從作文第一段開始寫，只輸出作文本文。',
+  ].filter(Boolean).join('\n');
+
+  let lastError = null;
+  for (const model of WRITING_MODEL_ORDER) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.8, maxOutputTokens: 2048 },
+          }),
+          signal: controller.signal,
+        },
+      );
+      if (!res.ok) { lastError = new Error(`HTTP ${res.status}`); continue; }
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p?.text || '').join('').trim() || '';
+      const cleaned = cleanWritingText(text, title);
+      if (cleaned.length >= 200) return cleaned;
+      lastError = new Error('empty');
+    } catch (err) {
+      lastError = err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastError || new Error('夫子暫時忙碌，請稍後再試');
+}
 const WRITING_AI_COST = POINTS_PRICING_DRAFT.redeemItems.writingAi.points;
 const TIER_LABEL = { outer: '外門', inner: '內門', disciple: '親傳' };
 import { WRITING_TOPICS, QUOTES, READINGS, WRITING_GUIDE } from '../data/writingData.js';
@@ -130,7 +210,6 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
 
   const generateSample = async (t, id) => {
     if (aiLoadingId) return;
-    if (!callWritingAi) { setAiError((m) => ({ ...m, [id]: 'AI 夫子暫時忙碌，請稍後再試' })); return; }
     const gate = consumeWritingAiUse({ tier: currentTier });
     refreshQuota();
     if (!gate.ok) { setAiError((m) => ({ ...m, [id]: gate.message })); return; }
@@ -138,18 +217,12 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
     setAiLoadingId(id);
     try { trackAiCall(db, 'writing'); } catch {}
     try {
-      const res = await callWritingAi({
-        year: t.year || '',
-        subject: '國文作文（不動產經紀人考試）',
-        questionNum: '作文題',
-        questionText: `請以「${t.title}」為題，寫一篇完整的國文作文範文，約600至800字。題目要旨：${t.prompt} 要求：結構完整（起承轉合、四段以上），立意明確，事例具體，文句流暢，適當引用名言佳句並註明出處，結尾收束有力。只輸出作文本文，不要加標題以外的說明、不要條列、不要解析。`,
-        userDraft: '',
-        onProgress: (partial) => {
-          const text = partial?.structuredAnswer || partial?.teachingAnalysis || '';
-          if (text) setAiResult((m) => ({ ...m, [id]: text }));
-        },
+      const text = await askWritingGemini({
+        title: t.title,
+        prompt: t.prompt,
+        type: t.type,
+        theme: t.theme,
       });
-      const text = (res?.structuredAnswer || res?.teachingAnalysis || '').trim();
       if (!text) throw new Error('empty');
       setAiResult((m) => ({ ...m, [id]: text }));
     } catch {
