@@ -44,6 +44,7 @@ import {
 import { useSecurityShield } from './hooks/useSecurityShield.js';
 import { useAppWorkspace } from './hooks/useAppWorkspace.js';
 import AdminKeyModal from './components/AdminKeyModal.jsx';
+import AdminDashboardModal from './components/AdminDashboardModal.jsx';
 import WelcomeIntroModal from './components/WelcomeIntroModal.jsx';
 import ConfirmDialog from './components/ConfirmDialog.jsx';
 import AppDrawer from './components/AppDrawer.jsx';
@@ -321,6 +322,7 @@ export default function App() {
   const [adminAllowScreenshotInput, setAdminAllowScreenshotInput] = useState(false);
   const [adminCreating, setAdminCreating] = useState(false);
   const [adminKeysList, setAdminKeysList] = useState([]);
+  const [adminDashboardOpen, setAdminDashboardOpen] = useState(false);
   const [adminLoadingList, setAdminLoadingList] = useState(false);
 
   const checkInStats = useMemo(
@@ -735,6 +737,7 @@ export default function App() {
         qualified25Subjects={workspace.qualified25Subjects}
         onCheckInToday={workspace.handleCheckInToday}
         onMakeUpYesterday={workspace.handleMakeUpYesterday}
+        onGoPractice={() => navigateScene('practice')}
       />
 
       <ClassicLawGateModal
@@ -789,11 +792,14 @@ export default function App() {
         onRefreshKeys={loadAdminKeys}
         onToggleKeyPermission={handleToggleKeyPermission}
         onToggleKeyStatus={handleToggleKeyStatus}
+        onOpenDashboard={() => setAdminDashboardOpen(true)}
         onCopyKey={(code) => {
           navigator.clipboard?.writeText(code);
           showToast(`已複製金鑰：${code}`);
         }}
       />
+
+      <AdminDashboardModal open={adminDashboardOpen && isAdmin} onClose={() => setAdminDashboardOpen(false)} adminKeysList={adminKeysList} />
 
       <AppDrawer
         open={drawerOpen}

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CalendarCheck2,
   X,
@@ -120,6 +120,15 @@ export function computeCheckInStats(checkInDates = []) {
   };
 }
 
+
+// 晨練點數：由既有簽到日期推算，不改動既有資料。每日10點，連續7天起每日+5，30天起+10
+export function computeCheckInPoints(checkInDates = []) {
+  const days = Array.from(new Set(checkInDates)).filter(Boolean).length;
+  return days * 10;
+}
+const POINTS_LS = 'checkin-points-spent-v1';
+function readSpent(){ try{return Number(localStorage.getItem(POINTS_LS))||0}catch{return 0} }
+
 export default function CheckInModal({
   open = false,
   onClose,
@@ -127,6 +136,7 @@ export default function CheckInModal({
   qualified25Subjects = {},
   onCheckInToday,
   onMakeUpYesterday,
+  onGoPractice,
 }) {
   const stats = useMemo(
     () => computeCheckInStats(checkInDates),
@@ -150,6 +160,17 @@ export default function CheckInModal({
 
   const allFourSubjectsPassed = subjectChecks.every((s) => s.passed60);
   const makeupEligible = stats.canMakeUpYesterday && allFourSubjectsPassed;
+  const [spent, setSpent] = useState(readSpent);
+  const [justChecked, setJustChecked] = useState(false);
+  const earnedPoints = computeCheckInPoints(checkInDates) + (stats.streakDays>=30?300:stats.streakDays>=7?70:0);
+  const points = Math.max(0, earnedPoints - spent);
+  const makeupByPoints = stats.canMakeUpYesterday && points >= 50;
+  const handleMakeupByPoints = () => {
+    const next = spent + 50;
+    try{localStorage.setItem(POINTS_LS,String(next))}catch{}
+    setSpent(next);
+    onMakeUpYesterday?.(stats.yesterdayYmd);
+  };
 
   if (!open) return null;
 
@@ -165,13 +186,13 @@ export default function CheckInModal({
           <div className="space-y-1 min-w-0">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-0.5 text-[11px] font-black text-amber-950">
               <CalendarCheck2 className="h-3.5 w-3.5 text-amber-800 shrink-0" />
-              <span>每日簽到與補簽考核</span>
+              <span>每日晨練打卡</span>
             </div>
             <h2
               id="checkin-modal-title"
               className="text-lg sm:text-2xl font-black text-amber-950 leading-snug"
             >
-              武林簽到簿．累積天數與連續徽章
+              晨練打卡．武林簽到簿
             </h2>
           </div>
 
@@ -183,6 +204,18 @@ export default function CheckInModal({
           >
             <X className="h-5 w-5" />
           </button>
+        </div>
+
+        {/* 吉祥物與晨練點數 */}
+        <div className="flex items-center gap-3 rounded-2xl border border-amber-900/15 bg-white p-3">
+          <img src="/mascot.webp" alt="菜鳥私塾吉祥物" className={`h-16 w-16 rounded-2xl object-cover shrink-0 ${justChecked?'animate-bounce':''}`} onError={(e)=>{e.currentTarget.style.display='none'}} />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-black text-amber-950">晨練點數 {points} 點</div>
+            <div className="text-xs text-stone-600">每日打卡 +10 點，連續 7 天獎勵 +70、30 天 +300。點數可補簽（50 點），之後可換 AI 解析與講義章節。</div>
+          </div>
+          {onGoPractice && (
+            <button type="button" onClick={()=>{onClose?.();onGoPractice();}} className="shrink-0 min-h-[42px] rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white cursor-pointer">每日一題 →</button>
+          )}
         </div>
 
         {/* 累積天數與連續簽到卡片 */}
@@ -260,14 +293,14 @@ export default function CheckInModal({
             <div className="text-xs text-stone-600">
               {stats.checkedToday
                 ? '今天已完成簽到，累積與連續天數已更新。'
-                : '點擊立即完成今日簽到。'}
+                : '晨練開始，點一下完成今日打卡 +10 點。'}
             </div>
           </div>
 
           <button
             type="button"
             disabled={stats.checkedToday}
-            onClick={() => onCheckInToday?.()}
+            onClick={() => { setJustChecked(true); onCheckInToday?.(); }}
             className={`min-h-[42px] shrink-0 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-black transition ${
               stats.checkedToday
                 ? 'bg-emerald-100 text-emerald-900 border border-emerald-300 cursor-default'
@@ -354,6 +387,12 @@ export default function CheckInModal({
             >
               補簽昨日（{stats.yesterdayYmd}）
             </button>
+            {stats.canMakeUpYesterday && !makeupEligible && (
+              <button type="button" disabled={!makeupByPoints} onClick={handleMakeupByPoints}
+                className={`min-h-[38px] shrink-0 rounded-xl px-4 py-1.5 text-xs font-black ${makeupByPoints?'bg-amber-700 text-white cursor-pointer':'bg-stone-200 text-stone-400 cursor-not-allowed'}`}>
+                用 50 點補簽（目前 {points} 點）
+              </button>
+            )}
           </div>
         </div>
 

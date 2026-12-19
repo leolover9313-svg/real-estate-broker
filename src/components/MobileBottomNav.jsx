@@ -8,7 +8,7 @@ export default function MobileBottomNav({
   return (
     <nav
       aria-label="手機底部導覽列"
-      className="sm:hidden fixed bottom-0 inset-x-0 z-40 border-t-2 border-amber-900/25 bg-[#fffdf7]/98 backdrop-blur px-1.5 py-1.5 shadow-[0_-4px_12px_rgba(120,53,15,0.08)]"
+      className="sm:hidden fixed bottom-0 inset-x-0 z-40 border-t-2 border-amber-900/25 bg-[#fffdf7]/98 backdrop-blur px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(120,53,15,0.08)]"
     >
       <div className="grid grid-cols-5 gap-1">
         {items.map(({ key, label, badgeCount, Icon }) => {
@@ -21,7 +21,7 @@ export default function MobileBottomNav({
               key={key}
               type="button"
               onClick={() => onNavigateScene?.(key)}
-              className={`relative flex w-full min-w-0 flex-col items-center justify-center rounded-xl py-1 px-0.5 text-[10px] leading-tight font-black transition cursor-pointer whitespace-nowrap ${
+              className={`relative flex w-full min-w-0 flex-col items-center justify-center rounded-xl py-1.5 px-0 text-[10px] leading-[1.15] overflow-visible font-black transition cursor-pointer whitespace-nowrap ${
                 active
                   ? 'bg-amber-900 text-amber-50 shadow-2xs'
                   : 'text-amber-950/85 hover:bg-amber-100/80'
@@ -45,7 +45,7 @@ export default function MobileBottomNav({
                   </span>
                 )}
               </div>
-              <span>{label}</span>
+              <span className="block w-full truncate text-center leading-[1.15] pb-px">{label}</span>
             </button>
           );
         })}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ShieldCheck,
   X,
@@ -25,8 +25,21 @@ export default function AdminKeyModal({
   onToggleKeyPermission,
   onToggleKeyStatus,
   onCopyKey,
+  onOpenDashboard,
 }) {
+  const [copiedId, setCopiedId] = useState('');
   if (!open) return null;
+
+
+  const BigSwitch = ({ label, checked, onChange }) => (
+    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}
+      className="inline-flex items-center gap-2 min-h-[44px] rounded-2xl border border-amber-900/20 bg-white px-3 py-2 cursor-pointer">
+      <span className={`relative h-7 w-12 rounded-full transition ${checked?'bg-emerald-500':'bg-stone-300'}`}>
+        <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${checked?'left-[22px]':'left-0.5'}`} />
+      </span>
+      <span className="text-xs font-black text-stone-800">{label}：{checked?'開':'關'}</span>
+    </button>
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
@@ -42,6 +55,9 @@ export default function AdminKeyModal({
               掌門金鑰管理室（管理者專屬）
             </h2>
           </div>
+          {onOpenDashboard && (
+            <button type="button" onClick={onOpenDashboard} className="ml-auto rounded-xl bg-amber-900 px-3 py-1.5 text-xs font-black text-amber-50 cursor-pointer">📊 後台總覽</button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -73,26 +89,10 @@ export default function AdminKeyModal({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-bold text-stone-700">
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={adminAllowCopyInput}
-                onChange={(e) => setAdminAllowCopyInput?.(e.target.checked)}
-                className="rounded border-stone-300"
-              />
-              <span>預設開放複製權限</span>
-            </label>
-
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={adminAllowScreenshotInput}
-                onChange={(e) => setAdminAllowScreenshotInput?.(e.target.checked)}
-                className="rounded border-stone-300"
-              />
-              <span>預設開放截圖／免浮水印模糊</span>
-            </label>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-xs font-black text-stone-600 w-full">新金鑰預設權限（產生前先選好）：</span>
+            <BigSwitch label="開放複製" checked={adminAllowCopyInput} onChange={(v)=>setAdminAllowCopyInput?.(v)} />
+            <BigSwitch label="開放截圖" checked={adminAllowScreenshotInput} onChange={(v)=>setAdminAllowScreenshotInput?.(v)} />
           </div>
         </div>
 
@@ -142,13 +142,17 @@ export default function AdminKeyModal({
                       備註：{item.note || '—'}
                       {item.boundEmail ? ` ｜ 綁定帳號：${item.boundEmail}` : ''}
                     </div>
+                    <div className="text-[11px] font-bold text-stone-600">
+                      方案：{item.plan || '內門（預設）'} ｜ 到期：{item.expiresAt ? String(item.expiresAt).slice(0,10) : '未設定（永久）'}
+                      {item.expiresAt && new Date(item.expiresAt) < new Date() ? ' ⚠️ 已到期' : ''}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                     <button
                       type="button"
                       onClick={() => onToggleKeyPermission?.(item, 'allowCopy')}
-                      className={`rounded-lg border px-2 py-1 text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                      className={`rounded-xl border-2 px-3 py-2 min-h-[40px] text-xs font-black cursor-pointer whitespace-nowrap ${
                         canCopy
                           ? 'border-sky-400 bg-sky-50 text-sky-900'
                           : 'border-stone-200 bg-stone-50 text-stone-500'
@@ -160,7 +164,7 @@ export default function AdminKeyModal({
                     <button
                       type="button"
                       onClick={() => onToggleKeyPermission?.(item, 'allowScreenshot')}
-                      className={`rounded-lg border px-2 py-1 text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                      className={`rounded-xl border-2 px-3 py-2 min-h-[40px] text-xs font-black cursor-pointer whitespace-nowrap ${
                         canScreen
                           ? 'border-emerald-400 bg-emerald-50 text-emerald-900'
                           : 'border-stone-200 bg-stone-50 text-stone-500'
@@ -171,11 +175,11 @@ export default function AdminKeyModal({
 
                     <button
                       type="button"
-                      onClick={() => onCopyKey?.(item.id)}
+                      onClick={() => { onCopyKey?.(item.id); setCopiedId(item.id); setTimeout(()=>setCopiedId(''),2000); }}
                       className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-100 cursor-pointer whitespace-nowrap"
                     >
                       <Copy className="h-3 w-3 shrink-0" />
-                      <span>複製</span>
+                      <span>{copiedId===item.id?'✓ 已複製':'複製金鑰'}</span>
                     </button>
 
                     <button

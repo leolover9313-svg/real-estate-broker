@@ -100,6 +100,7 @@ export default function HallScene({
 
   return (
     <div className="space-y-5">
+      <img src="/hall-banner.webp" alt="菜鳥私塾書院" className="w-full max-h-52 object-cover rounded-3xl border-2 border-amber-900/20 shadow-sm" onError={(e)=>{e.currentTarget.style.display='none'}} />
       <section className="rounded-3xl border-2 border-amber-900/20 bg-gradient-to-b from-[#fffaf0] to-[#f8ebd2]/65 p-5 sm:p-7 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-black text-amber-950">

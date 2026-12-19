@@ -59,7 +59,7 @@ function Blocks({ body }) {
       }
       const data = rows.filter((r) => !r.every((c) => /^[-: ]+$/.test(c)));
       out.push(
-        <div key={out.length} className="overflow-x-auto rounded-2xl border border-amber-900/20 bg-white">
+        <div key={out.length} className="space-y-1"><div className="text-[11px] font-bold text-amber-800">↔ 表格可左右滑動看完整欄位</div><div className="overflow-x-auto rounded-2xl border border-amber-900/20 bg-white">
           <table className="min-w-[520px] w-full text-left border-collapse text-sm">
             <tbody>
               {data.map((row, ri) => (
@@ -71,7 +71,7 @@ function Blocks({ body }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </div></div>
       );
       continue;
     }
@@ -212,10 +212,11 @@ export default function LectureScene() {
           </span>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="text-[11px] font-bold text-amber-800 lg:hidden">↔ 科目可左右滑動</div>
+        <div ref={subjectStripRef} className="flex gap-2 overflow-x-auto pb-1 scroll-smooth">
           {LECTURES.map((l) => (
             <button key={l.id} type="button"
-              onClick={() => { setSubjectId(l.id); setActiveId(null); }}
+              onClick={() => { setSubjectId(l.id); setActiveId(null); requestAnimationFrame(()=>{ if(chapterStripRef.current) chapterStripRef.current.scrollLeft=0; }); }}
               className={`shrink-0 min-h-[42px] rounded-full px-4 py-2 text-sm font-black cursor-pointer ${
                 l.id === subjectId ? 'bg-amber-900 text-amber-50' : 'bg-white border border-amber-900/20 text-stone-800 hover:bg-amber-100/70'
               }`}>
@@ -226,10 +227,10 @@ export default function LectureScene() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <aside className="lg:col-span-4 rounded-2xl border border-amber-900/15 bg-[#fffaf0] p-3 space-y-1.5">
-            <div className="px-2 py-1 text-xs font-black text-amber-900">章節目錄（點選閱讀）</div>
-            <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
+            <div className="px-2 py-1 text-xs font-black text-amber-900">章節目錄（點選閱讀）<span className="lg:hidden text-amber-700"> ↔ 可左右滑動</span></div>
+            <div ref={chapterStripRef} className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 scroll-smooth">
               {chapters.map((ch) => (
-                <button key={ch.id} type="button" onClick={() => setActiveId(ch.id)}
+                <button key={ch.id} type="button" onClick={(e) => { setActiveId(ch.id); e.currentTarget.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'}); }}
                   className={`shrink-0 lg:w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-black flex items-center justify-between gap-2 cursor-pointer ${
                     ch.id === current.id ? 'bg-amber-900 text-amber-50' : 'bg-white text-stone-800 border border-amber-900/10 hover:bg-amber-100/70'
                   }`}>
