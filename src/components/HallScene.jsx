@@ -41,11 +41,13 @@ const HALL_BUILDINGS = [
   },
   {
     key: 'writing',
-    badge: '第七主題．國文作文',
+    badge: '國文作文',
     title: '文心劍閣',
     desc: '以筆為劍：國文作文歷屆題庫、原創範文、名言佳句與好文選讀，練立意與文采。',
     icon: PenLine,
     imageSrc: '/writing.png',
+    // writing.png 是未去背的方形圖；滿版裁切填滿圖片區，避免左右露出底色邊
+    imageFit: 'cover',
     frameClass: 'from-violet-100/70 via-[#f8f4ff] to-amber-50/60 border-violet-900/15',
     haloClass: 'bg-violet-300/45 ring-4 ring-violet-400/25',
   },
@@ -216,19 +218,21 @@ export default function HallScene({
 
                 {showImg && (
                   <div
-                    className={`relative flex h-56 sm:h-64 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b ${b.frameClass} p-3`}
+                    className={`relative flex h-56 sm:h-64 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b ${b.frameClass} ${b.imageFit === 'cover' ? 'p-0' : 'p-3'}`}
                   >
-                    <div
-                      aria-hidden="true"
-                      className={`qbro-outer-halo pointer-events-none absolute inset-3 rounded-2xl blur-xl transition-transform duration-300 group-hover:scale-110 ${b.haloClass}`}
-                    />
+                    {b.imageFit !== 'cover' && (
+                      <div
+                        aria-hidden="true"
+                        className={`qbro-outer-halo pointer-events-none absolute inset-3 rounded-2xl blur-xl transition-transform duration-300 group-hover:scale-110 ${b.haloClass}`}
+                      />
+                    )}
                     <img
                       src={b.imageSrc}
                       alt={`${b.title}建築圖示`}
                       onError={() =>
                         setBrokenImages((prev) => ({ ...prev, [b.key]: true }))
                       }
-                      className="qbro-building-breathe relative z-10 h-full w-full object-contain transition-transform duration-300 group-hover:scale-110"
+                      className={`qbro-building-breathe relative z-10 h-full w-full transition-transform duration-300 ${b.imageFit === 'cover' ? 'object-cover object-[50%_42%] group-hover:scale-105' : 'object-contain group-hover:scale-110'}`}
                     />
                     {b.key === 'lecture' && syncStatus && (
                       <span className="absolute bottom-2.5 right-2.5 z-20 rounded-full border border-amber-900/15 bg-white/95 px-2.5 py-0.5 text-[11px] font-bold text-stone-700 shadow-2xs">
