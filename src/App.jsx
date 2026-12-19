@@ -57,6 +57,8 @@ import {
   LicenseGateScreen,
 } from './components/GateScreens.jsx';
 import HallScene from './components/HallScene.jsx';
+import TitleWallScene from './components/TitleWallScene.jsx';
+import { collectStats, getEquippedTitle } from './utils/titles.js';
 import LibraryScene from './components/LibraryScene.jsx';
 import PracticeScene from './components/PracticeScene.jsx';
 import EssayScene from './components/EssayScene.jsx';
@@ -765,6 +767,7 @@ export default function App() {
     { key: 'notes', label: '隨身秘笈', mobileLabel: '隨身秘笈' },
     { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
     { key: 'membership', label: '拜師入門', mobileLabel: '拜師入門' },
+    { key: 'titles', label: '稱號牆', mobileLabel: '稱號牆' },
   ];
 
   const pendingNotebookTarget = useMemo(
@@ -996,6 +999,14 @@ export default function App() {
           />
         ) : (
           <>
+            {scene === 'hall' && (
+              <div className="mx-auto max-w-3xl px-4 pt-4">
+                <button type="button" onClick={() => navigateScene('titles')} className="rounded-full bg-amber-900 text-amber-50 px-4 py-1.5 text-sm font-black cursor-pointer">
+                  {getEquippedTitle(collectStats(workspace, checkInStats)).icon} {getEquippedTitle(collectStats(workspace, checkInStats)).name} · 稱號牆 ›
+                </button>
+              </div>
+            )}
+            {scene === 'titles' && <TitleWallScene stats={collectStats(workspace, checkInStats)} />}
             {scene === 'hall' && (
               <HallScene
                 normalizedLawLibrary={normalizedLawLibrary}

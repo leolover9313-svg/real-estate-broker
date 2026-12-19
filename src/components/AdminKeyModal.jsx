@@ -317,36 +317,28 @@ export default function AdminKeyModal({
           </div>
 
           <div className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-[11px] font-black text-stone-600">
+            <div className="flex flex-col gap-1 text-[11px] font-black text-stone-600">
               方案
-              <input
-                type="text"
-                value={planInput}
-                onChange={(e) => setPlanInput(e.target.value)}
-                list="qbro-plan-suggestions"
-                placeholder="內門"
-                className={`${inputCls} w-32`}
-              />
-              <datalist id="qbro-plan-suggestions">
-                <option value="內門" />
-                <option value="試用" />
-                <option value="團購" />
-              </datalist>
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] font-black text-stone-600">
-              有效期
-              <select
-                value={durationInput}
-                onChange={(e) => setDurationInput(e.target.value)}
-                className={`${inputCls} cursor-pointer`}
-              >
-                {DURATION_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
+              <div className="flex flex-wrap gap-1.5">
+                {['外門','內門','親傳','試用','團購'].map(plan => (
+                  <button key={plan} type="button" onClick={() => setPlanInput(plan)}
+                    className={`min-h-[40px] rounded-xl px-3.5 py-2 text-sm font-black cursor-pointer ${planInput === plan ? 'bg-amber-900 text-amber-50' : 'bg-white border border-amber-900/25 text-stone-700'}`}>
+                    {plan}
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1 text-[11px] font-black text-stone-600">
+              有效期
+              <div className="flex flex-wrap gap-1.5">
+                {DURATION_OPTIONS.map(opt => (
+                  <button key={opt.value} type="button" onClick={() => setDurationInput(opt.value)}
+                    className={`min-h-[40px] rounded-xl px-3.5 py-2 text-sm font-black cursor-pointer ${String(durationInput) === String(opt.value) ? 'bg-amber-900 text-amber-50' : 'bg-white border border-amber-900/25 text-stone-700'}`}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <BigSwitch
                 label="開放複製"
