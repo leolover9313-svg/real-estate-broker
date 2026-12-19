@@ -1286,6 +1286,7 @@ export default function App() {
                 wrongRecords={workspace.wrongRecords}
                 onSelectOption={workspace.handleSelectOption}
                 onComplete25QuizScore={workspace.handleComplete25QuizScore}
+                onGoWrongBook={() => navigateScene('wrongbook')}
               />
             </div>
             {scene === 'essay' && (

@@ -149,6 +149,7 @@ export default function PracticeScene({
   wrongRecords,
   onSelectOption,
   onComplete25QuizScore,
+  onGoWrongBook,
 }) {
   const [questionCount, setQuestionCount] = useState(10);
   const [drawSeed, setDrawSeed] = useState(0);
@@ -533,85 +534,126 @@ export default function PracticeScene({
 
         {submitted && (
           <div
-            className={`rounded-3xl border-2 p-5 sm:p-6 space-y-4 shadow-sm ${wuxiaRank.panelClass}`}
+            className={`rounded-3xl border-2 p-5 sm:p-6 space-y-5 shadow-sm ${wuxiaRank.panelClass}`}
           >
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-black/10 pb-4">
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-black/10 px-3 py-0.5 text-[11px] font-black text-amber-950">
-                  <Flame className="h-3.5 w-3.5 text-orange-700 shrink-0" />
-                  <span>武林擂台．交卷封號</span>
-                </div>
+            {/* 頂列：封號標籤 + 用時 */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-black/10 px-3 py-1 text-[11px] font-black text-amber-950">
+                <Flame className="h-3.5 w-3.5 text-orange-700 shrink-0" />
+                <span>武林擂台．交卷封號</span>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-stone-600">
+                <Timer className="h-3.5 w-3.5 shrink-0" />
+                用時 {formatElapsed(summaryStats.compensatedSeconds)}
+                <span className="font-bold text-stone-400">（含10s補償）</span>
+              </span>
+            </div>
+
+            {/* 主區：吉祥物 + 稱號評語 + 得分（手機直向堆疊、桌面三欄） */}
+            <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr_auto] items-center gap-4 sm:gap-6">
+              <div className="flex justify-center sm:justify-start">
+                <Mascot
+                  pose={summaryStats.score >= 60 ? 'celebrate' : 'thinking'}
+                  className="w-28 sm:w-32 shrink-0"
+                />
+              </div>
+
+              <div className="text-center sm:text-left space-y-2 min-w-0">
                 <div
-                  className={`text-3xl sm:text-4xl font-black tracking-tight ${wuxiaRank.titleClass}`}
+                  className={`text-4xl sm:text-5xl font-black tracking-tight leading-none ${wuxiaRank.titleClass}`}
                 >
                   {wuxiaRank.title}
                 </div>
-                <div className="text-base sm:text-xl font-black text-stone-800">
+                <div className="text-lg sm:text-xl font-black text-stone-800">
                   「{wuxiaRank.quote}」
                 </div>
+                <p className="inline-block rounded-2xl bg-white/80 border border-black/10 px-3.5 py-2 text-sm font-bold leading-6 text-amber-950">
+                  {summaryStats.score >= 60
+                    ? '這一輪打完了，功夫又進一層！'
+                    : summaryStats.wrong > 0
+                      ? `錯題 ${summaryStats.wrong} 題已收進雪恥場，連對三次就過關。`
+                      : '這一輪先暖身，下一輪把招式打熟。'}
+                </p>
               </div>
 
-              <Mascot
-                pose={summaryStats.score >= 60 ? 'celebrate' : 'thinking'}
-                className="w-24 shrink-0"
-                message={
-                  summaryStats.score >= 60
-                    ? '這一輪打完了，功夫又進一層！'
-                    : '錯題已收進雪恥場，連對三次就過關。'
-                }
-              />
-              <div className="flex flex-col items-start sm:items-end gap-1.5 shrink-0">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-sm sm:text-base font-black shadow-2xs ${wuxiaRank.badgeClass}`}
-                >
+              <div className="flex sm:flex-col items-center justify-center gap-3 sm:gap-1.5 rounded-3xl bg-white/80 border border-black/10 px-5 py-4 sm:min-w-[168px]">
+                <span className="inline-flex items-center gap-1.5 text-xs font-black text-stone-500">
                   <Award className="h-4 w-4 shrink-0" />
-                  <span>得分：{summaryStats.score} 分</span>
+                  本輪得分
                 </span>
-                <span className="text-xs font-extrabold text-stone-600">
-                  總正確率：{summaryStats.accuracy}%
+                <span className={`text-5xl sm:text-6xl font-black leading-none tabular-nums ${wuxiaRank.titleClass}`}>
+                  {summaryStats.score}
+                  <span className="text-xl sm:text-2xl font-black"> 分</span>
                 </span>
+                <span
+                  className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-black ${wuxiaRank.badgeClass}`}
+                >
+                  正確率 {summaryStats.accuracy}%
+                </span>
+                <div
+                  className="hidden sm:block w-full h-2 rounded-full bg-black/10 overflow-hidden"
+                  role="progressbar"
+                  aria-valuenow={summaryStats.accuracy}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="正確率"
+                >
+                  <div
+                    className="h-full rounded-full bg-current opacity-70 transition-all"
+                    style={{ width: `${Math.min(100, Math.max(0, summaryStats.accuracy))}%` }}
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-center">
-              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
-                <div className="text-[11px] font-bold text-stone-500">得分</div>
-                <div className="text-base font-black text-amber-950">
-                  {summaryStats.score} 分
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
+            {/* 統計列：答對／答錯／未答／總題數（得分與正確率已在上方醒目呈現，不重複） */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+              <div className="rounded-2xl bg-white/95 border border-black/10 px-3 py-3">
                 <div className="text-[11px] font-bold text-stone-500">答對</div>
-                <div className="text-base font-black text-emerald-700">
+                <div className="text-xl font-black text-emerald-700 tabular-nums">
                   {summaryStats.correct} 題
                 </div>
               </div>
-              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
+              <div className="rounded-2xl bg-white/95 border border-black/10 px-3 py-3">
                 <div className="text-[11px] font-bold text-stone-500">答錯</div>
-                <div className="text-base font-black text-rose-700">
+                <div className="text-xl font-black text-rose-700 tabular-nums">
                   {summaryStats.wrong} 題
                 </div>
               </div>
-              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
+              <div className="rounded-2xl bg-white/95 border border-black/10 px-3 py-3">
                 <div className="text-[11px] font-bold text-stone-500">未答</div>
-                <div className="text-base font-black text-stone-700">
+                <div className="text-xl font-black text-stone-700 tabular-nums">
                   {summaryStats.unanswered} 題
                 </div>
               </div>
-              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
-                <div className="text-[11px] font-bold text-stone-500">正確率</div>
-                <div className="text-base font-black text-sky-800">
-                  {summaryStats.accuracy}%
+              <div className="rounded-2xl bg-white/95 border border-black/10 px-3 py-3">
+                <div className="text-[11px] font-bold text-stone-500">總題數</div>
+                <div className="text-xl font-black text-amber-950 tabular-nums">
+                  {totalCount} 題
                 </div>
               </div>
-              <div className="rounded-2xl bg-white/95 border border-black/10 p-3">
-                <div className="text-[11px] font-bold text-stone-500">
-                  用時（含10s補償）
-                </div>
-                <div className="text-base font-black text-stone-900">
-                  {formatElapsed(summaryStats.compensatedSeconds)}
-                </div>
-              </div>
+            </div>
+
+            {/* 行動按鈕：去雪恥／再戰一輪 */}
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              {summaryStats.wrong > 0 && typeof onGoWrongBook === 'function' && (
+                <button
+                  type="button"
+                  onClick={onGoWrongBook}
+                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-2xl bg-rose-800 px-5 py-3 text-base font-black text-rose-50 shadow-sm transition hover:bg-rose-700 active:translate-y-px cursor-pointer"
+                >
+                  <Flame className="h-5 w-5 shrink-0" />
+                  去雪恥場清錯題（{summaryStats.wrong} 題）
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => resetSessionState({ nextSeed: drawSeed + 1 })}
+                className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-2xl bg-amber-800 px-5 py-3 text-base font-black text-amber-50 shadow-sm transition hover:bg-amber-700 active:translate-y-px cursor-pointer"
+              >
+                <RotateCcw className="h-5 w-5 shrink-0" />
+                再戰一輪
+              </button>
             </div>
           </div>
         )}
