@@ -209,14 +209,14 @@ export default function AppHeader({
 
         <nav
           aria-label="手機全功能選單"
-          className="sm:hidden flex gap-1.5 overflow-x-auto pb-1 pt-0.5 scroll-smooth"
+          className="sm:hidden grid grid-cols-3 gap-1.5 pb-1 pt-0.5"
         >
           {allSceneTabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => onNavigateScene?.(tab.key)}
-              className={`min-h-[34px] shrink-0 rounded-xl px-3 py-1 text-[11px] leading-tight font-extrabold transition cursor-pointer whitespace-nowrap ${
+              className={`min-h-[34px] rounded-xl px-2 py-1 text-[11px] leading-tight font-extrabold transition cursor-pointer break-words ${
                 scene === tab.key
                   ? 'bg-amber-800 text-amber-50 shadow-2xs'
                   : 'bg-white/85 text-amber-950/90 border border-amber-900/15 hover:bg-amber-900/10'

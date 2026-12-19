@@ -108,8 +108,8 @@ function LineChart({ daily }) {
   const y = (v) => pad.top + (1 - v / max) * (height - pad.top - pad.bottom);
   const points = (field) => daily.map((d, i) => `${x(i)},${y(d[field])}`).join(' ');
   return (
-    <div className="overflow-x-auto">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[320px]" role="img" aria-label="近7日進站與登入折線圖">
+    <div>
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto" role="img" aria-label="近7日進站與登入折線圖">
         {[0, 0.5, 1].map((ratio) => (
           <g key={ratio}>
             <line
