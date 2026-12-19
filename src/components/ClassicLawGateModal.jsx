@@ -11,11 +11,24 @@ import {
 } from 'lucide-react';
 import { generateQuickLoginLawCard } from '../../services/geminiService.js';
 
+// 已刪除／空白條文不得抽中（與 lawLibrary.isDeletedOrEmptyArticle 同條件，雙層防護）
+function isDeletedOrEmptyText(text) {
+  const t = String(text ?? '').replace(/[\s　]/g, '').trim();
+  if (!t) return true;
+  return /^[（(]?刪除[）)]?[。.]?$/.test(t);
+}
+
 function pickRandomArticle(lawLibrary = [], avoidKey = '', nonce = 0) {
   const list = Array.isArray(lawLibrary) ? lawLibrary : [];
-  const lawsWithArticles = list.filter(
-    (law) => Array.isArray(law?.articles) && law.articles.length > 0
-  );
+  // 抽題池先剔除已刪除／空白條文，再抽
+  const lawsWithArticles = list
+    .map((law) => ({
+      ...law,
+      articles: (Array.isArray(law?.articles) ? law.articles : []).filter(
+        (a) => !isDeletedOrEmptyText(a?.text)
+      ),
+    }))
+    .filter((law) => law.articles.length > 0);
   if (lawsWithArticles.length === 0) {
     return {
       key: 'fallback',

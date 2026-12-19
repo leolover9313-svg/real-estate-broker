@@ -14,6 +14,16 @@ import { APPRAISAL_RULES } from '../../data/laws/appraisalRules.js';
 import { allLaws } from '../../data/laws/index.js';
 import { PRACTICE_QUESTIONS } from '../../data/questions/index.js';
 
+// 已刪除／空白條文判定：內容僅為「（刪除）」「刪除」「(刪除)」或空白者，
+// 不得進入任何抽題池（入塾悟道、每日條文等），正規化法典時直接排除。
+export const isDeletedOrEmptyArticle = (article) => {
+  const text = String(article?.text ?? article ?? '')
+    .replace(/[\s　]/g, '')
+    .trim();
+  if (!text) return true;
+  return /^[（(]?刪除[）)]?[。.]?$/.test(text);
+};
+
 export const CORE_SUBJECTS = [
   '土地法及相關稅法概要',
   '民法概要',
@@ -225,7 +235,8 @@ export function buildNormalizedLawLibrary() {
       name: lawObj.name || id,
       mojUrl: lawObj.mojUrl || fallbackUrl,
       description: resolvedDesc,
-      articles: lawObj.articles,
+      // 排除已刪除／空白條文，避免抽題抽到「（刪除）」
+      articles: lawObj.articles.filter((a) => !isDeletedOrEmptyArticle(a)),
     });
   };
 
