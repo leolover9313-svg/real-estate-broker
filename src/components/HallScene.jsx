@@ -135,7 +135,7 @@ export default function HallScene({
     const exam = new Date(2027, 10, 13);
     const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     const days = Math.max(0, Math.round((exam - today) / 86400000));
-    return `${y}年${m}月${day}日 ${hh}:${mm} · 考日倒數 D-${days}`;
+    return `${y}/${m}/${day} ${hh}:${mm} · 考日 D-${days}`;
   }, []);
 
   const activePreviewCard =
@@ -147,22 +147,26 @@ export default function HallScene({
       <img src="/hall-banner.webp" alt="菜鳥私塾書院" className="w-full max-h-52 object-cover rounded-3xl border-2 border-amber-900/20 shadow-sm" onError={(e)=>{e.currentTarget.style.display='none'}} />
       <section className="rounded-3xl border-2 border-amber-900/20 bg-gradient-to-b from-[#fffaf0] to-[#f8ebd2]/65 p-5 sm:p-7 shadow-sm space-y-4">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          <span className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-2 text-xs sm:text-sm font-black text-amber-950 text-center">
-            <Compass className="h-4 w-4 text-amber-800 shrink-0" />
-            <span>菜鳥私塾．武林練功園區</span>
+          {/* 左邊兩個：顯示型，低調無按鈕感 */}
+          <span className="inline-flex min-h-[40px] items-center justify-center gap-1.5 px-2 py-2 text-[11px] sm:text-xs font-bold text-stone-500 text-center whitespace-nowrap">
+            <Compass className="h-3.5 w-3.5 text-stone-400 shrink-0" />
+            <span className="whitespace-nowrap">菜鳥私塾．武林練功園區</span>
           </span>
-          <span className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-white border border-amber-900/15 px-3 py-2 text-xs sm:text-sm font-bold text-stone-700 text-center">
-            <Clock className="h-4 w-4 text-amber-800 shrink-0" />
-            <span>{nowLabel}</span>
+          <span className="inline-flex min-h-[40px] items-center justify-center gap-1.5 px-2 py-2 text-[11px] sm:text-xs font-bold text-stone-500 text-center whitespace-nowrap overflow-hidden">
+            <Clock className="h-3.5 w-3.5 text-stone-400 shrink-0" />
+            <span className="whitespace-nowrap">{nowLabel}</span>
           </span>
+          {/* 右邊兩個：功能按鈕，有邊框陰影箭頭可點感 */}
           {equippedTitle ? (
-            <button type="button" onClick={() => onNavigateScene?.('titles')} className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-white border border-amber-900/15 px-3 py-2 text-xs sm:text-sm font-black text-amber-950 hover:bg-amber-50 cursor-pointer text-center" aria-label={`目前稱號 ${equippedTitle.name}，點我進稱號牆`}>
+            <button type="button" onClick={() => onNavigateScene?.('titles')} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-white border-2 border-amber-900/25 px-3 py-2 text-xs sm:text-sm font-black text-amber-950 shadow-[0_2px_0_rgba(120,53,15,0.25)] hover:bg-amber-50 hover:border-amber-900/40 active:translate-y-[1px] active:shadow-none transition cursor-pointer text-center whitespace-nowrap" aria-label={`目前稱號 ${equippedTitle.name}，點我進稱號牆`}>
               <Trophy className="h-4 w-4 shrink-0 text-amber-800" />
-              <span>{equippedTitle.icon} {equippedTitle.name} · 稱號牆 ›</span>
+              <span className="whitespace-nowrap">{equippedTitle.icon} {equippedTitle.name} · 稱號牆</span>
+              <span aria-hidden="true" className="shrink-0 text-amber-700">›</span>
             </button>
           ) : <span />}
-          <button type="button" onClick={() => onNavigateScene?.('membership')} className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-white border border-amber-900/15 px-3 py-2 text-xs sm:text-sm font-black text-amber-950 hover:bg-amber-50 cursor-pointer text-center" aria-label={isMaster ? '掌門人點數無限，點我看點數錢包' : `目前 ${pointsBalance} 點，點我看點數錢包`}>
-            <span>{isMaster ? '👑 ∞ 掌門人 ›' : `🪙 目前 ${formatPointsBalance(pointsBalance, currentTier)} ›`}</span>
+          <button type="button" onClick={() => onNavigateScene?.('membership')} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-white border-2 border-amber-900/25 px-3 py-2 text-xs sm:text-sm font-black text-amber-950 shadow-[0_2px_0_rgba(120,53,15,0.25)] hover:bg-amber-50 hover:border-amber-900/40 active:translate-y-[1px] active:shadow-none transition cursor-pointer text-center whitespace-nowrap" aria-label={isMaster ? '掌門人點數無限，點我看點數錢包' : `目前 ${pointsBalance} 點，點我看點數錢包`}>
+            <span className="whitespace-nowrap">{isMaster ? '👑 ∞ 掌門人' : `🪙 目前 ${formatPointsBalance(pointsBalance, currentTier)}`}</span>
+            <span aria-hidden="true" className="shrink-0 text-amber-700">›</span>
           </button>
         </div>
 
