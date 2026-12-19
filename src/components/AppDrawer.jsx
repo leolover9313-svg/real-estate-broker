@@ -31,6 +31,7 @@ export default function AppDrawer({
     { key: 'writing', label: '🖋️ 文心劍閣' },
     { key: 'essay', label: '✍️ 翰林申論閣' },
     { key: 'abacus', label: '🧮 神算錢莊' },
+    { key: 'agent', label: '✅ 營業員免費區（988 題）' },
     { key: 'notes', label: '📜 隨身秘笈' },
     { key: 'calendar', label: `📅 武林戰報曆（${examBadgeLabel}）` },
   ];

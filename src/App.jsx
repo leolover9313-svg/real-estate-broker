@@ -75,6 +75,7 @@ import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.j
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 import CheckInModal, { computeCheckInStats } from './components/CheckInModal.jsx';
 import MembershipScene from './components/MembershipScene.jsx';
+import AgentScene from './components/AgentScene.jsx';
 import PaywallPromptModal from './components/PaywallPromptModal.jsx';
 import Mascot from './components/Mascot.jsx';
 import { playClick, installAudioUnlock } from './utils/audio.js';
@@ -928,6 +929,7 @@ export default function App() {
     { key: 'writing', label: '文心劍閣', mobileLabel: '文心劍閣' },
     { key: 'essay', label: '翰林申論閣', mobileLabel: '申論閣' },
     { key: 'abacus', label: '神算錢莊', mobileLabel: '神算錢莊' },
+    { key: 'agent', label: '營業員免費區', mobileLabel: '營業員區' },
     { key: 'notes', label: '隨身秘笈', mobileLabel: '隨身秘笈' },
     { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
     { key: 'titles', label: '稱號牆', mobileLabel: '稱號牆' },
@@ -1332,6 +1334,9 @@ export default function App() {
                   )
                 }
               />
+            )}
+            {scene === 'agent' && (
+              <AgentScene onGoBroker={() => navigateScene('lecture')} onNavigate={navigateScene} />
             )}
             {scene === 'membership' && (
               <MembershipScene
