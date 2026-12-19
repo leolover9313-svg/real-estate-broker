@@ -4,6 +4,7 @@ import { saveUserProgressData } from '../../services/userCloudService.js';
 import { isCorrectOption, pickRealPastExamQuiz } from '../utils/lawLibrary.js';
 import { consumeAiUse, refundAiUse, serializePointsWallet } from '../utils/points.js';
 import { trackAiCall } from '../utils/analytics.js';
+import { writePreviewWorkspace } from '../utils/viewAs.js';
 import {
   BUILT_IN_SUBJECT_NOTEBOOKS,
   inferCanonicalSubject,
@@ -12,7 +13,7 @@ import {
   parseSnippetIntoEntry,
 } from '../utils/notebookStorage.js';
 
-export function useAppWorkspace({ db, user, defaultLaw, showToast, getAiTier, onAiLimitBlocked }) {
+export function useAppWorkspace({ db, user, defaultLaw, showToast, getAiTier, onAiLimitBlocked, isOuterPreview = () => false }) {
   const [checkInModalOpen, setCheckInModalOpen] = useState(false);
   const [checkInDates, setCheckInDates] = useState([]);
   const [qualified25Subjects, setQualified25Subjects] = useState({});
@@ -66,6 +67,22 @@ export function useAppWorkspace({ db, user, defaultLaw, showToast, getAiTier, on
       nextQualified25 = qualified25Subjects
     ) => {
       const safeBooks = normalizeNotebooksWithBuiltIns(nextNotebooks);
+      // 外門弟子視角（掌門人副帳號）：只寫本機副帳號快照，
+      // 絕不寫 Firestore、也不寫訪客本機資料，避免污染掌門人雲端資料。
+      if (isOuterPreview()) {
+        writePreviewWorkspace({
+          notebooks: safeBooks,
+          activeNotebookId: nextActiveId,
+          wrongRecords: nextWrongRecords,
+          examTargetDate: nextExamDate,
+          studyEvents: nextStudyEvents,
+          checkInDates: nextCheckInDates,
+          qualified25Subjects: nextQualified25,
+          savedAt: new Date().toISOString(),
+        });
+        if (notifySuccess) showToast?.('已儲存至外門副帳號（本機隔離，不影響掌門人資料）');
+        return;
+      }
       try {
         const { mode } = await saveUserProgressData({
           db,
@@ -103,6 +120,7 @@ export function useAppWorkspace({ db, user, defaultLaw, showToast, getAiTier, on
       checkInDates,
       qualified25Subjects,
       showToast,
+      isOuterPreview,
     ]
   );
 
@@ -338,7 +356,7 @@ export function useAppWorkspace({ db, user, defaultLaw, showToast, getAiTier, on
       });
       return;
     }
-    trackAiCall(db, 'library');
+    if (!isOuterPreview()) trackAiCall(db, 'library'); // 外門視角測試不灌後台統計
     setAiLoadingKey(cacheKey);
     try {
       const aiResult = await askMasterGemini({

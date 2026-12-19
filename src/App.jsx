@@ -88,6 +88,21 @@ import {
   redeemPoints,
   getPointsBalance,
 } from './utils/points.js';
+import {
+  isViewAsOuter,
+  setViewAsOuterFlag,
+  enterOuterPreviewLocal,
+  exitOuterPreviewLocal,
+  recoverMasterLocalIfNeeded,
+  readPreviewWorkspace,
+  writePreviewWorkspace,
+  readMasterWorkspaceBackup,
+  writeMasterWorkspaceBackup,
+  resetOuterPreviewData,
+} from './utils/viewAs.js';
+
+// 上次若在外門視角直接關分頁，開站先自動還原掌門人本機資料（見 viewAs.js）
+if (typeof window !== 'undefined') recoverMasterLocalIfNeeded();
 
 const APP_VERSION = 'v4.8.4 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
@@ -224,7 +239,7 @@ export default function App() {
 
   // v3 analytics：進站計數（同分頁只算一次，失敗靜默不擋使用）
   useEffect(() => {
-    trackVisit(db);
+    if (!isViewAsOuter()) trackVisit(db); // 外門視角測試不灌後台統計
   }, []);
 
   useEffect(() => {
@@ -273,6 +288,10 @@ export default function App() {
   // 每次 render 更新 ref，hook 呼叫時讀到的都是最新值。
   const aiTierRef = useRef('outer');
   const aiLimitHandlerRef = useRef(null);
+  // 掌門人副帳號：外門弟子視角切換（只有主管理員能切，見下方 effective 身分）
+  const [viewAsOuter, setViewAsOuter] = useState(() => isViewAsOuter());
+  const viewAsOuterRef = useRef(viewAsOuter);
+  viewAsOuterRef.current = viewAsOuter;
   const workspace = useAppWorkspace({
     db,
     user,
@@ -280,6 +299,8 @@ export default function App() {
     showToast,
     getAiTier: () => aiTierRef.current,
     onAiLimitBlocked: (info) => aiLimitHandlerRef.current?.(info),
+    // 外門視角時 workspace 只寫本機副帳號快照，不寫雲端（資料隔離）
+    isOuterPreview: () => viewAsOuterRef.current,
   });
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
@@ -293,9 +314,14 @@ export default function App() {
     return Boolean(em) && ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(em);
   }, [user]);
   const role = isMainAdmin ? 'main' : fetchedRole;
-  const isAdmin = role !== 'none';
+  // 外門弟子視角：只有掌門人（主管理員）能切；切入後有效身分降為
+  // 一般外門學員（role='none'、tier='outer'），管理入口/無限特權全關。
+  const inOuterPreview = viewAsOuter && isMainAdmin;
+  const effectiveRole = inOuterPreview ? 'none' : role;
+  const isAdmin = effectiveRole !== 'none';
   // 掌門人＝主管理員：點數 ∞、AI 不限次不扣點（同步判定，不等資料庫名單）
-  const isMaster = isMasterRole(role);
+  // 外門視角中 isMaster=false，點數/AI 配額/付費牆全部照外門免費算。
+  const isMaster = isMasterRole(effectiveRole);
 
   const {
     effectiveAllowScreenshot,
@@ -303,9 +329,10 @@ export default function App() {
     watermarkLabel,
   } = useSecurityShield({
     isAdmin,
-    allowUserCopy,
-    allowUserScreenshot,
-    userEmail: user?.email || '',
+    // 外門視角照一般學員：複製/截圖權限關閉、浮水印照常
+    allowUserCopy: inOuterPreview ? false : allowUserCopy,
+    allowUserScreenshot: inOuterPreview ? false : allowUserScreenshot,
+    userEmail: inOuterPreview ? '外門弟子視角（掌門人副帳號）' : user?.email || '',
   });
 
   useEffect(() => {
@@ -412,7 +439,7 @@ export default function App() {
       ? 'disciple'
       : 'inner'
     : 'outer';
-  const currentTier = tierForRole(role, licenseTier);
+  const currentTier = inOuterPreview ? 'outer' : tierForRole(role, licenseTier);
   aiTierRef.current = currentTier;
   aiLimitHandlerRef.current = (info) => {
     setAiLimitMsg('');
@@ -435,8 +462,8 @@ export default function App() {
   );
 
   const syncStatus = useMemo(
-    () => (licenseDegraded ? '離線模式，雲端同步待重試' : user ? '已同步至個人 Firebase 雲端' : '僅存本機，清除瀏覽器資料會消失'),
-    [user, licenseDegraded]
+    () => (inOuterPreview ? '外門副帳號：資料隔離存本機，不同步雲端' : licenseDegraded ? '離線模式，雲端同步待重試' : user ? '已同步至個人 Firebase 雲端' : '僅存本機，清除瀏覽器資料會消失'),
+    [user, licenseDegraded, inOuterPreview]
   );
 
   useEffect(() => {
@@ -459,7 +486,7 @@ export default function App() {
 
   const navigateScene = (nextScene) => {
     playClick();
-    trackModuleClick(db, nextScene);
+    if (!viewAsOuterRef.current) trackModuleClick(db, nextScene);
     setScene(nextScene);
     setDrawerOpen(false);
     setShowScrollTop(false);
@@ -490,6 +517,23 @@ export default function App() {
     if (!currentUser) return;
     const uid = currentUser.uid;
     const ws = workspaceRef.current;
+    // 外門視角中重新整理：不要把掌門雲端資料套進來（會污染副帳號、
+    // 點數錢包合併也會洗掉副帳號餘額），改載入副帳號本機快照。
+    if (viewAsOuterRef.current) {
+      const preview = readPreviewWorkspace();
+      if (preview) {
+        if (Array.isArray(preview.checkInDates)) ws.setCheckInDates(preview.checkInDates);
+        if (preview.qualified25Subjects) ws.setQualified25Subjects(preview.qualified25Subjects);
+        if (preview.examTargetDate) ws.setExamTargetDate(preview.examTargetDate);
+        if (Array.isArray(preview.studyEvents)) ws.setStudyEvents(preview.studyEvents);
+        ws.setWrongRecords(normalizeWrongRecords(null, preview.wrongRecords));
+        const books = normalizeNotebooksWithBuiltIns(preview.notebooks);
+        ws.setNotebooks(books);
+        ws.setActiveNotebookId(books.find((n) => n.id === preview.activeNotebookId)?.id || books[0].id);
+      }
+      setLicenseChecking(false);
+      return;
+    }
     // v3：讀副管理員名單算角色（讀不到就當一般學員，不擋登入）
     const roleInfo = await fetchRoleForUser(db, currentUser.email, {
       mainAdminEmails: ADMIN_EMAILS,
@@ -608,7 +652,7 @@ export default function App() {
       setLoginBusy(false);
       setLicenseError('');
       if (currentUser) {
-        trackLogin(db, currentUser.uid);
+        if (!viewAsOuterRef.current) trackLogin(db, currentUser.uid);
         await loadUserCloudData(currentUser);
       } else {
         setFetchedRole('none');
@@ -715,7 +759,7 @@ export default function App() {
   // v3 刪鑰：只有主管理員（畫面也只給主管理員看刪除鈕，Rules 再擋一層）。
   // 注意：刪鑰不會取消已綁定學員的啟用狀態，要踢人請先停用。
   const handleDeleteKey = async (item) => {
-    if (role !== 'main' || !item?.id) return;
+    if (effectiveRole !== 'main' || !item?.id) return;
     try {
       await deleteAdminKeyDoc(db, item);
       await loadAdminKeys();
@@ -805,6 +849,12 @@ export default function App() {
 
   const handleGoogleLogout = async () => {
     if (!window.confirm('確定要登出目前帳號嗎？登出後將回到訪客模式，雲端同步暫停。')) return;
+    // 外門視角中登出：先還原掌門人本機資料，避免副帳號資料留在原 key
+    if (viewAsOuterRef.current) {
+      exitOuterPreviewLocal();
+      setViewAsOuterFlag(false);
+      setViewAsOuter(false);
+    }
     setLawGatePassedThisSession(false);
     setLoginLawGateOpen(false);
     setIntroModalOpen(false);
@@ -812,8 +862,77 @@ export default function App() {
     await signOut(auth);
   };
 
+  // ---------- 掌門人副帳號：外門弟子視角切換 ----------
+  const snapshotWorkspaceData = () => ({
+    checkInDates: workspace.checkInDates,
+    qualified25Subjects: workspace.qualified25Subjects,
+    examTargetDate: workspace.examTargetDate,
+    studyEvents: workspace.studyEvents,
+    wrongRecords: workspace.wrongRecords,
+    notebooks: workspace.notebooks,
+    activeNotebookId: workspace.activeNotebookId,
+    selectedAnswers: workspace.selectedAnswers,
+    selectedSubject: workspace.selectedSubject,
+    onlyWrongMode: workspace.onlyWrongMode,
+  });
+  const applyWorkspaceData = (data) => {
+    const d = data || {};
+    workspace.setCheckInDates(Array.isArray(d.checkInDates) ? d.checkInDates : []);
+    workspace.setQualified25Subjects(d.qualified25Subjects || {});
+    workspace.setExamTargetDate(d.examTargetDate || '2027-11-13');
+    workspace.setStudyEvents(Array.isArray(d.studyEvents) ? d.studyEvents : []);
+    workspace.setWrongRecords(d.wrongRecords || {});
+    const books = normalizeNotebooksWithBuiltIns(d.notebooks);
+    workspace.setNotebooks(books);
+    workspace.setActiveNotebookId(books.find((n) => n.id === d.activeNotebookId)?.id || books[0].id);
+    workspace.setSelectedAnswers(d.selectedAnswers || {});
+    if (d.selectedSubject) workspace.setSelectedSubject(d.selectedSubject);
+    workspace.setOnlyWrongMode(Boolean(d.onlyWrongMode));
+    workspace.setAiCache({});
+    workspace.setAiError('');
+  };
+  const enterOuterPreview = () => {
+    if (!isMainAdmin || inOuterPreview) return;
+    // 1) 備份掌門 workspace + 本機資料；2) 載入副帳號（首次為全新外門）
+    writeMasterWorkspaceBackup(snapshotWorkspaceData());
+    enterOuterPreviewLocal();
+    setViewAsOuterFlag(true);
+    setViewAsOuter(true);
+    applyWorkspaceData(readPreviewWorkspace());
+    setAdminModalOpen(false);
+    setAdminDashboardOpen(false);
+    setDrawerOpen(false);
+    setScene('hall');
+    window.scrollTo(0, 0);
+    showToast('已切換為外門弟子視角（副帳號，資料隔離）');
+  };
+  const exitOuterPreview = () => {
+    if (!inOuterPreview) return;
+    // 1) 保存副帳號進度；2) 還原掌門本機資料與 workspace
+    writePreviewWorkspace({ ...snapshotWorkspaceData(), savedAt: new Date().toISOString() });
+    exitOuterPreviewLocal();
+    setViewAsOuterFlag(false);
+    setViewAsOuter(false);
+    const backup = readMasterWorkspaceBackup();
+    if (backup) applyWorkspaceData(backup);
+    writeMasterWorkspaceBackup(null);
+    setDrawerOpen(false);
+    setScene('hall');
+    window.scrollTo(0, 0);
+    showToast('已切回掌門人視角');
+  };
+  const resetOuterPreview = () => {
+    if (!inOuterPreview) return;
+    if (!window.confirm('確定要清空外門副帳號嗎？副帳號的簽到、錯題、筆記、點數都會歸零，回到全新外門弟子（掌門人資料不受影響）。')) return;
+    resetOuterPreviewData();
+    applyWorkspaceData(null);
+    setScene('hall');
+    showToast('外門副帳號已重置為全新狀態');
+  };
+
   const wrongCount = Object.keys(workspace.wrongRecords).length;
-  const showLicenseGate = Boolean(user) && !licenseChecking && !isLicenseVerified && !licenseDegraded;
+  // 外門視角不跳金鑰啟用牆擋整站（外門免費本來就能逛，付費牆在拜師入門/AI 配額處呈現）
+  const showLicenseGate = Boolean(user) && !inOuterPreview && !licenseChecking && !isLicenseVerified && !licenseDegraded;
 
   const mobileBottomNavItems = [
     { key: 'hall', label: '私塾', Icon: Compass },
@@ -964,11 +1083,11 @@ export default function App() {
         onRefreshKeys={loadAdminKeys}
         onToggleKeyPermission={handleToggleKeyPermission}
         onToggleKeyStatus={handleToggleKeyStatus}
-        role={role}
+        role={effectiveRole}
         subAdminEmails={subAdminEmails}
         onSaveSubAdmins={async (emails) => {
           const saved = await saveSubAdminEmails(db, emails, {
-            currentRole: role,
+            currentRole: effectiveRole,
             currentEmail: user?.email || '',
           });
           setSubAdminEmails(saved);
@@ -983,7 +1102,7 @@ export default function App() {
         }}
       />
 
-      <AdminDashboardModal open={adminDashboardOpen && isAdmin} onClose={() => setAdminDashboardOpen(false)} adminKeysList={adminKeysList} db={db} role={role} />
+      <AdminDashboardModal open={adminDashboardOpen && isAdmin} onClose={() => setAdminDashboardOpen(false)} adminKeysList={adminKeysList} db={db} role={effectiveRole} />
 
       <AppDrawer
         open={drawerOpen}
@@ -1048,8 +1167,24 @@ export default function App() {
 
       <AudioToggle />
 
-      <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 pb-6">
-        {licenseDegraded && user && (
+      {/* 視角橫幅：掌門人切換外門副帳號時全站明顯標示，避免誤以為是掌門資料 */}
+      {isMainAdmin && user && (
+        inOuterPreview ? (
+          <div className="bg-sky-900 text-sky-50 px-3 py-2 text-center text-xs sm:text-sm font-bold flex flex-wrap items-center justify-center gap-2">
+            <span>👀 目前視角：外門弟子（掌門人副帳號）・權限/點數/AI 配額照外門免費・資料隔離不影響掌門人</span>
+            <button type="button" onClick={exitOuterPreview} className="min-h-[36px] rounded-full bg-amber-100 text-amber-950 px-3 py-1 text-xs font-black hover:bg-white cursor-pointer whitespace-nowrap">👑 切回掌門人</button>
+            <button type="button" onClick={resetOuterPreview} className="min-h-[36px] rounded-full border border-sky-300/60 px-3 py-1 text-xs font-black hover:bg-sky-800 cursor-pointer whitespace-nowrap">重置副帳號</button>
+          </div>
+        ) : (
+          <div className="bg-amber-100/80 text-amber-950 px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold flex flex-wrap items-center justify-center gap-2">
+            <span>👑 目前視角：掌門人</span>
+            <button type="button" onClick={enterOuterPreview} className="min-h-[36px] rounded-full bg-sky-900 text-sky-50 px-3 py-1 text-xs font-black hover:bg-sky-800 cursor-pointer whitespace-nowrap">👀 切換外門弟子視角驗證</button>
+          </div>
+        )
+      )}
+
+      <main key={inOuterPreview ? 'outer-preview' : 'master'} className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 pb-6">
+        {licenseDegraded && user && !inOuterPreview && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs sm:text-sm font-bold text-amber-950">
             <span>網路不穩，先以離線紀錄進站，雲端同步會自動重試，不影響練功。</span>
             <button type="button" onClick={() => loadUserCloudData(user)} className="rounded-full bg-amber-900 px-3 py-1 text-xs font-black text-amber-50 cursor-pointer">重新確認</button>
@@ -1088,16 +1223,16 @@ export default function App() {
             {scene === 'writing' && (
               <EssayWritingScene
                 currentTier={currentTier}
-                role={role}
+                role={effectiveRole}
                 checkInDates={workspace.checkInDates}
                 onQuickSaveNote={workspace.handleQuickSaveNote}
-                db={db}
+                db={inOuterPreview ? null : db}
               />
             )}
             {scene === 'titles' && <TitleWallScene stats={collectStats(workspace, checkInStats)} />}
             {scene === 'hall' && (
               <HallScene
-                role={role}
+                role={effectiveRole}
                 currentTier={currentTier}
                 checkInDates={workspace.checkInDates}
                 normalizedLawLibrary={normalizedLawLibrary}
@@ -1161,7 +1296,7 @@ export default function App() {
             {scene === 'essay' && (
               <EssayScene
                 onQuickSaveNote={workspace.handleQuickSaveNote}
-                db={db}
+                db={inOuterPreview ? null : db}
                 currentTier={currentTier}
                 onAiLimitBlocked={(info) => {
                   setAiLimitMsg('');
@@ -1235,8 +1370,8 @@ export default function App() {
               <MembershipScene
                 checkInDates={workspace.checkInDates}
                 currentTier={currentTier}
-                role={role}
-                expiresAt={licenseExpiresAt ? licenseExpiresAt.slice(0, 10) : ''}
+                role={effectiveRole}
+                expiresAt={inOuterPreview ? '' : licenseExpiresAt ? licenseExpiresAt.slice(0, 10) : ''}
               />
             )}
           </>
