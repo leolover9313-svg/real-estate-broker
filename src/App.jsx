@@ -768,7 +768,7 @@ export default function App() {
     { key: 'notes', label: '隨身秘笈', mobileLabel: '隨身秘笈' },
     { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
     { key: 'membership', label: '拜師入門', mobileLabel: '拜師入門' },
-    { key: 'writing', label: '國文作文', mobileLabel: '國文作文' },
+    { key: 'writing', label: '文心劍閣', mobileLabel: '文心劍閣' },
     { key: 'titles', label: '稱號牆', mobileLabel: '稱號牆' },
   ];
 

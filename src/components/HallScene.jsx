@@ -40,9 +40,9 @@ const HALL_BUILDINGS = [
   },
   {
     key: 'writing',
-    badge: '第七主題．文心書院',
-    title: '國文作文',
-    desc: '歷屆作文題庫、原創範文概念、名言佳句與好文選讀，補齊文心內涵。',
+    badge: '第七主題．國文作文',
+    title: '文心劍閣',
+    desc: '以筆為劍：國文作文歷屆題庫、原創範文、名言佳句與好文選讀，練立意與文采。',
     icon: PenLine,
     imageSrc: '/writing.png',
     frameClass: 'from-violet-100/70 via-[#f8f4ff] to-amber-50/60 border-violet-900/15',

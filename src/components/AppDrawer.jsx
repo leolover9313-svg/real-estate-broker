@@ -21,6 +21,7 @@ export default function AppDrawer({
     { key: 'hall', label: '🏮 私塾園區地圖' },
     { key: 'library', label: '📚 藏經閣' },
     { key: 'practice', label: '⚔️ 演武練功場' },
+    { key: 'writing', label: '🖋️ 文心劍閣' },
     { key: 'essay', label: '✍️ 翰林申論閣' },
     { key: 'wrongbook', label: `🔥 雪恥試煉場（錯題 ${wrongCount}）` },
     { key: 'abacus', label: '🧮 神算錢莊' },
