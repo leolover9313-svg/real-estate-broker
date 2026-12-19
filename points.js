@@ -1,0 +1,411 @@
+// ============================================================
+// 點數錢包 + AI 每日次數上限（v3 批次 B）
+// ------------------------------------------------------------
+// 設計原則（誠實版）：
+// 1. 簽到得點「沿用 v2 推算」，不改既有使用者餘額：
+//    累積簽到天數 × 10 點；目前連續簽到達 7 天 +70、達 30 天 +300
+//    （與 CheckInModal.jsx 的 computeCheckInPoints + 連續獎勵完全相同）。
+//    注意 v2 的已知特性：連續獎勵是看「目前」連續天數，斷簽後獎勵會消失，
+//    餘額可能因此變少。這是沿用舊算法的結果，要改規則請先想好補償方式。
+// 2. 已花點數相容 v2：v2 把補簽花的點數存在 localStorage 的
+//    'checkin-points-spent-v1'。本檔第一次讀取時會把那個數字搬進新錢包，
+//    之後所有扣點都寫新錢包，同時回寫舊 key，讓還沒更新的 CheckInModal
+//    看到的餘額不會跳動。兩邊取較大值，避免任何一邊被清掉就「復活」點數。
+// 3. 儲存：localStorage 為主；雲端同步用 serialize/merge 兩個函式，
+//    把錢包塞進既有使用者文件的一個欄位（pointsWallet）即可，
+//    合併策略見 mergePointsWallet。整合片段見《說明-B-收費點數插畫.md》。
+// 4. ⚠️ 安全邊界：這是純前端錢包，點數與 AI 次數都存在使用者自己的
+//    瀏覽器裡，懂技術的人可以改。收費前置階段（人工轉帳＋金鑰）可以先用，
+//    但「儲值點數正式販售」前，餘額必須搬到伺服器端（Firestore 規則／
+//    Cloud Functions 驗證），不能只靠這支檔案。AI 上限同理：它擋的是
+//    一般使用者誤用與成本失控，不是防作弊牆。
+// ============================================================
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+// ---------- 草案價格（未拍板，改數字只改這裡） ----------
+export const POINTS_PRICING_DRAFT = {
+  // 兌換項目：key 是程式用的代號，label 給使用者看，points 是扣幾點
+  redeemItems: {
+    aiAnalysis: { label: 'AI 解析一次', points: 2 },
+    lectureChapter: { label: '講義章節一章', points: 30 },
+    essayReview: { label: '申論批改一次', points: 20 },
+    makeupCheckIn: { label: '補簽昨日', points: 50 },
+  },
+  // AI 每日免費次數上限（草案）：外門 5 次、內門（含親傳）20 次，
+  // 超過之後可用點數兌換（aiAnalysis 2 點一次）。
+  aiDailyLimit: { outer: 5, inner: 20, disciple: 20 },
+};
+
+export const POINTS_WALLET_KEY = 'qbro_points_wallet_v1';
+export const LEGACY_SPENT_KEY = 'checkin-points-spent-v1'; // v2 CheckInModal 用的 key
+export const POINTS_CLOUD_FIELD = 'pointsWallet'; // 塞進既有使用者文件的欄位名
+
+const MAX_LEDGER = 200; // 明細只留最近 200 筆，避免 localStorage 無限長大
+
+// ---------- 小工具 ----------
+function todayYmd(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function safeNumber(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
+function readLegacySpent() {
+  try {
+    return safeNumber(localStorage.getItem(LEGACY_SPENT_KEY));
+  } catch {
+    return 0;
+  }
+}
+
+function emptyWallet() {
+  return {
+    version: 1,
+    spent: 0, // 累計花掉的點數（簽到得點 + 購買點數 - spent = 餘額）
+    purchased: 0, // 累計買入／人工發放的點數
+    credits: { aiAnalysis: 0, lectureChapter: 0, essayReview: 0 }, // 已兌換、尚未使用的次數
+    unlockedLectureChapters: [], // 已用點數或次數解鎖的講義章節 id
+    aiUsage: { date: todayYmd(), count: 0 }, // 今日已用 AI 次數（免費額度內）
+    ledger: [], // 明細：{ id, at, kind, label, delta }
+    updatedAt: 0,
+  };
+}
+
+function normalizeWallet(raw) {
+  const base = emptyWallet();
+  if (!raw || typeof raw !== 'object') return base;
+  const credits = raw.credits && typeof raw.credits === 'object' ? raw.credits : {};
+  const aiUsage = raw.aiUsage && typeof raw.aiUsage === 'object' ? raw.aiUsage : {};
+  return {
+    version: 1,
+    spent: safeNumber(raw.spent),
+    purchased: safeNumber(raw.purchased),
+    credits: {
+      aiAnalysis: safeNumber(credits.aiAnalysis),
+      lectureChapter: safeNumber(credits.lectureChapter),
+      essayReview: safeNumber(credits.essayReview),
+    },
+    unlockedLectureChapters: Array.isArray(raw.unlockedLectureChapters)
+      ? [...new Set(raw.unlockedLectureChapters.map(String))]
+      : [],
+    aiUsage: {
+      date: /^\d{4}-\d{2}-\d{2}$/.test(aiUsage.date || '') ? aiUsage.date : todayYmd(),
+      count: safeNumber(aiUsage.count),
+    },
+    ledger: Array.isArray(raw.ledger) ? raw.ledger.slice(-MAX_LEDGER) : [],
+    updatedAt: safeNumber(raw.updatedAt),
+  };
+}
+
+// ---------- 簽到得點（沿用 v2） ----------
+export function computeStreakDays(checkInDates = []) {
+  const set = new Set(
+    (Array.isArray(checkInDates) ? checkInDates : []).filter((s) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))
+    )
+  );
+  const cursor = new Date();
+  if (!set.has(todayYmd(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  while (set.has(todayYmd(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+// 與 v2 CheckInModal 完全相同：天數×10，連續 7 天 +70、30 天 +300（不疊加）
+export function computeEarnedPoints(checkInDates = []) {
+  const days = new Set((Array.isArray(checkInDates) ? checkInDates : []).filter(Boolean)).size;
+  const streak = computeStreakDays(checkInDates);
+  return days * 10 + (streak >= 30 ? 300 : streak >= 7 ? 70 : 0);
+}
+
+// ---------- 錢包讀寫 ----------
+export function readPointsWallet() {
+  let wallet = emptyWallet();
+  try {
+    const raw = localStorage.getItem(POINTS_WALLET_KEY);
+    if (raw) wallet = normalizeWallet(JSON.parse(raw));
+  } catch {
+    wallet = emptyWallet();
+  }
+  // 相容 v2：已花點數取新舊兩邊較大值，舊紀錄不會被新錢包洗掉
+  wallet.spent = Math.max(wallet.spent, readLegacySpent());
+  return wallet;
+}
+
+export function writePointsWallet(wallet) {
+  const next = normalizeWallet(wallet);
+  next.updatedAt = Date.now();
+  try {
+    localStorage.setItem(POINTS_WALLET_KEY, JSON.stringify(next));
+    // 回寫 v2 的 key，讓尚未更新的 CheckInModal 餘額一致
+    localStorage.setItem(LEGACY_SPENT_KEY, String(next.spent));
+  } catch {
+    // 儲存失敗（無痕模式／空間滿）不擋功能，餘額以記憶體為準
+  }
+  return next;
+}
+
+export function getPointsBalance(checkInDates = [], wallet = readPointsWallet()) {
+  const earned = computeEarnedPoints(checkInDates);
+  return Math.max(0, earned + wallet.purchased - wallet.spent);
+}
+
+function pushLedger(wallet, kind, label, delta) {
+  wallet.ledger = [
+    ...wallet.ledger,
+    {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      at: new Date().toISOString(),
+      kind,
+      label,
+      delta,
+    },
+  ].slice(-MAX_LEDGER);
+}
+
+// ---------- 兌換扣點 ----------
+// redeemPoints('aiAnalysis', checkInDates) → 扣 2 點，換到 1 次 AI 解析額度（credits）
+// 之後真正使用時呼叫 consumeCredit('aiAnalysis') 把額度用掉。
+// 例外：makeupCheckIn 不給額度，扣完直接由呼叫端執行補簽。
+// 回傳 { ok, balance, cost, message }；ok=false 時不扣點。
+export function redeemPoints(itemKey, checkInDates = [], walletIn = null) {
+  const item = POINTS_PRICING_DRAFT.redeemItems[itemKey];
+  if (!item) return { ok: false, balance: 0, cost: 0, message: '找不到這個兌換項目。' };
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  const balance = getPointsBalance(checkInDates, wallet);
+  if (balance < item.points) {
+    return {
+      ok: false,
+      balance,
+      cost: item.points,
+      message: `點數不足：${item.label}需要 ${item.points} 點，你目前有 ${balance} 點。簽到可以累積點數，或到「拜師入門」看儲值方式。`,
+    };
+  }
+  wallet.spent += item.points;
+  if (itemKey in wallet.credits) wallet.credits[itemKey] += 1;
+  pushLedger(wallet, 'redeem', `兌換${item.label}`, -item.points);
+  const saved = writePointsWallet(wallet);
+  return {
+    ok: true,
+    balance: getPointsBalance(checkInDates, saved),
+    cost: item.points,
+    wallet: saved,
+    message: `已兌換${item.label}，扣 ${item.points} 點。`,
+  };
+}
+
+// 用掉一次已兌換的額度（例如真的送出 AI 解析、真的打開講義章節時）
+export function consumeCredit(itemKey, walletIn = null) {
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  if (!(itemKey in wallet.credits) || wallet.credits[itemKey] <= 0) {
+    return { ok: false, wallet, message: '沒有可用的兌換額度。' };
+  }
+  wallet.credits[itemKey] -= 1;
+  return { ok: true, wallet: writePointsWallet(wallet) };
+}
+
+// 講義章節解鎖：已解鎖直接放行；有兌換額度就用掉一次並記下章節；
+// 都沒有就回 ok=false，由畫面提示用 30 點兌換（redeemPoints 後再呼叫本函式）。
+export function unlockLectureChapter(chapterId, walletIn = null) {
+  const id = String(chapterId || '');
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  if (!id) return { ok: false, wallet, message: '章節代號不正確。' };
+  if (wallet.unlockedLectureChapters.includes(id)) return { ok: true, wallet, already: true };
+  if (wallet.credits.lectureChapter <= 0) {
+    return { ok: false, wallet, message: '尚未解鎖這一章。' };
+  }
+  wallet.credits.lectureChapter -= 1;
+  wallet.unlockedLectureChapters = [...wallet.unlockedLectureChapters, id];
+  pushLedger(wallet, 'unlock', `解鎖講義章節 ${id}`, 0);
+  return { ok: true, wallet: writePointsWallet(wallet) };
+}
+
+// 人工發放／儲值入點（管理者確認轉帳後，或金鑰兌換點數時呼叫）
+// ⚠️ 純前端發放可被竄改，正式販售前必須改伺服器端入點，見檔頭說明。
+export function grantPurchasedPoints(amount, label = '儲值入點', walletIn = null) {
+  const n = safeNumber(amount);
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  if (n <= 0) return { ok: false, wallet, message: '入點數量不正確。' };
+  wallet.purchased += n;
+  pushLedger(wallet, 'grant', label, n);
+  return { ok: true, wallet: writePointsWallet(wallet) };
+}
+
+// ---------- AI 每日次數上限 ----------
+// tier: 'outer'（外門/免費）| 'inner'（內門）| 'disciple'（親傳）
+export function getAiDailyLimit(tier = 'outer') {
+  return POINTS_PRICING_DRAFT.aiDailyLimit[tier] ?? POINTS_PRICING_DRAFT.aiDailyLimit.outer;
+}
+
+export function getAiQuota(tier = 'outer', walletIn = null) {
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  const usedToday = wallet.aiUsage.date === todayYmd() ? wallet.aiUsage.count : 0;
+  const limit = getAiDailyLimit(tier);
+  return {
+    tier,
+    limit,
+    usedToday,
+    remaining: Math.max(0, limit - usedToday),
+    credits: wallet.credits.aiAnalysis,
+    overLimit: usedToday >= limit,
+  };
+}
+
+// 每次送出 AI 請求「之前」呼叫：
+// - 免費額度內 → 計數 +1，回 ok
+// - 超限但有已兌換額度 → 用掉 1 次額度，回 ok（usedCredit: true）
+// - 超限且沒額度 → 回 ok=false，message 是給使用者看的提示，
+//   畫面應提供「用 2 點兌換一次」按鈕（redeemPoints('aiAnalysis', ...) 後重試）
+// 注意：AI 請求失敗時不要退額度也不要重複呼叫本函式，否則會重複計數；
+// 若要在失敗時退回，呼叫 refundAiUse()。
+export function consumeAiUse({ tier = 'outer', walletIn = null } = {}) {
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  const today = todayYmd();
+  if (wallet.aiUsage.date !== today) wallet.aiUsage = { date: today, count: 0 };
+  const limit = getAiDailyLimit(tier);
+
+  if (wallet.aiUsage.count < limit) {
+    wallet.aiUsage.count += 1;
+    const saved = writePointsWallet(wallet);
+    return {
+      ok: true,
+      usedCredit: false,
+      wallet: saved,
+      quota: getAiQuota(tier, saved),
+      message: '',
+    };
+  }
+  if (wallet.credits.aiAnalysis > 0) {
+    wallet.credits.aiAnalysis -= 1;
+    const saved = writePointsWallet(wallet);
+    return {
+      ok: true,
+      usedCredit: true,
+      wallet: saved,
+      quota: getAiQuota(tier, saved),
+      message: '今日免費次數已用完，本次使用兌換額度。',
+    };
+  }
+  const cost = POINTS_PRICING_DRAFT.redeemItems.aiAnalysis.points;
+  return {
+    ok: false,
+    usedCredit: false,
+    wallet,
+    quota: getAiQuota(tier, wallet),
+    message: `今日 AI 解析免費次數（${limit} 次）已用完。可以用 ${cost} 點兌換一次，或明天再來；簽到就能累積點數。`,
+  };
+}
+
+// AI 請求失敗時退回剛扣的次數（免費額度優先退計數，額度次之由呼叫端判斷 usedCredit）
+export function refundAiUse({ usedCredit = false, walletIn = null } = {}) {
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  if (usedCredit) {
+    wallet.credits.aiAnalysis += 1;
+  } else if (wallet.aiUsage.date === todayYmd() && wallet.aiUsage.count > 0) {
+    wallet.aiUsage.count -= 1;
+  }
+  return writePointsWallet(wallet);
+}
+
+// ---------- 雲端同步（塞進既有使用者文件） ----------
+// 用法：存檔時 payload[POINTS_CLOUD_FIELD] = serializePointsWallet();
+// 讀檔時 const merged = mergePointsWallet(cloudData[POINTS_CLOUD_FIELD]);
+//       writePointsWallet(merged);
+// 合併策略（兩台裝置都改過時不倒退）：
+// - spent / purchased 取較大值（花掉的不能復活、買入的不會消失）
+// - credits 取較大值、已解鎖章節取聯集
+// - AI 今日次數：同日取較大值，日期較新者勝
+// - 明細以 id 聯集後依時間排序，留最近 200 筆
+export function serializePointsWallet(walletIn = null) {
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  return { ...wallet, ledger: wallet.ledger.slice(-MAX_LEDGER) };
+}
+
+export function mergePointsWallet(cloudWallet, localWalletIn = null) {
+  const local = localWalletIn ? normalizeWallet(localWalletIn) : readPointsWallet();
+  if (!cloudWallet || typeof cloudWallet !== 'object') return local;
+  const cloud = normalizeWallet(cloudWallet);
+
+  const ledgerById = new Map();
+  [...cloud.ledger, ...local.ledger].forEach((entry) => {
+    if (entry && entry.id) ledgerById.set(entry.id, entry);
+  });
+  const ledger = [...ledgerById.values()]
+    .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+    .slice(-MAX_LEDGER);
+
+  let aiUsage;
+  if (cloud.aiUsage.date === local.aiUsage.date) {
+    aiUsage = { date: local.aiUsage.date, count: Math.max(cloud.aiUsage.count, local.aiUsage.count) };
+  } else {
+    aiUsage = cloud.aiUsage.date > local.aiUsage.date ? cloud.aiUsage : local.aiUsage;
+  }
+
+  return normalizeWallet({
+    version: 1,
+    spent: Math.max(cloud.spent, local.spent),
+    purchased: Math.max(cloud.purchased, local.purchased),
+    credits: {
+      aiAnalysis: Math.max(cloud.credits.aiAnalysis, local.credits.aiAnalysis),
+      lectureChapter: Math.max(cloud.credits.lectureChapter, local.credits.lectureChapter),
+      essayReview: Math.max(cloud.credits.essayReview, local.credits.essayReview),
+    },
+    unlockedLectureChapters: [
+      ...new Set([...cloud.unlockedLectureChapters, ...local.unlockedLectureChapters]),
+    ],
+    aiUsage,
+    ledger,
+    updatedAt: Math.max(cloud.updatedAt, local.updatedAt),
+  });
+}
+
+// ---------- React hook ----------
+// const { balance, wallet, redeem, quota, consumeAi } =
+//   usePointsWallet(workspace.checkInDates, currentTier);
+// 兌換/扣點後自動更新畫面；其他分頁改了 localStorage 也會同步過來。
+export function usePointsWallet(checkInDates = [], tier = 'outer') {
+  const [wallet, setWallet] = useState(readPointsWallet);
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === POINTS_WALLET_KEY || e.key === LEGACY_SPENT_KEY) {
+        setWallet(readPointsWallet());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const balance = useMemo(
+    () => getPointsBalance(checkInDates, wallet),
+    [checkInDates, wallet]
+  );
+  const quota = useMemo(() => getAiQuota(tier, wallet), [tier, wallet]);
+
+  const redeem = useCallback(
+    (itemKey) => {
+      const res = redeemPoints(itemKey, checkInDates, wallet);
+      if (res.wallet) setWallet(res.wallet);
+      return res;
+    },
+    [checkInDates, wallet]
+  );
+
+  const consumeAi = useCallback(() => {
+    const res = consumeAiUse({ tier, walletIn: wallet });
+    if (res.wallet) setWallet(res.wallet);
+    return res;
+  }, [tier, wallet]);
+
+  const refresh = useCallback(() => setWallet(readPointsWallet()), []);
+
+  return { wallet, balance, quota, redeem, consumeAi, refresh, setWallet };
+}
