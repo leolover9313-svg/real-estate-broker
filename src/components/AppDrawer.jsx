@@ -24,6 +24,7 @@ export default function AppDrawer({
     { key: 'essay', label: '✍️ 翰林申論閣' },
     { key: 'wrongbook', label: `🔥 雪恥試煉場（錯題 ${wrongCount}）` },
     { key: 'abacus', label: '🧮 神算錢莊' },
+    { key: 'lecture', label: '📖 御覽講堂' },
     { key: 'notes', label: '📜 隨身秘笈' },
     { key: 'calendar', label: `📅 武林戰報曆（${examBadgeLabel}）` },
   ];

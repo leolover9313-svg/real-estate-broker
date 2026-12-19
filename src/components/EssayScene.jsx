@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
+import ConfirmDialog from './ConfirmDialog.jsx';
 import * as essayModule from '../../data/essayQuestions.js';
 import * as geminiServiceModule from '../../services/geminiService.js';
 
@@ -437,6 +438,7 @@ export default function EssayScene({ onQuickSaveNote }) {
   const [expandedId, setExpandedId] = useState('');
   const [draftsMap, setDraftsMap] = useState(loadDraftsMap);
   const [savedId, setSavedId] = useState('');
+  const [pendingClearDraftKey, setPendingClearDraftKey] = useState('');
 
   const [aiResultMap, setAiResultMap] = useState({});
   const [aiLoadingId, setAiLoadingId] = useState('');
@@ -856,7 +858,7 @@ export default function EssayScene({ onQuickSaveNote }) {
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                           <button
                             type="button"
-                            onClick={() => handleDraftChange(qKey, '')}
+                            onClick={() => draftText && setPendingClearDraftKey(qKey)}
                             className="min-h-[34px] rounded-xl border border-stone-300 bg-white px-3 py-1 text-xs font-bold text-stone-600 hover:bg-stone-100 cursor-pointer"
                           >
                             清空本題草稿
@@ -888,6 +890,18 @@ export default function EssayScene({ onQuickSaveNote }) {
           </div>
         )}
       </section>
+      <ConfirmDialog
+        open={!!pendingClearDraftKey}
+        title="清空本題草稿？"
+        message="草稿清空後無法復原，確定要清空嗎？"
+        confirmText="確認清空"
+        cancelText="取消，保留草稿"
+        onCancel={() => setPendingClearDraftKey('')}
+        onConfirm={() => {
+          handleDraftChange(pendingClearDraftKey, '');
+          setPendingClearDraftKey('');
+        }}
+      />
     </div>
   );
 }

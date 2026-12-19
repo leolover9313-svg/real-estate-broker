@@ -178,10 +178,10 @@ export function LandValueTaxSection() {
 
 export function IncomeTax144Section() {
   const [acquireDate, setAcquireDate] = useState('2021-03-01');
+  const [saleDate, setSaleDate] = useState('2026-12-18');
   const [salePrice, setSalePrice] = useState('18000000');
   const [buyCost, setBuyCost] = useState('12000000');
   const [transferExpense, setTransferExpense] = useState('800000');
-  const [holdingBracket, setHoldingBracket] = useState('over2to5');
   const [isResident, setIsResident] = useState(true);
   const [isPreSale, setIsPreSale] = useState(false);
   const [isInvoluntary, setIsInvoluntary] = useState(false);
@@ -193,6 +193,25 @@ export function IncomeTax144Section() {
   const [oldIncomeTaxRate, setOldIncomeTaxRate] = useState('0.2');
 
   const isNew144 = String(acquireDate || '') >= TAX_CONFIG.incomeTax144.cutoffDate;
+
+  // 缺陷 4 修正：依取得日與出售日自動計算持有期間並選稅率級距。
+  const holdingInfo = useMemo(() => {
+    const a = new Date(`${acquireDate}T00:00:00`);
+    const s = new Date(`${saleDate}T00:00:00`);
+    if (Number.isNaN(a.getTime()) || Number.isNaN(s.getTime()) || s < a) {
+      return { valid: false, years: 0, bracket: 'within2', label: '日期有誤：出售日不可早於取得日' };
+    }
+    let years = s.getFullYear() - a.getFullYear();
+    const anniv = new Date(a);
+    anniv.setFullYear(a.getFullYear() + years);
+    if (s < anniv) years -= 1;
+    const plusYears = (n) => { const d = new Date(a); d.setFullYear(a.getFullYear() + n); return d; };
+    const bracket =
+      s <= plusYears(2) ? 'within2' : s <= plusYears(5) ? 'over2to5' : s <= plusYears(10) ? 'over5to10' : 'over10';
+    const rateLabel = { within2: '45%', over2to5: '35%', over5to10: '20%', over10: '15%' }[bracket];
+    return { valid: true, years, bracket, label: `持有約 ${years} 年，自動套用 ${rateLabel}` };
+  }, [acquireDate, saleDate]);
+  const holdingBracket = holdingInfo.bracket;
 
   const result = useMemo(
     () =>
@@ -249,6 +268,18 @@ export function IncomeTax144Section() {
               : '已自動套用：舊制（104/12/31 前）'}
           </div>
         </div>
+        <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-3.5 space-y-1.5">
+          <label className="text-xs font-black text-amber-950">
+            出售日期（自動算持有期間）
+          </label>
+          <input
+            type="date"
+            value={saleDate}
+            onChange={(e) => setSaleDate(e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold"
+          />
+          <div className="text-[11px] font-black text-amber-800">{holdingInfo.label}</div>
+        </div>
         <InputCard
           label="成交價額"
           example="18,000,000"
@@ -296,17 +327,11 @@ export function IncomeTax144Section() {
       {isNew144 ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-3.5 space-y-1.5">
-            <label className="text-xs font-black text-amber-950">持有期間稅率級距</label>
-            <select
-              value={holdingBracket}
-              onChange={(e) => setHoldingBracket(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold"
-            >
-              <option value="within2">2 年以內（45%）</option>
-              <option value="over2to5">逾 2 年未逾 5 年（35%）</option>
-              <option value="over5to10">逾 5 年未逾 10 年（20%）</option>
-              <option value="over10">逾 10 年（15%）</option>
-            </select>
+            <label className="text-xs font-black text-amber-950">持有期間稅率級距（自動）</label>
+            <div className="w-full min-h-[44px] flex items-center rounded-xl border border-amber-900/20 bg-amber-50 px-3 text-sm font-black text-amber-950">
+              {{ within2: '2 年以內（45%）', over2to5: '逾 2 年未逾 5 年（35%）', over5to10: '逾 5 年未逾 10 年（20%）', over10: '逾 10 年（15%）' }[holdingBracket]}
+            </div>
+            <div className="text-[11px] font-bold text-stone-600">依取得日與出售日自動判定，不需手選</div>
           </div>
           <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-3.5 space-y-2 text-xs font-black text-amber-950">
             <label className="flex items-center gap-2 cursor-pointer">

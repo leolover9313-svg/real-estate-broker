@@ -391,9 +391,9 @@ export function ResultBox({
           {title}：{mainValue}
         </div>
 
-        <div className="rounded-xl bg-white border border-amber-900/10 p-3 text-xs text-stone-800 space-y-1 break-words">
+        <div className="rounded-xl bg-white border border-amber-900/10 p-3 text-xs text-stone-800 space-y-1 break-words min-w-0 max-w-full overflow-hidden">
           <div className="font-black text-amber-900">公式代入過程：</div>
-          <div className="font-mono text-[11px] sm:text-xs leading-relaxed whitespace-pre-wrap">
+          <div className="font-mono text-[11px] sm:text-xs leading-relaxed whitespace-pre-wrap break-all [overflow-wrap:anywhere] min-w-0 max-w-full">
             {formula}
           </div>
           {note && <div className="text-stone-600 pt-1">{note}</div>}

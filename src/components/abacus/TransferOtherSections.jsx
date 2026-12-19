@@ -170,7 +170,8 @@ export function EstateTaxSection() {
   const [estateAmount, setEstateAmount] = useState('35000000');
   const [giftToSpouse2Y, setGiftToSpouse2Y] = useState('0');
   const [giftToHeirs2Y, setGiftToHeirs2Y] = useState('0');
-  const [spouseOwnProperty, setSpouseOwnProperty] = useState('0');
+  const [spouseRemainderClaim, setSpouseRemainderClaim] = useState('0');
+  const [funeralExpense, setFuneralExpense] = useState('1380000');
   const [hasSpouse, setHasSpouse] = useState(true);
   const [descendantCount, setDescendantCount] = useState('2');
   const [parentCount, setParentCount] = useState('0');
@@ -183,7 +184,8 @@ export function EstateTaxSection() {
         estateAmount,
         giftToSpouse2Y,
         giftToHeirs2Y,
-        spouseOwnProperty,
+        spouseRemainderClaim,
+      funeralExpense,
         hasSpouse,
         descendantCount,
         parentCount,
@@ -194,7 +196,8 @@ export function EstateTaxSection() {
       estateAmount,
       giftToSpouse2Y,
       giftToHeirs2Y,
-      spouseOwnProperty,
+      spouseRemainderClaim,
+      funeralExpense,
       hasSpouse,
       descendantCount,
       parentCount,
@@ -259,14 +262,14 @@ export function EstateTaxSection() {
           validation={parseStrictNonNegative(giftToHeirs2Y)}
         />
         <InputCard
-          label="配偶現存婚後財產"
-          hint="估算剩餘財產差額分配扣除額用"
+          label="剩餘財產差額分配扣除額"
+          hint="自行填申報金額，預設 0，不自動估算"
           example="0"
-          value={spouseOwnProperty}
-          onChange={setSpouseOwnProperty}
+          value={spouseRemainderClaim}
+          onChange={setSpouseRemainderClaim}
           disabled={!hasSpouse}
           disabledNote="勾選有配偶時啟用"
-          validation={parseStrictNonNegative(spouseOwnProperty)}
+          validation={parseStrictNonNegative(spouseRemainderClaim)}
         />
       </div>
 
@@ -298,6 +301,17 @@ export function EstateTaxSection() {
           value={parentCount}
           onChange={setParentCount}
           validation={parseStrictNonNegative(parentCount)}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <InputCard
+          label="喪葬費扣除額"
+          hint="法定扣除額 138 萬元為上限"
+          example="1,380,000"
+          value={funeralExpense}
+          onChange={setFuneralExpense}
+          validation={parseStrictNonNegative(funeralExpense)}
         />
       </div>
 

@@ -12,6 +12,7 @@ import {
   Target,
 } from 'lucide-react';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
+import ConfirmDialog from './ConfirmDialog.jsx';
 
 export function computeExamDayBadge(targetDateStr) {
   if (!targetDateStr) {
@@ -77,6 +78,7 @@ export default function CalendarScene({
   );
   const [filterSubject, setFilterSubject] = useState('全部科目');
   const [onlySelectedDay, setOnlySelectedDay] = useState(false);
+  const [pendingDeleteEvent, setPendingDeleteEvent] = useState(null);
 
   const [viewMonthDate, setViewMonthDate] = useState(() => {
     const now = new Date();
@@ -525,7 +527,7 @@ export default function CalendarScene({
 
                     <button
                       type="button"
-                      onClick={() => onDeleteEvent?.(ev.id)}
+                      onClick={() => setPendingDeleteEvent(ev)}
                       aria-label="刪除行程"
                       className="rounded-lg p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-700 shrink-0 cursor-pointer"
                     >
@@ -538,6 +540,18 @@ export default function CalendarScene({
           )}
         </div>
       </section>
+      <ConfirmDialog
+        open={!!pendingDeleteEvent}
+        title="刪除這筆行程？"
+        message={`「${pendingDeleteEvent?.title || ''}」（${pendingDeleteEvent?.date || ''}）刪除後無法復原。`}
+        confirmText="確認刪除"
+        cancelText="取消，保留行程"
+        onCancel={() => setPendingDeleteEvent(null)}
+        onConfirm={() => {
+          onDeleteEvent?.(pendingDeleteEvent?.id);
+          setPendingDeleteEvent(null);
+        }}
+      />
     </div>
   );
 }

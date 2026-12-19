@@ -478,7 +478,11 @@ export function calcEstateTax({
   estateAmount,
   giftToSpouse2Y,
   giftToHeirs2Y,
-  spouseOwnProperty,
+  // 缺陷 3 修正：剩餘財產差額分配扣除額改由使用者自行填申報金額，
+  // 預設 0，不再自動假設遺產一半（舊參數 spouseOwnProperty 已停用）。
+  spouseRemainderClaim = '0',
+  // 喪葬費：預設法定扣除額 138 萬，可填實際申報金額，上限 138 萬。
+  funeralExpense,
   hasSpouse,
   descendantCount,
   parentCount,
@@ -487,14 +491,18 @@ export function calcEstateTax({
   const vAmt = parseStrictNonNegative(estateAmount);
   const vSpouse2Y = parseStrictNonNegative(giftToSpouse2Y);
   const vHeirs2Y = parseStrictNonNegative(giftToHeirs2Y);
-  const vSpouseOwn = hasSpouse
-    ? parseStrictNonNegative(spouseOwnProperty)
+  const vRemainderClaim = hasSpouse
+    ? parseStrictNonNegative(spouseRemainderClaim)
     : { valid: true, value: 0 };
+  const vFuneral =
+    funeralExpense === undefined || funeralExpense === null || funeralExpense === ''
+      ? { valid: true, value: TAX_CONFIG.estateTax.funeralDeduction }
+      : parseStrictNonNegative(funeralExpense);
   const vDesc = parseStrictNonNegative(descendantCount);
   const vParent = parseStrictNonNegative(parentCount);
   const vOther = parseStrictNonNegative(otherEstateDeduction);
 
-  const errors = [vAmt, vSpouse2Y, vHeirs2Y, vSpouseOwn, vDesc, vParent, vOther]
+  const errors = [vAmt, vSpouse2Y, vHeirs2Y, vRemainderClaim, vFuneral, vDesc, vParent, vOther]
     .filter((x) => !x.valid)
     .map((x) => x.reason);
   if (errors.length) return { errors };
@@ -506,13 +514,12 @@ export function calcEstateTax({
   const total2YGift = vSpouse2Y.value + vHeirs2Y.value;
   const grossEstate = vAmt.value + total2YGift;
 
-  const spouseRemainderBase = hasSpouse ? Math.max(0, grossEstate - vSpouseOwn.value) : 0;
-  const spouseRemainderDeduction = hasSpouse ? spouseRemainderBase / 2 : 0;
+  const spouseRemainderDeduction = hasSpouse ? vRemainderClaim.value : 0;
 
   const spouseDed = hasSpouse ? TAX_CONFIG.estateTax.spouseDeduction : 0;
   const descDed = vDesc.value * TAX_CONFIG.estateTax.linealDescendantDeductionPerPerson;
   const parentDed = vParent.value * TAX_CONFIG.estateTax.parentDeductionPerPerson;
-  const funeralDed = TAX_CONFIG.estateTax.funeralDeduction;
+  const funeralDed = Math.min(vFuneral.value, TAX_CONFIG.estateTax.funeralDeduction);
   const totalDed =
     spouseDed + descDed + parentDed + funeralDed + spouseRemainderDeduction + vOther.value;
 
@@ -545,7 +552,8 @@ export function calcEstateTax({
     heirsShareTax,
     formula: [
       `遺產總額 = 一般遺產 ${fmtMoney(vAmt.value)} + 死亡前2年內贈與(配偶 ${fmtMoney(vSpouse2Y.value)} + 繼承人 ${fmtMoney(vHeirs2Y.value)}) = ${fmtMoney(grossEstate)}`,
-      `剩餘財產差額分配扣除額基礎(含贈與配偶) = max(0, ${fmtMoney(grossEstate)} - 配偶現存財產 ${fmtMoney(vSpouseOwn.value)}) ÷ 2 = ${fmtMoney(spouseRemainderDeduction)}`,
+      `剩餘財產差額分配扣除額（自行申報，預設 0） = ${fmtMoney(spouseRemainderDeduction)}`,
+      `喪葬費扣除額 = ${fmtMoney(funeralDed)}（上限 1,380,000 元）`,
       `扣除總額 = ${fmtMoney(totalDed)}；適用免稅額 = ${fmtMoney(activeEx)}`,
       `課稅遺產淨額 = ${fmtMoney(activeTaxable)} → 遺產稅額 = ${fmtMoney(activeTax)}`,
       total2YGift > 0

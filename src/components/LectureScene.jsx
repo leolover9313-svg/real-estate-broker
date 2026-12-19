@@ -233,7 +233,7 @@ export default function LectureScene() {
                   className={`shrink-0 lg:w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-black flex items-center justify-between gap-2 cursor-pointer ${
                     ch.id === current.id ? 'bg-amber-900 text-amber-50' : 'bg-white text-stone-800 border border-amber-900/10 hover:bg-amber-100/70'
                   }`}>
-                  <span className="truncate">{ch.title}</span>
+                  <span className="min-w-0 break-words leading-snug line-clamp-2">{ch.title}</span>
                   {done[subjectId + ':' + ch.id]
                     ? <Check className="h-4 w-4 shrink-0 text-emerald-500" />
                     : <ChevronRight className="h-4 w-4 shrink-0 hidden lg:block" />}

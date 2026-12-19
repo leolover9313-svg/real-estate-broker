@@ -114,13 +114,13 @@ const APP_FEATURES = [
   },
   {
     icon: Calculator,
-    title: '神算錢莊．六大稅費與估價公式',
-    desc: '涵蓋地價稅、土增稅、物價指數、契稅、房地合一重購退稅、房屋稅 2.0 與估價四大法。',
+    title: '神算錢莊．十二大稅費與估價試算',
+    desc: '涵蓋地價稅、房屋稅 2.0、契稅、土增稅、房地合一、贈與稅、遺產稅、租賃所得與估價四大法等十二項試算。',
   },
   {
     icon: CalendarDays,
-    title: '御覽講堂．土地法與稅法精讀',
-    desc: '收錄十章與附錄核心講義，搭配五色眉註小卡、可滑動表格與範例題遮罩揭曉。',
+    title: '御覽講堂．四科講義精讀',
+    desc: '收錄經紀法規、土地法稅法、民法、估價四科共 42 章與附錄講義，搭配眉註、滑動表格與範例題遮罩揭曉。',
   },
 ];
 
@@ -925,7 +925,9 @@ export default function App() {
               />
             )}
             {scene === 'lecture' && <LectureScene />}
-            {scene === 'practice' && (
+            {/* 缺陷 2 修正：演武場常駐掛載、切換場景時只隱藏不卸載，
+                避免計時歸零、題組重抽；計時在離開期間持續累計。 */}
+            <div className={scene === 'practice' ? '' : 'hidden'}>
               <PracticeScene
                 selectedSubject={workspace.selectedSubject}
                 setSelectedSubject={workspace.setSelectedSubject}
@@ -937,14 +939,14 @@ export default function App() {
                 onSelectOption={workspace.handleSelectOption}
                 onComplete25QuizScore={workspace.handleComplete25QuizScore}
               />
-            )}
+            </div>
             {scene === 'essay' && (
               <EssayScene onQuickSaveNote={workspace.handleQuickSaveNote} />
             )}
             {scene === 'wrongbook' && (
               <WrongBookScene
                 wrongRecords={workspace.wrongRecords}
-                onSelectOption={workspace.handleSelectOption}
+                onSelectOption={workspace.handleWrongBookSelectOption}
                 onRemoveWrongQuestion={workspace.handleRemoveWrongQuestion}
                 onQuickSaveNote={workspace.handleQuickSaveNote}
               />

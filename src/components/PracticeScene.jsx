@@ -155,6 +155,7 @@ export default function PracticeScene({
   const [selectedYear, setSelectedYear] = useState('全部年度');
   const [submitted, setSubmitted] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState(null); // { message, action }
   const questionCardRefs = useRef({});
 
   useEffect(() => {
@@ -278,38 +279,32 @@ export default function PracticeScene({
 
   const handleRequestSubjectChange = (nextSubject) => {
     if (nextSubject === selectedSubject) return;
+    const apply = () => { setSelectedSubject(nextSubject); resetSessionState({ nextSeed: drawSeed + 1 }); };
     if (hasAnyAnswer && !submitted) {
-      const ok = window.confirm(
-        '目前已有作答紀錄，切換考科會清除作答與計時，確定切換？'
-      );
-      if (!ok) return;
+      setPendingConfirm({ message: '目前已有作答紀錄，切換考科會清除作答與計時，確定切換？', action: apply });
+      return;
     }
-    setSelectedSubject(nextSubject);
-    resetSessionState({ nextSeed: drawSeed + 1 });
+    apply();
   };
 
   const handleRequestYearChange = (nextYear) => {
     if (nextYear === selectedYear) return;
+    const apply = () => { setSelectedYear(nextYear); resetSessionState({ nextSeed: drawSeed + 1 }); };
     if (hasAnyAnswer && !submitted) {
-      const ok = window.confirm(
-        '目前已有作答紀錄，切換年度會清除作答與計時，確定切換？'
-      );
-      if (!ok) return;
+      setPendingConfirm({ message: '目前已有作答紀錄，切換年度會清除作答與計時，確定切換？', action: apply });
+      return;
     }
-    setSelectedYear(nextYear);
-    resetSessionState({ nextSeed: drawSeed + 1 });
+    apply();
   };
 
   const handleRequestCountChange = (nextCount) => {
     if (nextCount === questionCount) return;
+    const apply = () => { setQuestionCount(nextCount); resetSessionState({ nextSeed: drawSeed + 1 }); };
     if (hasAnyAnswer && !submitted) {
-      const ok = window.confirm(
-        `目前已有作答紀錄，切換為 ${nextCount} 題會清除作答與計時，確定切換？`
-      );
-      if (!ok) return;
+      setPendingConfirm({ message: `目前已有作答紀錄，切換為 ${nextCount} 題會清除作答與計時，確定切換？`, action: apply });
+      return;
     }
-    setQuestionCount(nextCount);
-    resetSessionState({ nextSeed: drawSeed + 1 });
+    apply();
   };
 
   const handleJumpToFirstUnanswered = () => {
@@ -371,6 +366,17 @@ export default function PracticeScene({
           setConfirmSubmitOpen(false);
           finalizeSubmit();
         }}
+      />
+
+      <ConfirmDialog
+        open={!!pendingConfirm}
+        title="確定要這樣做嗎？"
+        message={pendingConfirm?.message || ''}
+        confirmText="確定"
+        cancelText="取消，保留作答"
+        danger={false}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => { const a = pendingConfirm?.action; setPendingConfirm(null); a?.(); }}
       />
 
       <section className="rounded-2xl sm:rounded-3xl border-2 border-amber-900/20 bg-white p-4 sm:p-6 shadow-sm space-y-4">
@@ -436,13 +442,12 @@ export default function PracticeScene({
             <button
               type="button"
               onClick={() => {
+                const apply = () => resetSessionState({ nextSeed: drawSeed + 1 });
                 if (hasAnyAnswer && !submitted) {
-                  const ok = window.confirm(
-                    '確定要清除目前作答紀錄與計時嗎？'
-                  );
-                  if (!ok) return;
+                  setPendingConfirm({ message: '確定要清除目前作答紀錄與計時嗎？', action: apply });
+                  return;
                 }
-                resetSessionState({ nextSeed: drawSeed + 1 });
+                apply();
               }}
               className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-2.5 py-1 text-xs font-bold text-stone-700 hover:bg-stone-100 cursor-pointer whitespace-nowrap"
             >

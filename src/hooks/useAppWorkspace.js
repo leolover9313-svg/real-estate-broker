@@ -374,8 +374,28 @@ export function useAppWorkspace({ db, user, defaultLaw, showToast }) {
     await saveUserCloudData(notebooks, nextWrong, activeNotebook?.id);
   };
 
+  // 演武場專用：寫入演武作答狀態 selectedAnswers，並更新錯題紀錄。
   const handleSelectOption = async (question, optIdx) => {
     setSelectedAnswers((prev) => ({ ...prev, [question.id]: optIdx }));
+    const correct = isCorrectOption(question, optIdx);
+    const existing = wrongRecords[question.id];
+    const nextWrong = { ...wrongRecords };
+    if (correct) {
+      if (existing) {
+        const nextStreak = (existing.streak || 0) + 1;
+        if (nextStreak >= 3) delete nextWrong[question.id];
+        else nextWrong[question.id] = { streak: nextStreak };
+      }
+    } else {
+      nextWrong[question.id] = { streak: 0 };
+    }
+    setWrongRecords(nextWrong);
+    await saveUserCloudData(notebooks, nextWrong, activeNotebook?.id);
+  };
+
+  // 雪恥場專用（缺陷 2 修正）：只更新錯題連對紀錄，
+  // 絕不寫入演武場的 selectedAnswers，避免回演武場時答案被改掉。
+  const handleWrongBookSelectOption = async (question, optIdx) => {
     const correct = isCorrectOption(question, optIdx);
     const existing = wrongRecords[question.id];
     const nextWrong = { ...wrongRecords };
@@ -456,6 +476,7 @@ export function useAppWorkspace({ db, user, defaultLaw, showToast }) {
     handleRecordWrongQuestion,
     handleRemoveWrongQuestion,
     handleSelectOption,
+    handleWrongBookSelectOption,
     updateCalendarEvents,
   };
 }
