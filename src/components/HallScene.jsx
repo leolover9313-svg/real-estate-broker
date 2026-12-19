@@ -20,6 +20,16 @@ import {
 
 const HALL_BUILDINGS = [
   {
+    key: 'lecture',
+    badge: '四科 42 章精讀',
+    title: '御覽講堂',
+    desc: '四科講義精讀（經紀法規、土地法稅法、民法、估價），搭配眉註、滑動表格與範例題遮罩。',
+    icon: ScrollText,
+    imageSrc: '/buildings/notes.png',
+    frameClass: 'from-amber-100/80 via-[#f7efe0] to-amber-50/70 border-amber-900/15',
+    haloClass: 'bg-amber-300/45 ring-4 ring-amber-400/25',
+  },
+  {
     key: 'library',
     badge: '法典寶塔',
     title: '藏經閣',
@@ -38,6 +48,16 @@ const HALL_BUILDINGS = [
     imageSrc: '/buildings/practice.png',
     frameClass: 'from-orange-100/75 via-[#fbf2e4] to-amber-50/60 border-orange-900/15',
     haloClass: 'bg-orange-300/45 ring-4 ring-orange-400/25',
+  },
+  {
+    key: 'wrongbook',
+    badge: '連對三關試煉',
+    title: '雪恥試煉場',
+    desc: '專攻歷次答錯考題，連對 3 次過關，把弱點變強項。',
+    icon: Flame,
+    imageSrc: '/buildings/wrongbook.png',
+    frameClass: 'from-rose-100/65 via-[#fbf2e6] to-orange-50/60 border-rose-900/15',
+    haloClass: 'bg-rose-300/45 ring-4 ring-rose-400/25',
   },
   {
     key: 'writing',
@@ -60,16 +80,6 @@ const HALL_BUILDINGS = [
     haloClass: 'bg-sky-300/40 ring-4 ring-sky-400/25',
   },
   {
-    key: 'wrongbook',
-    badge: '連對三關試煉',
-    title: '雪恥試煉場',
-    desc: '專攻歷次答錯考題，連對 3 次過關，把弱點變強項。',
-    icon: Flame,
-    imageSrc: '/buildings/wrongbook.png',
-    frameClass: 'from-rose-100/65 via-[#fbf2e6] to-orange-50/60 border-rose-900/15',
-    haloClass: 'bg-rose-300/45 ring-4 ring-rose-400/25',
-  },
-  {
     key: 'abacus',
     badge: '稅費與估價算盤',
     title: '神算錢莊',
@@ -78,16 +88,6 @@ const HALL_BUILDINGS = [
     imageSrc: '/buildings/abacus.png',
     frameClass: 'from-emerald-100/60 via-[#f6f6ec] to-amber-50/60 border-emerald-900/15',
     haloClass: 'bg-emerald-300/40 ring-4 ring-emerald-400/25',
-  },
-  {
-    key: 'lecture',
-    badge: '四科 42 章精讀',
-    title: '御覽講堂',
-    desc: '四科講義精讀（經紀法規、土地法稅法、民法、估價），搭配眉註、滑動表格與範例題遮罩。',
-    icon: ScrollText,
-    imageSrc: '/buildings/notes.png',
-    frameClass: 'from-amber-100/80 via-[#f7efe0] to-amber-50/70 border-amber-900/15',
-    haloClass: 'bg-amber-300/45 ring-4 ring-amber-400/25',
   },
 ];
 

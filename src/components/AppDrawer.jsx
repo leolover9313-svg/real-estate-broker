@@ -19,13 +19,13 @@ export default function AppDrawer({
 
   const hallItems = [
     { key: 'hall', label: '🏮 私塾園區地圖' },
+    { key: 'lecture', label: '📖 御覽講堂' },
     { key: 'library', label: '📚 藏經閣' },
     { key: 'practice', label: '⚔️ 演武練功場' },
+    { key: 'wrongbook', label: `🔥 雪恥試煉場（錯題 ${wrongCount}）` },
     { key: 'writing', label: '🖋️ 文心劍閣' },
     { key: 'essay', label: '✍️ 翰林申論閣' },
-    { key: 'wrongbook', label: `🔥 雪恥試煉場（錯題 ${wrongCount}）` },
     { key: 'abacus', label: '🧮 神算錢莊' },
-    { key: 'lecture', label: '📖 御覽講堂' },
     { key: 'notes', label: '📜 隨身秘笈' },
     { key: 'calendar', label: `📅 武林戰報曆（${examBadgeLabel}）` },
   ];
