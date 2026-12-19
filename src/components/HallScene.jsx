@@ -147,13 +147,13 @@ export default function HallScene({
       <img src="/hall-banner.webp" alt="菜鳥私塾書院" className="w-full max-h-52 object-cover rounded-3xl border-2 border-amber-900/20 shadow-sm" onError={(e)=>{e.currentTarget.style.display='none'}} />
       <section className="rounded-3xl border-2 border-amber-900/20 bg-gradient-to-b from-[#fffaf0] to-[#f8ebd2]/65 p-5 sm:p-7 shadow-sm space-y-4">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          {/* 左邊兩個：顯示型，低調無按鈕感 */}
-          <span className="inline-flex min-h-[40px] items-center justify-center gap-1.5 px-2 py-2 text-[11px] sm:text-xs font-bold text-stone-500 text-center whitespace-nowrap">
-            <Compass className="h-3.5 w-3.5 text-stone-400 shrink-0" />
+          {/* 左邊兩個：顯示型資訊，深色粗字＋淡底膠囊看得清楚，但無邊框陰影箭頭，跟右邊按鈕區分 */}
+          <span className="inline-flex min-h-[44px] cursor-default select-none items-center justify-center gap-1.5 rounded-full bg-amber-200/70 px-3 py-2 text-xs sm:text-sm font-black text-amber-950 text-center whitespace-nowrap">
+            <Compass className="h-4 w-4 text-amber-900 shrink-0" />
             <span className="whitespace-nowrap">菜鳥私塾．武林練功園區</span>
           </span>
-          <span className="inline-flex min-h-[40px] items-center justify-center gap-1.5 px-2 py-2 text-[11px] sm:text-xs font-bold text-stone-500 text-center whitespace-nowrap overflow-hidden">
-            <Clock className="h-3.5 w-3.5 text-stone-400 shrink-0" />
+          <span className="inline-flex min-h-[44px] cursor-default select-none items-center justify-center gap-1.5 rounded-full bg-amber-200/70 px-3 py-2 text-xs sm:text-sm font-black text-amber-950 text-center whitespace-nowrap overflow-hidden">
+            <Clock className="h-4 w-4 text-amber-900 shrink-0" />
             <span className="whitespace-nowrap">{nowLabel}</span>
           </span>
           {/* 右邊兩個：功能按鈕，有邊框陰影箭頭可點感 */}
