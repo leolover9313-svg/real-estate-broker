@@ -15,6 +15,7 @@ import * as questionBankModule from '../../data/questions/index.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Mascot from './Mascot.jsx';
 import { playCorrect, playWrong } from '../utils/audio.js';
+import { getQuestionChapterInfo } from '../utils/questionChapter.js';
 
 const QUESTION_COUNT_OPTIONS = [10, 25, 50];
 const FIRST_QUESTION_READ_BONUS_SECONDS = 10;
@@ -681,8 +682,25 @@ export default function PracticeScene({
                   }}
                   className="rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-4 space-y-3"
                 >
-                  <div className="text-xs font-black text-amber-900">
-                    第 {idx + 1} 題 {q.year ? `｜ ${q.year}` : ''}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-black text-amber-900">
+                      第 {idx + 1} 題 {q.year ? `｜ ${q.year}` : ''}
+                    </span>
+                    {(() => {
+                      const info = getQuestionChapterInfo(q);
+                      if (!info) return null;
+                      const cls = info.tier.stars === 3
+                        ? 'bg-rose-100 text-rose-900 border-rose-300'
+                        : info.tier.stars === 2
+                          ? 'bg-amber-100 text-amber-950 border-amber-300'
+                          : 'bg-stone-100 text-stone-700 border-stone-300';
+                      return (
+                        <span className={`inline-flex flex-wrap items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold ${cls}`}>
+                          {info.tier.starText} {info.tier.label}・{info.title}
+                          {typeof info.freq === 'number' && `・近十年約考 ${info.freq} 次`}
+                        </span>
+                      );
+                    })()}
                   </div>
                   <div className="text-sm font-bold text-stone-900 leading-relaxed">
                     {q.question}
