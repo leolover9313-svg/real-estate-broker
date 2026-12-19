@@ -29,7 +29,7 @@ export const POINTS_PRICING_DRAFT = {
     aiAnalysis: { label: 'AI 解析一次', points: 2 },
     lectureChapter: { label: '講義章節一章', points: 30 },
     essayReview: { label: '申論批改一次', points: 20 },
-    writingAi: { label: 'AI 生成範文一次', points: 30 },
+    writingAi: { label: 'AI 生成範文一次', points: 20 },
     makeupCheckIn: { label: '補簽昨日', points: 50 },
   },
   // AI 每日免費次數上限（草案）：外門 5 次、內門（含親傳）20 次，

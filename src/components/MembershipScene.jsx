@@ -20,16 +20,16 @@ import {
 } from 'lucide-react';
 
 // ============================================================
-// 拜師入門（購買頁）— 方案草案（v3 批次 B 整合版：點數錢包＋兌換入口）
+// 拜師入門（購買頁）— 可購買版（LINE Pay Money 手動收、確認到帳發金鑰）
 // App.jsx 用法：<MembershipScene checkInDates={workspace.checkInDates}
 //   currentTier={currentTier} expiresAt={expiresAt} />
 // currentTier：'outer' 外門（預設）｜'inner' 內門｜'disciple' 親傳；
 // 還沒接會員等級時不傳，頁面以「外門」呈現，不會誤導使用者已付費。
 // ------------------------------------------------------------
-// 定價尚未拍板。所有價格集中在下面這個 PRICING 物件，
+// 定價已定案。所有價格集中在下面這個 PRICING 物件，
 // 要改價格只改這裡，頁面文案會自動跟著算（例如「一天不到 X 元」）。
-// 目前沒有接金流：按鈕只是「即將開放／聯絡取得金鑰」佔位，
-// 不會跳出假的付款畫面。之後接金流時，把 handleCta 換掉即可。
+// 付款方式：LINE Pay Money 手動收，確認到帳才發啟用金鑰。
+// 不會跳出假的付款畫面；聯絡走 LINE 社群。之後接金流時把 handleCta 換掉即可。
 // ============================================================
 export const PRICING = {
   // 內門年租（主推）
@@ -40,8 +40,9 @@ export const PRICING = {
   discipleDays: 365,
   // 儲值點數（速通）
   pointsPackPrice: 100, // 元
-  pointsPackAmount: 100, // 點
-  // 兌換扣點以 utils/points.js 為唯一來源（草案：AI 2／講義章節 30／申論 20）
+  pointsPackAmount: 120, // 點（100 元送 20 點）
+  pointsPackBonus: 20, // 贈送點數
+  // 兌換扣點以 utils/points.js 為唯一來源（AI 2／範文 20／講義章節 30／申論 20）
   pointsCosts: [
     { key: 'lectureChapter', label: '講義一章', points: POINTS_PRICING_DRAFT.redeemItems.lectureChapter.points },
     { key: 'aiAnalysis', label: 'AI 解析一次', points: POINTS_PRICING_DRAFT.redeemItems.aiAnalysis.points },
@@ -49,8 +50,8 @@ export const PRICING = {
     { key: 'writingAi', label: '文心劍閣 AI 範文一次', points: POINTS_PRICING_DRAFT.redeemItems.writingAi.points },
   ],
   // 聯絡取得金鑰的方式（之後填上 LINE / 信箱 / 表單連結，留空就只顯示說明文字）
-  contactUrl: '',
-  contactLabel: '聯絡取得金鑰',
+  contactUrl: 'https://line.me/ti/g2/RpfhrpP-LB9-VpztPYgVGdyR5Fm1RhD9oWr60g',
+  contactLabel: '到 LINE 社群聯絡掌門人',
 };
 
 const TIERS = [
@@ -90,7 +91,7 @@ const TIERS = [
       { label: '錯題本、筆記、簽到雲端同步', included: true },
       { label: '申論批改', included: false },
     ],
-    cta: '即將開放・聯絡取得金鑰',
+    cta: 'LINE Pay Money 購買・聯絡掌門人',
     ctaKind: 'key',
   },
   {
@@ -106,7 +107,7 @@ const TIERS = [
       { label: '申論批改（寫完有人看、給建議）', included: true },
       { label: '新講義、新功能優先使用', included: true },
     ],
-    cta: '即將開放・聯絡取得金鑰',
+    cta: 'LINE Pay Money 購買・聯絡掌門人',
     ctaKind: 'key',
   },
 ];
@@ -126,15 +127,19 @@ const FAQS = [
   },
   {
     q: '年租和儲值點數，我該選哪個？',
-    a: '打算認真讀一整年、講義一章一章看的，選年租最划算；如果考試快到了，只想速通某幾章講義、臨時多看幾次 AI 解析或申論批改，用點數就好，不用為了急用買一整年。AI 解析外門每天免費 5 次、內門每天 20 次（草案），超過的次數可以用點數兌換，不會直接把你擋在門外。',
+    a: '打算認真讀一整年、講義一章一章看的，選年租最划算；如果考試快到了，只想速通某幾章講義、臨時多看幾次 AI 解析或申論批改，用點數就好，不用為了急用買一整年。AI 解析外門每天免費 5 次、內門每天 20 次，超過的次數可以用點數兌換，不會直接把你擋在門外。',
   },
   {
-    q: '現在要怎麼買？可以線上付款嗎？',
-    a: '線上付款還在準備中，目前先以「人工轉帳＋啟用金鑰」的方式辦理：先聯絡我們確認方案與金額，依我們提供的帳戶轉帳後，把轉帳末五碼或截圖傳給我們核對，我們會給你一組啟用金鑰，輸入就能開通。還沒確認前不要先轉帳。等線上付款上線，這一頁會直接更新，不會要你重新註冊。',
+    q: '現在要怎麼買？怎麼付款？',
+    a: '先到 LINE 社群聯絡掌門人確認方案與金額，再用 LINE Pay Money 付款；掌門人確認到帳後會傳啟用金鑰給你，輸入就能開通。還沒聯絡確認前請不要先付款。',
   },
   {
     q: '簽到累積的點數可以做什麼？',
-    a: '每天簽到 +10 點，連續 7 天再 +70、30 天 +300。點數可以兌換 AI 解析（2 點一次）、講義章節（30 點一章）、申論批改（20 點一次），也可以用 50 點補簽昨天（以上皆為草案）。兌換到的次數會存在你的點數錢包裡，用掉才扣次數。',
+    a: '每天簽到 +10 點，連續 7 天再 +70、30 天 +300。點數可以兌換 AI 解析（2 點一次）、文心劍閣 AI 範文（20 點一次）、講義章節（30 點一章）、申論批改（20 點一次），也可以用 50 點補簽昨天。兌換到的次數會存在你的點數錢包裡，用掉才扣次數。',
+  },
+  {
+    q: '買了不適合，可以退款嗎？',
+    a: '啟用金鑰還沒輸入使用前，都可以全額退款，聯絡掌門人處理就好。金鑰已經啟用開通後，因為內容已經可以使用，原則上不退款；但如果遇到我們這邊的技術問題導致無法使用，會補償使用天數或退款，不會讓你白花錢。儲值點數未使用前也可退款，已兌換使用的點數不退。',
   },
   {
     q: '免費版會不會被故意做得很難用，逼我付費？',
@@ -248,7 +253,7 @@ export default function MembershipScene({
   };
 
   const noticeText =
-    '線上購買即將開放，價格也還在確認中（草案）。現在想先開通的話：先聯絡我們確認方案與金額 → 依我們提供的帳戶人工轉帳 → 傳轉帳末五碼或截圖給我們核對 → 我們給你啟用金鑰，輸入後立刻生效。還沒跟我們確認前，請不要先轉帳；我們不會先收你錢又讓你等。';
+    '購買步驟：1) 到 LINE 社群聯絡掌門人，說你要買的方案；2) 用 LINE Pay Money 付款；3) 掌門人確認到帳後，傳啟用金鑰給你；4) 在私塾輸入啟用金鑰，立刻生效。還沒聯絡確認前請不要先付款，我們確認到帳才發鑰，不會先收錢讓你等。';
 
   return (
     <div className="mx-auto w-full max-w-5xl min-w-0 px-4 py-6 sm:px-6 sm:py-10">
@@ -256,7 +261,7 @@ export default function MembershipScene({
       <header className="text-center">
         <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900">
           <ScrollText className="h-3.5 w-3.5" />
-          方案草案・價格調整中
+          正式開放・無自動續訂
         </p>
         <h2 className="mt-3 text-2xl font-black text-amber-950 sm:text-3xl">拜師入門</h2>
         <p className="mx-auto mt-3 max-w-2xl text-[15px] leading-7 text-stone-700 sm:text-base sm:leading-8">
@@ -318,8 +323,8 @@ export default function MembershipScene({
       </div>
 
       <p className="mt-4 text-center text-sm leading-6 text-stone-500">
-        上面是目前的方案草案，正式價格以開通時的公告為準。已經用金鑰開通的人，
-        不會因為之後調價被追收差額。
+        價格就是上面這樣，不玩假折扣。已經用金鑰開通的人，
+        不會因為之後調價被追收差額；到期不自動續訂，要不要續你自己決定。
       </p>
 
       {/* ---------- 武林茶館 LINE 社群（內門福利之一） ---------- */}
@@ -343,7 +348,7 @@ export default function MembershipScene({
         </div>
 
         <p className="mt-4 text-[15px] leading-7 text-stone-700">
-          NT${PRICING.pointsPackPrice.toLocaleString()} 換 {PRICING.pointsPackAmount} 點，
+          NT${PRICING.pointsPackPrice.toLocaleString()} 儲值送 {PRICING.pointsPackBonus} 點、共 {PRICING.pointsPackAmount} 點，
           用多少扣多少，<strong className="font-black text-amber-950">點數不過期</strong>，
           沒用完就留著下次用。
         </p>
@@ -388,13 +393,28 @@ export default function MembershipScene({
           className="mt-5 inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-amber-900/30 bg-white px-4 py-3 text-sm font-black text-amber-950 hover:bg-amber-50 sm:w-auto sm:px-6"
         >
           <KeyRound className="h-4 w-4 shrink-0" />
-          即將開放・聯絡取得金鑰
+          LINE Pay Money 儲值・聯絡掌門人
         </button>
         {noticeTier === 'points' && (
           <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm leading-6 text-stone-700">
             {noticeText}
           </p>
         )}
+      </section>
+
+      {/* ---------- 購買步驟 ---------- */}
+      <section className="mt-10 rounded-3xl border border-amber-900/15 bg-amber-50 p-5 sm:p-6">
+        <h3 className="text-lg font-black text-amber-950">怎麼買？四步驟就好</h3>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-[15px] leading-7 text-stone-700">
+          <li>到 LINE 社群聯絡掌門人，說你要買內門、親傳還是儲值點數。</li>
+          <li>用 LINE Pay Money 付款（內門 NT$699／年、親傳 NT$1,299／年、儲值 NT$100 共 120 點）。</li>
+          <li>掌門人確認到帳後，傳啟用金鑰給你——確認到帳才發鑰，不先收錢讓你等。</li>
+          <li>在私塾輸入啟用金鑰，立刻生效。無自動續訂，到期自己決定要不要續。</li>
+        </ol>
+        <a href={PRICING.contactUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-emerald-600 px-6 py-3 text-sm font-black text-white hover:bg-emerald-500">
+          {PRICING.contactLabel}
+        </a>
+        <p className="mt-3 text-sm leading-6 text-stone-500">還沒聯絡確認前請不要先付款。金鑰未啟用前可全額退款，細節看下方常見問題。</p>
       </section>
 
       {/* ---------- 常見問題 ---------- */}
