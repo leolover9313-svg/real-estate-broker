@@ -765,15 +765,15 @@ export default function App() {
   const allSceneTabs = [
     { key: 'hall', label: '私塾園區', mobileLabel: '私塾園區' },
     { key: 'library', label: '藏經閣', mobileLabel: '藏經閣' },
-    { key: 'lecture', label: '御覽講堂', mobileLabel: '御覽講堂' },
     { key: 'practice', label: '演武練功場', mobileLabel: '演武場' },
+    { key: 'writing', label: '文心劍閣', mobileLabel: '文心劍閣' },
     { key: 'essay', label: '翰林申論閣', mobileLabel: '申論閣' },
     { key: 'wrongbook', label: `雪恥試煉場(${wrongCount})`, mobileLabel: `雪恥(${wrongCount})` },
     { key: 'abacus', label: '神算錢莊', mobileLabel: '神算錢莊' },
+    { key: 'lecture', label: '御覽講堂', mobileLabel: '御覽講堂' },
     { key: 'notes', label: '隨身秘笈', mobileLabel: '隨身秘笈' },
     { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
     { key: 'membership', label: '拜師入門', mobileLabel: '拜師入門' },
-    { key: 'writing', label: '文心劍閣', mobileLabel: '文心劍閣' },
     { key: 'titles', label: '稱號牆', mobileLabel: '稱號牆' },
   ];
 

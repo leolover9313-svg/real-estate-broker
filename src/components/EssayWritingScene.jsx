@@ -297,7 +297,7 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
   return (
     <div className="space-y-4">
       <section className="rounded-3xl border-2 border-violet-900/20 bg-gradient-to-b from-violet-50 to-[#fffaf0] p-5 sm:p-7 shadow-sm">
-        <span className="rounded-full bg-violet-900 px-3 py-1 text-xs font-black text-violet-50">第七主題．國文作文</span>
+        <span className="rounded-full bg-violet-900 px-3 py-1 text-xs font-black text-violet-50">國文作文</span>
         <h1 className="mt-3 text-2xl sm:text-3xl font-black text-amber-950">文心劍閣</h1>
         <p className="mt-1 text-sm text-stone-600 leading-relaxed text-justify">以筆為劍，劍氣書香。歷屆題目、原創範文概念、名言佳句與好文選讀，補齊國文作文的內涵。範文為本站原創示範，學架構與立意，不要背誦抄寫。</p>
       </section>
