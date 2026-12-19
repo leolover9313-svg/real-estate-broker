@@ -60,6 +60,22 @@ export default function AppDrawer({
             </button>
           </div>
 
+          {/* 免費引流區（全站前綴）：營業員是入門磚，抽屜最前獨立綠色醒目 */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-extrabold text-emerald-800">免費專區</div>
+            <button
+              type="button"
+              onClick={() => onNavigateScene?.('agent')}
+              className={`min-h-[44px] w-full rounded-xl px-3.5 py-2 text-left text-xs font-extrabold transition ${
+                scene === 'agent'
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-emerald-50 text-emerald-950 hover:bg-emerald-100 border border-emerald-700/30'
+              }`}
+            >
+              ✅ 營業員免費區（988 題・全免費）
+            </button>
+          </div>
+
           <div className="space-y-1.5">
             <div className="text-[11px] font-extrabold text-amber-800">
               練功園區殿堂
@@ -80,21 +96,6 @@ export default function AppDrawer({
             ))}
           </div>
 
-          {/* 免費引流區：獨立一區綠色醒目，不混在經紀人殿堂列表裡 */}
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-extrabold text-emerald-800">免費專區</div>
-            <button
-              type="button"
-              onClick={() => onNavigateScene?.('agent')}
-              className={`min-h-[44px] w-full rounded-xl px-3.5 py-2 text-left text-xs font-extrabold transition ${
-                scene === 'agent'
-                  ? 'bg-emerald-700 text-white'
-                  : 'bg-emerald-50 text-emerald-950 hover:bg-emerald-100 border border-emerald-700/30'
-              }`}
-            >
-              ✅ 營業員免費區（988 題・全免費）
-            </button>
-          </div>
 
           {/* 個人區：稱號與拜師入門放抽屜底部，跟學習殿堂分開，
               想找的人找得到，不在練功動線裡推銷 */}

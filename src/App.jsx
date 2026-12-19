@@ -940,6 +940,9 @@ export default function App() {
   ];
 
   const allSceneTabs = [
+    // 營業員是入門磚、全站前綴：上方列表第一個，新手第一眼先看到免費區，
+    // 考過營業員再往後進經紀人學習動線。
+    { key: 'agent', label: '✅ 營業員免費區', mobileLabel: '✅ 營業員免費' },
     { key: 'hall', label: '私塾園區', mobileLabel: '私塾園區' },
     { key: 'lecture', label: '御覽講堂', mobileLabel: '御覽講堂' },
     { key: 'library', label: '藏經閣', mobileLabel: '藏經閣' },
@@ -954,9 +957,6 @@ export default function App() {
     // 拜師入門放列表最末端（稱號牆後）：不在學習動線中間推銷，
     // 但上方列表、首頁其他入口、抽屜個人區、點數徽章都找得到
     { key: 'membership', label: '拜師入門', mobileLabel: '拜師入門' },
-    // 營業員免費區是引流入口，不混在經紀人學習動線中間；放列表最末端獨立醒目，
-    // 新手掃到最後一眼看到免費區，首頁另有綠色橫幅主推。
-    { key: 'agent', label: '✅ 營業員免費區', mobileLabel: '✅ 營業員免費' },
   ];
 
   const pendingNotebookTarget = useMemo(

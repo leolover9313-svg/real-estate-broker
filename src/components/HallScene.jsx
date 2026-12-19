@@ -208,6 +208,16 @@ export default function HallScene({
         </div>
       </section>
 
+      {/* 營業員免費引流區（全站前綴）：入門磚放最上方、講堂大卡前，全免費推廣不營利，導流進經紀人區 */}
+      <button type="button" onClick={() => onNavigateScene?.('agent')} className="w-full text-left rounded-2xl border-2 border-emerald-700/30 bg-emerald-50 px-4 py-3.5 hover:bg-emerald-100/80 transition cursor-pointer">
+        <span className="flex flex-wrap items-center gap-2">
+          <BadgeCheck className="h-5 w-5 shrink-0 text-emerald-700" />
+          <span className="text-sm sm:text-base font-black text-emerald-950">營業員免費區・全免費刷題</span>
+          <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-black text-white">免費</span>
+        </span>
+        <span className="mt-1 block text-xs sm:text-sm text-emerald-900/80 leading-relaxed">全聯會公開題庫 988 題、10 科速通講義、100 題模擬考（60 分及格）。考過營業員，再進來挑戰經紀人。</span>
+      </button>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {HALL_BUILDINGS.map((b) => {
           const Icon = b.icon;
@@ -283,15 +293,6 @@ export default function HallScene({
         })}
       </div>
 
-      {/* 營業員免費引流區：全免費推廣，不營利，導流進經紀人區 */}
-      <button type="button" onClick={() => onNavigateScene?.('agent')} className="w-full text-left rounded-2xl border-2 border-emerald-700/30 bg-emerald-50 px-4 py-3.5 hover:bg-emerald-100/80 transition cursor-pointer">
-        <span className="flex flex-wrap items-center gap-2">
-          <BadgeCheck className="h-5 w-5 shrink-0 text-emerald-700" />
-          <span className="text-sm sm:text-base font-black text-emerald-950">營業員免費區・全免費刷題</span>
-          <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-black text-white">免費</span>
-        </span>
-        <span className="mt-1 block text-xs sm:text-sm text-emerald-900/80 leading-relaxed">全聯會公開題庫 988 題、10 科速通講義、100 題模擬考（60 分及格）。考過營業員，再進來挑戰經紀人。</span>
-      </button>
 
       <nav aria-label="次要功能" className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-900/10 bg-white/70 px-3 py-2.5">
         <span className="text-[11px] font-black text-stone-500">其他入口</span>
