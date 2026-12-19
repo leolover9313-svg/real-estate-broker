@@ -1278,7 +1278,7 @@ export default function App() {
                 onRecordWrongQuestion={workspace.handleRecordWrongQuestion}
               />
             )}
-            {scene === 'lecture' && <LectureScene />}
+            {scene === 'lecture' && <LectureScene currentTier={currentTier} checkInDates={workspace.checkInDates} onGoMembership={() => navigateScene('membership')} />}
             {/* 缺陷 2 修正：演武場常駐掛載、切換場景時只隱藏不卸載，
                 避免計時歸零、題組重抽；計時在離開期間持續累計。 */}
             <div className={scene === 'practice' ? '' : 'hidden'}>
