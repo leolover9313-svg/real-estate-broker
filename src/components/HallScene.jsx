@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getPointsBalance, formatPointsBalance, isUnlimitedTier, POINTS_CHANGED_EVENT } from '../utils/points.js';
+import LineCommunityCard, { LINE_COMMUNITY_URL } from './LineCommunityCard.jsx';
 import {
   Compass,
   BookOpen,
@@ -16,6 +17,7 @@ import {
   NotebookPen,
   Crown,
   Trophy,
+  MessageCircle,
 } from 'lucide-react';
 
 const HALL_BUILDINGS = [
@@ -277,11 +279,16 @@ export default function HallScene({
       <nav aria-label="次要功能" className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-900/10 bg-white/70 px-3 py-2.5">
         <span className="text-[11px] font-black text-stone-500">其他入口</span>
         {SECONDARY.map(({key,label,Icon}) => (
-          <button key={key} type="button" onClick={() => onNavigateScene?.(key)} className="inline-flex items-center gap-1 rounded-full border border-amber-900/15 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer">
+          <button key={key} type="button" onClick={() => onNavigateScene?.(key)} className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-amber-900/15 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer">
             <Icon className="h-3.5 w-3.5 shrink-0" />{label}
           </button>
         ))}
+        <a href={LINE_COMMUNITY_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-emerald-700/30 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-950 hover:bg-emerald-100">
+          <MessageCircle className="h-3.5 w-3.5 shrink-0 text-emerald-700" />武林茶館 LINE 社群
+        </a>
       </nav>
+
+      <LineCommunityCard checkInDates={checkInDates} currentTier={currentTier} role={role} />
 
       {/* 殿堂預覽卡 */}
       <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import Mascot from './Mascot.jsx';
+import LineCommunityCard from './LineCommunityCard.jsx';
 import {
   POINTS_PRICING_DRAFT,
   usePointsWallet,
@@ -320,6 +321,14 @@ export default function MembershipScene({
         上面是目前的方案草案，正式價格以開通時的公告為準。已經用金鑰開通的人，
         不會因為之後調價被追收差額。
       </p>
+
+      {/* ---------- 武林茶館 LINE 社群（內門福利之一） ---------- */}
+      <LineCommunityCard
+        className="mt-8"
+        checkInDates={checkInDates}
+        currentTier={currentTier}
+        role={role}
+      />
 
       {/* ---------- 儲值點數（速通） ---------- */}
       <section className="mt-10 rounded-3xl border border-amber-900/15 bg-white p-5 sm:p-6">

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Scale, X } from 'lucide-react';
+import LineCommunityCard from './LineCommunityCard.jsx';
 
 export default function AppDrawer({
   open = false,
@@ -14,6 +15,9 @@ export default function AppDrawer({
   onNavigateScene,
   onReopenWelcome,
   onOpenLawDirectly,
+  checkInDates = [],
+  currentTier = 'outer',
+  role = 'none',
 }) {
   if (!open) return null;
 
@@ -96,6 +100,12 @@ export default function AppDrawer({
                 {item.label}
               </button>
             ))}
+            <LineCommunityCard
+              variant="compact"
+              checkInDates={checkInDates}
+              currentTier={currentTier}
+              role={role}
+            />
           </div>
 
           <button

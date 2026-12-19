@@ -1126,6 +1126,9 @@ export default function App() {
           setIntroModalOpen(true);
         }}
         onOpenLawDirectly={openLawDirectly}
+        checkInDates={workspace.checkInDates}
+        currentTier={currentTier}
+        role={effectiveRole}
       />
 
       {isTrialMode && !isTrialExpired && (
