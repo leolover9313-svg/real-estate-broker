@@ -1,6 +1,7 @@
 import {
   doc,
   getDoc,
+  getDocFromCache,
   setDoc,
   updateDoc,
   collection,
@@ -22,9 +23,46 @@ export function generateRandomKeyCode(prefix = 'QBRO') {
   return `${prefix}-${randPart(4)}-${randPart(4)}`;
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 網路型暫時錯誤（離線/逾時/服務暫不可用）才重試；權限錯誤重試也沒用，直接丟
+export function isTransientFirestoreError(err) {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '');
+  return (
+    ['unavailable', 'deadline-exceeded', 'resource-exhausted', 'aborted', 'internal'].includes(code) ||
+    /offline|network|timeout|timed out|unavailable/i.test(msg)
+  );
+}
+
+// 讀學員資料：伺服器優先，暫時錯誤自動重試 3 次（間隔遞增），
+// 仍失敗就退回 Firestore 本機快取（離線快取容錯），快取也沒有才丟錯誤。
+// 回傳 { data, fromCache }；data 為 null 表示雲端還沒有這位學員的資料。
+export async function fetchUserProfileDocWithMeta(db, uid) {
+  const ref = doc(db, 'users', uid);
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const snap = await getDoc(ref);
+      return { data: snap.exists() ? snap.data() : null, fromCache: Boolean(snap.metadata?.fromCache) };
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientFirestoreError(err)) break;
+      if (attempt < 2) await sleep(800 * (attempt + 1) * (attempt + 1)); // 0.8s、3.2s
+    }
+  }
+  try {
+    const cached = await getDocFromCache(ref);
+    if (cached.exists()) return { data: cached.data(), fromCache: true };
+  } catch {
+    // 快取也沒有，往下丟原始錯誤
+  }
+  throw lastErr || new Error('無法讀取帳號資料');
+}
+
 export async function fetchUserProfileDoc(db, uid) {
-  const snap = await getDoc(doc(db, 'users', uid));
-  return snap.exists() ? snap.data() : null;
+  const { data } = await fetchUserProfileDocWithMeta(db, uid);
+  return data;
 }
 
 export async function activateKeyForUser({ db, user, keyCode }) {

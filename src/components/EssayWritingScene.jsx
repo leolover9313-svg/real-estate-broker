@@ -428,7 +428,11 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
             <article key={r.title} className="rounded-3xl border-2 border-amber-900/15 bg-[#fffdf8] p-5 shadow-2xs">
               <span className="rounded-full bg-violet-100 border border-violet-300 px-2.5 py-0.5 text-[11px] font-black text-violet-950">{r.theme}</span>
               <h2 className="mt-2 text-lg font-black text-amber-950">{r.title}</h2>
-              <p className="mt-2 text-sm leading-loose text-stone-800 text-justify indent-8">{r.body}</p>
+              <div className="mt-3 space-y-4">
+                {String(r.body || '').split(/\n\s*\n/).map((para) => para.trim()).filter(Boolean).map((para, i) => (
+                  <p key={i} className="text-sm leading-loose text-stone-800 text-justify indent-8">{para}</p>
+                ))}
+              </div>
             </article>
           ))}
         </div>

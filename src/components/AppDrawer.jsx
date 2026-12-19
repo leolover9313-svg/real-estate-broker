@@ -28,7 +28,6 @@ export default function AppDrawer({
     { key: 'lecture', label: '📖 御覽講堂' },
     { key: 'notes', label: '📜 隨身秘笈' },
     { key: 'calendar', label: `📅 武林戰報曆（${examBadgeLabel}）` },
-    { key: 'membership', label: '🪪 拜師入門' },
   ];
 
   return (
@@ -61,6 +60,29 @@ export default function AppDrawer({
               練功園區殿堂
             </div>
             {hallItems.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => onNavigateScene?.(item.key)}
+                className={`min-h-[40px] w-full rounded-xl px-3.5 py-2 text-left text-xs font-extrabold transition ${
+                  scene === item.key
+                    ? 'bg-amber-900 text-amber-50'
+                    : 'bg-white text-stone-800 hover:bg-amber-100/70 border border-amber-900/10'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 個人區：稱號與拜師入門放抽屜底部，跟學習殿堂分開，
+              想找的人找得到，不在練功動線裡推銷 */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-extrabold text-amber-800">個人</div>
+            {[
+              { key: 'titles', label: '🏆 稱號牆' },
+              { key: 'membership', label: '🪪 拜師入門' },
+            ].map((item) => (
               <button
                 key={item.key}
                 type="button"

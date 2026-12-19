@@ -10,7 +10,12 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
 } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore';
 import {
   Flame,
   CheckCircle,
@@ -34,7 +39,7 @@ import {
   normalizeNotebooksWithBuiltIns,
 } from './utils/notebookStorage.js';
 import {
-  fetchUserProfileDoc,
+  fetchUserProfileDocWithMeta,
   activateKeyForUser,
   fetchAdminKeysList,
   createAdminKeyDoc,
@@ -90,6 +95,19 @@ const MAX_TRIAL_VISITS = 5;
 const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
 const TRIAL_SESSION_KEY = 'qbro_trial_session_counted_v1';
 const FIRST_VISIT_SEEN_KEY = 'qbro_first_visit_welcome_seen_v1';
+// 上次成功確認的啟用狀態快取：網路出問題時先降級進站，不擋整站
+const LICENSE_CACHE_KEY = 'qbro_license_cache_v1';
+function readLicenseCache(uid) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LICENSE_CACHE_KEY) || 'null');
+    return raw && raw.uid === uid ? raw : null;
+  } catch { return null; }
+}
+function writeLicenseCache(uid, patch) {
+  try {
+    localStorage.setItem(LICENSE_CACHE_KEY, JSON.stringify({ uid, savedAt: Date.now(), ...patch }));
+  } catch { /* 忽略儲存例外 */ }
+}
 
 const firebaseConfig = {
   apiKey: 'AIzaSyCMVznz5Xe9Te2q53lUYpOV1109KlH8pOg',
@@ -103,7 +121,16 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+// 離線快取容錯：開啟 Firestore 本機持久快取，網路斷掉時讀得到上次的學員資料，
+// 不再一離線就「client is offline」擋整站；不支援的環境退回一般模式。
+let db;
+try {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  });
+} catch {
+  db = getFirestore(app);
+}
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -346,6 +373,8 @@ export default function App() {
 
   const [licenseChecking, setLicenseChecking] = useState(false);
   const [licenseError, setLicenseError] = useState('');
+  // 降級進站：雲端查詢失敗時不擋整站，先以快取/外門身分進站，背景自動重試
+  const [licenseDegraded, setLicenseDegraded] = useState(false);
   const [isLicenseVerified, setIsLicenseVerified] = useState(false);
   const [licensePlan, setLicensePlan] = useState('');
   const [licenseExpiresAt, setLicenseExpiresAt] = useState('');
@@ -406,8 +435,8 @@ export default function App() {
   );
 
   const syncStatus = useMemo(
-    () => (user ? '已同步至個人 Firebase 雲端' : '僅存本機，清除瀏覽器資料會消失'),
-    [user]
+    () => (licenseDegraded ? '離線模式，雲端同步待重試' : user ? '已同步至個人 Firebase 雲端' : '僅存本機，清除瀏覽器資料會消失'),
+    [user, licenseDegraded]
   );
 
   useEffect(() => {
@@ -472,19 +501,21 @@ export default function App() {
     setWelcomeSeen(readWelcomeSeenFlag(uid));
     setLicenseChecking(true);
     setLicenseError('');
+    setLicenseDegraded(false);
 
     let timeoutId = null;
     try {
-      const fetchPromise = fetchUserProfileDoc(db, uid);
+      // 服務層已含自動重試 3 次 + 離線快取退回；這裡逾時放寬到 25 秒，
+      // 避免慢網路被誤判逾時（之前 10 秒連續兩次擋站的主因之一）
+      const fetchPromise = fetchUserProfileDocWithMeta(db, uid);
       const timeoutPromise = new Promise((_, reject) => {
         timeoutId = setTimeout(() => {
-          reject(
-            new Error('查詢逾時（10 秒無回應），請檢查網路或 Firestore 權限。')
-          );
-        }, 10000);
+          reject(new Error('查詢逾時（25 秒無回應）'));
+        }, 25000);
       });
 
-      const data = await Promise.race([fetchPromise, timeoutPromise]);
+      const { data, fromCache } = await Promise.race([fetchPromise, timeoutPromise]);
+      if (fromCache) setLicenseDegraded(true);
       if (data) {
         // v3 點數雲端同步：雲端錢包與本機合併（花掉的不復活、買入的不消失）
         if (data[POINTS_CLOUD_FIELD]) {
@@ -506,6 +537,13 @@ export default function App() {
         const verified =
           (Boolean(data.licenseActivated) && licenseNotExpired) || userIsAdmin;
         setIsLicenseVerified(verified);
+        writeLicenseCache(uid, {
+          verified,
+          plan: typeof data.licensePlan === 'string' ? data.licensePlan : '',
+          expiresAt: typeof data.licenseExpiresAt === 'string' ? data.licenseExpiresAt : '',
+          allowCopy: Boolean(data.allowCopy),
+          allowScreenshot: Boolean(data.allowScreenshot),
+        });
         setAllowUserCopy(Boolean(data.allowCopy));
         setAllowUserScreenshot(Boolean(data.allowScreenshot));
         if (verified && !lawGatePassedRef.current) setLoginLawGateOpen(true);
@@ -527,14 +565,36 @@ export default function App() {
         );
       } else {
         setIsLicenseVerified(userIsAdmin);
+        writeLicenseCache(uid, { verified: userIsAdmin, plan: '', expiresAt: '', allowCopy: false, allowScreenshot: false });
         setAllowUserCopy(false);
         setAllowUserScreenshot(false);
         if (userIsAdmin && !lawGatePassedRef.current) setLoginLawGateOpen(true);
       }
     } catch (err) {
+      // 失敗不擋整站：有上次快取就照快取身分進站；沒有快取先以外門（免費）
+      // 身分進站瀏覽，付費權益等雲端確認成功才開，不會誤放。背景自動重試。
       console.error(err);
-      setLicenseError(err?.message || '無法確認帳號啟用狀態，請稍後再試。');
-      setIsLicenseVerified(false);
+      const cache = readLicenseCache(uid);
+      const cacheNotExpired =
+        !cache?.expiresAt ||
+        Number.isNaN(new Date(cache.expiresAt).getTime()) ||
+        new Date(cache.expiresAt) > new Date();
+      if (cache?.verified && cacheNotExpired) {
+        setIsLicenseVerified(true);
+        setLicensePlan(cache.plan || '');
+        setLicenseExpiresAt(cache.expiresAt || '');
+        setAllowUserCopy(Boolean(cache.allowCopy));
+        setAllowUserScreenshot(Boolean(cache.allowScreenshot));
+      } else {
+        setIsLicenseVerified(userIsAdmin);
+      }
+      setLicenseDegraded(true);
+      setLicenseError('');
+      if (typeof window !== 'undefined') {
+        const retry = () => loadUserCloudData(currentUser);
+        window.addEventListener('online', retry, { once: true });
+        setTimeout(() => { if (navigator.onLine) retry(); }, 30000);
+      }
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
       setLicenseChecking(false);
@@ -552,6 +612,7 @@ export default function App() {
         await loadUserCloudData(currentUser);
       } else {
         setFetchedRole('none');
+        setLicenseDegraded(false);
         setSubAdminEmails([]);
         setLicensePlan('');
         setLicenseExpiresAt('');
@@ -752,7 +813,7 @@ export default function App() {
   };
 
   const wrongCount = Object.keys(workspace.wrongRecords).length;
-  const showLicenseGate = Boolean(user) && !licenseChecking && !isLicenseVerified;
+  const showLicenseGate = Boolean(user) && !licenseChecking && !isLicenseVerified && !licenseDegraded;
 
   const mobileBottomNavItems = [
     { key: 'hall', label: '私塾', Icon: Compass },
@@ -773,8 +834,10 @@ export default function App() {
     { key: 'lecture', label: '御覽講堂', mobileLabel: '御覽講堂' },
     { key: 'notes', label: '隨身秘笈', mobileLabel: '隨身秘笈' },
     { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
-    { key: 'membership', label: '拜師入門', mobileLabel: '拜師入門' },
     { key: 'titles', label: '稱號牆', mobileLabel: '稱號牆' },
+    // 拜師入門放列表最末端（稱號牆後）：不在學習動線中間推銷，
+    // 但上方列表、首頁其他入口、抽屜個人區、點數徽章都找得到
+    { key: 'membership', label: '拜師入門', mobileLabel: '拜師入門' },
   ];
 
   const pendingNotebookTarget = useMemo(
@@ -986,7 +1049,13 @@ export default function App() {
       <AudioToggle />
 
       <main className="flex-1 mx-auto w-full max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 pb-6">
-        {licenseChecking || Boolean(licenseError) ? (
+        {licenseDegraded && user && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs sm:text-sm font-bold text-amber-950">
+            <span>網路不穩，先以離線紀錄進站，雲端同步會自動重試，不影響練功。</span>
+            <button type="button" onClick={() => loadUserCloudData(user)} className="rounded-full bg-amber-900 px-3 py-1 text-xs font-black text-amber-50 cursor-pointer">重新確認</button>
+          </div>
+        )}
+        {licenseChecking ? (
           <LicenseCheckingScreen
             error={licenseError}
             onRetry={() => user && loadUserCloudData(user)}
