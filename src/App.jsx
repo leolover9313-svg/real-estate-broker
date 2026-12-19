@@ -58,6 +58,7 @@ import {
 } from './components/GateScreens.jsx';
 import HallScene from './components/HallScene.jsx';
 import TitleWallScene from './components/TitleWallScene.jsx';
+import EssayWritingScene from './components/EssayWritingScene.jsx';
 import { collectStats, getEquippedTitle } from './utils/titles.js';
 import LibraryScene from './components/LibraryScene.jsx';
 import PracticeScene from './components/PracticeScene.jsx';
@@ -767,6 +768,7 @@ export default function App() {
     { key: 'notes', label: '隨身秘笈', mobileLabel: '隨身秘笈' },
     { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
     { key: 'membership', label: '拜師入門', mobileLabel: '拜師入門' },
+    { key: 'writing', label: '國文作文', mobileLabel: '國文作文' },
     { key: 'titles', label: '稱號牆', mobileLabel: '稱號牆' },
   ];
 
@@ -1006,6 +1008,7 @@ export default function App() {
                 </button>
               </div>
             )}
+            {scene === 'writing' && <EssayWritingScene />}
             {scene === 'titles' && <TitleWallScene stats={collectStats(workspace, checkInStats)} />}
             {scene === 'hall' && (
               <HallScene

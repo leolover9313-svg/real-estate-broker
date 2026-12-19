@@ -10,6 +10,11 @@ import {
   ArrowRight,
   Clock,
   Sparkles,
+  PenLine,
+  CalendarDays,
+  NotebookPen,
+  Crown,
+  Trophy,
 } from 'lucide-react';
 
 const HALL_BUILDINGS = [
@@ -73,6 +78,23 @@ const HALL_BUILDINGS = [
     frameClass: 'from-amber-100/80 via-[#f7efe0] to-amber-50/70 border-amber-900/15',
     haloClass: 'bg-amber-300/45 ring-4 ring-amber-400/25',
   },
+  {
+    key: 'writing',
+    badge: '第七主題．文心書院',
+    title: '國文作文',
+    desc: '歷屆作文題庫、原創範文概念、名言佳句與好文選讀，補齊文心內涵。',
+    icon: PenLine,
+    imageSrc: '/buildings/essay.png',
+    frameClass: 'from-violet-100/70 via-[#f8f4ff] to-amber-50/60 border-violet-900/15',
+    haloClass: 'bg-violet-300/45 ring-4 ring-violet-400/25',
+  },
+];
+
+const SECONDARY = [
+  { key: 'notes', label: '隨身秘笈', Icon: NotebookPen },
+  { key: 'calendar', label: '武林戰報曆', Icon: CalendarDays },
+  { key: 'membership', label: '拜師入門', Icon: Crown },
+  { key: 'titles', label: '稱號牆', Icon: Trophy },
 ];
 
 export default function HallScene({
@@ -143,7 +165,7 @@ export default function HallScene({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {HALL_BUILDINGS.map((b) => {
           const Icon = b.icon;
           const showImg = Boolean(b.imageSrc) && !brokenImages[b.key];
@@ -168,7 +190,7 @@ export default function HallScene({
 
                 {showImg && (
                   <div
-                    className={`relative flex h-48 sm:h-56 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b ${b.frameClass} p-3`}
+                    className={`relative flex h-56 sm:h-64 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b ${b.frameClass} p-3`}
                   >
                     <div
                       aria-hidden="true"
@@ -217,6 +239,15 @@ export default function HallScene({
           );
         })}
       </div>
+
+      <nav aria-label="次要功能" className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-900/10 bg-white/70 px-3 py-2.5">
+        <span className="text-[11px] font-black text-stone-500">其他入口</span>
+        {SECONDARY.map(({key,label,Icon}) => (
+          <button key={key} type="button" onClick={() => onNavigateScene?.(key)} className="inline-flex items-center gap-1 rounded-full border border-amber-900/15 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-50 cursor-pointer">
+            <Icon className="h-3.5 w-3.5 shrink-0" />{label}
+          </button>
+        ))}
+      </nav>
 
       {/* 殿堂預覽卡 */}
       <div className="rounded-2xl border-2 border-amber-900/15 bg-white p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
