@@ -96,7 +96,6 @@ const HALL_BUILDINGS = [
 
 // 拜師入門放次要入口最後：找得到、但不在學習動線裡推銷（既不積極也不隱約）
 const SECONDARY = [
-  { key: 'agent', label: '營業員免費區', Icon: BadgeCheck },
   { key: 'notes', label: '隨身秘笈', Icon: NotebookPen },
   { key: 'calendar', label: '武林戰報曆', Icon: CalendarDays },
   { key: 'titles', label: '稱號牆', Icon: Trophy },

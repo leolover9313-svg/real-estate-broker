@@ -929,13 +929,15 @@ export default function App() {
     { key: 'writing', label: '文心劍閣', mobileLabel: '文心劍閣' },
     { key: 'essay', label: '翰林申論閣', mobileLabel: '申論閣' },
     { key: 'abacus', label: '神算錢莊', mobileLabel: '神算錢莊' },
-    { key: 'agent', label: '營業員免費區', mobileLabel: '營業員區' },
     { key: 'notes', label: '隨身秘笈', mobileLabel: '隨身秘笈' },
     { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
     { key: 'titles', label: '稱號牆', mobileLabel: '稱號牆' },
     // 拜師入門放列表最末端（稱號牆後）：不在學習動線中間推銷，
     // 但上方列表、首頁其他入口、抽屜個人區、點數徽章都找得到
     { key: 'membership', label: '拜師入門', mobileLabel: '拜師入門' },
+    // 營業員免費區是引流入口，不混在經紀人學習動線中間；放列表最末端獨立醒目，
+    // 新手掃到最後一眼看到免費區，首頁另有綠色橫幅主推。
+    { key: 'agent', label: '✅ 營業員免費區', mobileLabel: '✅ 營業員免費' },
   ];
 
   const pendingNotebookTarget = useMemo(

@@ -2,6 +2,8 @@
 export const AGENT_LECTURES = [
   {
     id: "agent-lecture-deedTax",
+    chapter: 1,
+    subjectCode: "deedTax",
     subject: "契稅條例",
     title: "第1章 契稅：買房過戶先繳的稅",
     markdown: `## 白話講解
@@ -48,6 +50,8 @@ export const AGENT_LECTURES = [
   },
   {
     id: "agent-lecture-houseTax",
+    chapter: 2,
+    subjectCode: "houseTax",
     subject: "房屋稅條例",
     title: "第2章 房屋稅：每年五月繳、囤房稅2.0",
     markdown: `## 白話講解
@@ -94,6 +98,8 @@ export const AGENT_LECTURES = [
   },
   {
     id: "agent-lecture-brokerAct",
+    chapter: 3,
+    subjectCode: "brokerAct",
     subject: "不動產經紀業管理條例",
     title: "第3章 經紀業條例：開店與執業的規矩",
     markdown: `## 白話講解
@@ -134,6 +140,8 @@ export const AGENT_LECTURES = [
   },
   {
     id: "agent-lecture-fairTrade",
+    chapter: 4,
+    subjectCode: "fairTrade",
     subject: "公平交易法",
     title: "第4章 公平法：不實廣告與聯合行為",
     markdown: `## 白話講解
@@ -172,6 +180,8 @@ export const AGENT_LECTURES = [
   },
   {
     id: "agent-lecture-contracts",
+    chapter: 5,
+    subjectCode: "contracts",
     subject: "各式契約書範本及不動產說明書應記載及不得記載事項",
     title: "第5章 契約範本及說明書：簽約前看懂這些",
     markdown: `## 白話講解
@@ -213,6 +223,8 @@ export const AGENT_LECTURES = [
   },
   {
     id: "agent-lecture-consumer",
+    chapter: 6,
+    subjectCode: "consumer",
     subject: "消費者保護法",
     title: "第6章 消保法：定型化契約與七日解除",
     markdown: `## 白話講解
@@ -252,6 +264,8 @@ export const AGENT_LECTURES = [
   },
   {
     id: "agent-lecture-condo",
+    chapter: 7,
+    subjectCode: "condo",
     subject: "公寓大廈管理條例",
     title: "第7章 公寓大廈：大樓共同生活的規則",
     markdown: `## 白話講解
@@ -292,6 +306,8 @@ export const AGENT_LECTURES = [
   },
   {
     id: "agent-lecture-landLaw",
+    chapter: 8,
+    subjectCode: "landLaw",
     subject: "土地法",
     title: "第8章 土地法：登記、共有與優先購買",
     markdown: `## 白話講解
@@ -332,6 +348,8 @@ export const AGENT_LECTURES = [
   },
   {
     id: "agent-lecture-landTax",
+    chapter: 9,
+    subjectCode: "landTax",
     subject: "土地稅法",
     title: "第9章 土地稅法：地價稅與土地增值稅",
     markdown: `## 白話講解
@@ -377,6 +395,8 @@ export const AGENT_LECTURES = [
   },
   {
     id: "agent-lecture-civil",
+    chapter: 10,
+    subjectCode: "civil",
     subject: "民法",
     title: "第10章 民法：買賣、租賃、抵押與繼承",
     markdown: `## 白話講解

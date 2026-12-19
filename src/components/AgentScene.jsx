@@ -1013,17 +1013,17 @@ function LectureTab({ onPractice }) {
   });
 
   const chapters = useMemo(() => {
-    // 依 10 科順序排講義；對不到科目的章節排最後，不漏掉
-    const rank = (lec) => {
-      const idx = SUBJECTS.findIndex(
-        (s) =>
-          lec.subjectCode === s.code ||
-          lec.subject === s.name ||
-          (lec.subject && s.name.includes(String(lec.subject).replace('條例', ''))),
-      );
-      return idx === -1 ? SUBJECTS.length : idx;
+    // 講義照投報率章號排（第1章契稅→第10章民法），編號與順序一致；
+    // 不用科名比對排序，避免「契約範本」長科名對不到被丟到最後。
+    const chapterNo = (lec, fallback) => {
+      if (Number.isFinite(lec.chapter)) return lec.chapter;
+      const m = String(lec.title || '').match(/第\s*(\d+)\s*章/);
+      return m ? Number(m[1]) : fallback + 100;
     };
-    return [...ALL_LECTURES].sort((a, b) => rank(a) - rank(b));
+    return ALL_LECTURES
+      .map((lec, i) => ({ lec, i }))
+      .sort((a, b) => chapterNo(a.lec, a.i) - chapterNo(b.lec, b.i) || a.i - b.i)
+      .map(({ lec }) => lec);
   }, []);
 
   const toggle = (lec) => {
@@ -1046,7 +1046,9 @@ function LectureTab({ onPractice }) {
       (s) =>
         lec.subjectCode === s.code ||
         lec.subject === s.name ||
-        (lec.subject && s.name.includes(String(lec.subject).replace('條例', ''))),
+        (lec.subject &&
+          (s.name.includes(String(lec.subject).replace('條例', '')) ||
+            String(lec.subject).includes(s.name.replace('條例', '')))),
     );
     return hit ? hit.code : null;
   };
