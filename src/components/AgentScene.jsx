@@ -34,7 +34,7 @@ const ALL_LECTURES = Array.isArray(AGENT_LECTURES) ? AGENT_LECTURES : [];
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const MOCK_PER_SUBJECT = 10;
 const MOCK_PASS_SCORE = 60;
-const MOCK_MINUTES = 120; // 正式測驗 2 小時
+const MOCK_MINUTES = 60; // 模擬考作答時間 60 分鐘
 
 function shuffle(arr) {
   const a = [...arr];
@@ -46,13 +46,26 @@ function shuffle(arr) {
 }
 
 // 把一題轉成作答用格式：選項打亂（比照正式測驗），記住正確選項新位置
+// 解析原文寫的是未洗牌的原始字母（如「正解為（A）」），洗牌後必須同步改成新字母，
+// 否則解析字母會與畫面正確答案不一致。
 function prepareQuestion(q) {
   const options = Array.isArray(q.options) ? q.options : [];
   const order = shuffle(options.map((_, i) => i));
+  const correctIndex = order.indexOf(q.answerIndex);
+  const originalLetter = LETTERS[q.answerIndex];
+  const newLetter = LETTERS[correctIndex];
+  let explanation = q.explanation;
+  if (explanation && originalLetter && newLetter && originalLetter !== newLetter) {
+    explanation = String(explanation).replace(
+      new RegExp(`正解為([（(])${originalLetter}([）)])`, 'g'),
+      `正解為$1${newLetter}$2`,
+    );
+  }
   return {
     ...q,
+    explanation,
     shuffledOptions: order.map((i) => options[i]),
-    correctIndex: order.indexOf(q.answerIndex),
+    correctIndex,
   };
 }
 
@@ -789,7 +802,7 @@ function MockTab({ counts, onPractice }) {
         <h3 className="break-words text-xl font-black text-amber-950">模擬考：照正式測驗抽法</h3>
         <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-stone-700">
           <li>• 10 科各抽 10 題，共 100 題、每題 1 分、答錯不倒扣。</li>
-          <li>• 60 分及格；作答時間 2 小時，時間到自動交卷。</li>
+          <li>• 60 分及格；作答時間 60 分鐘，時間到自動交卷。</li>
           <li>• 選項順序打亂（比照正式測驗），交卷後看各科成績與錯題解析。</li>
           {best != null && <li>• 你在本機的最高分：{best} 分{best >= MOCK_PASS_SCORE ? '（已達及格線）' : ''}。</li>}
         </ul>
