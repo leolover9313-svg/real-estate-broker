@@ -5,7 +5,6 @@ export default function WelcomeIntroModal({
   open = false,
   appVersion = '',
   features = [],
-  maxTrialVisits = 5,
   onClose,
   onGoCalendar,
 }) {
@@ -61,7 +60,7 @@ export default function WelcomeIntroModal({
         <div className="rounded-2xl border border-amber-900/15 bg-amber-50/70 px-4 py-3 text-xs text-stone-700 leading-relaxed space-y-1">
           <div>
             <strong className="text-amber-950">訪客體驗說明：</strong>
-            免登入可體驗 {maxTrialVisits} 次（每次新開工作階段計 1 次）；超過 {maxTrialVisits} 次後畫面會鎖定，僅能登入 Google 帳號並啟用金鑰繼續使用。訪客期間資料僅存本機，清除瀏覽器資料會消失；本機既有資料仍保留於瀏覽器本機中（登入後改使用個人雲端資料）。
+            免登入不限次數瀏覽，講堂每科前三章免費；AI 解析與範文有每日免費額度，講義其餘章節可用點數解鎖或拜師入門全開。訪客期間資料僅存本機，清除瀏覽器資料會消失；本機既有資料仍保留於瀏覽器本機中（登入後改使用個人雲端資料）。
           </div>
           <div className="hidden sm:block">
             <strong className="text-amber-950">備考提醒：</strong>

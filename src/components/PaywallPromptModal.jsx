@@ -6,7 +6,7 @@ import Mascot from './Mascot.jsx';
 // 價格與 MembershipScene 一致（內門 699／親傳 1299／儲值 100 元共 120 點）。
 export default function PaywallPromptModal({
   open,
-  reason = 'ai', // 'trial' 訪客體驗用完 | 'ai' AI 次數／點數用完
+  reason = 'ai', // AI 次數／點數用完（訪客瀏覽不限次數，不再有 trial 鎖）
   message = '',
   pointsBalance = 0,
   isMaster = false,
@@ -18,7 +18,6 @@ export default function PaywallPromptModal({
   onClose,
 }) {
   if (!open) return null;
-  const isTrial = reason === 'trial';
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-3 bg-stone-950/55 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label="拜師入門提示">
       <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl border-2 border-amber-900/25 bg-[#fffdf7] p-5 sm:p-6 shadow-2xl space-y-4">
@@ -28,7 +27,7 @@ export default function PaywallPromptModal({
             <div>
               <p className="text-xs font-black tracking-wide text-amber-800">拜師入門・慢慢考慮就好</p>
               <h2 className="text-xl sm:text-2xl font-black text-amber-950">
-                {isTrial ? '訪客體驗先到這裡' : '今天的免費 AI 次數用完了'}
+                今天的免費 AI 次數用完了
               </h2>
             </div>
           </div>
@@ -38,9 +37,7 @@ export default function PaywallPromptModal({
         </div>
 
         <p className="text-sm sm:text-[15px] font-bold leading-7 text-stone-700">
-          {message || (isTrial
-            ? '外門免費體驗次數已經用完。你可以先關閉這個視窗繼續逛逛、看看講堂與題庫；想把錯題、筆記和進度長期留下來，再考慮拜師入門也不遲。'
-            : '外門免費額度今天先用完了，明天會自動補回。想現在繼續，可以用點數兌換一次，或看看內門、親傳的每日額度差異。')}
+          {message || '外門免費額度今天先用完了，明天會自動補回。想現在繼續，可以用點數兌換一次，或看看內門、親傳的每日額度差異。'}
         </p>
         <p className="text-xs font-bold text-stone-500">
           {isMaster ? '👑 掌門人特權：點數 ∞，AI 不限次' : `你目前有 ${pointsBalance} 點（簽到每天 +10 點，點數不會過期）`}

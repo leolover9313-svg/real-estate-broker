@@ -105,9 +105,7 @@ if (typeof window !== 'undefined') recoverMasterLocalIfNeeded();
 
 const APP_VERSION = 'v4.8.4 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
-const MAX_TRIAL_VISITS = 5;
-const TRIAL_COUNT_KEY = 'qbro_trial_visit_count_v1';
-const TRIAL_SESSION_KEY = 'qbro_trial_session_counted_v1';
+// 訪客不限次數瀏覽：付費牆只在 AI 配額與講義鎖章節，不再計次鎖站
 const FIRST_VISIT_SEEN_KEY = 'qbro_first_visit_welcome_seen_v1';
 // 上次成功確認的啟用狀態快取：網路出問題時先降級進站，不擋整站
 const LICENSE_CACHE_KEY = 'qbro_license_cache_v1';
@@ -393,16 +391,6 @@ export default function App() {
     }
   };
 
-  const [trialVisitsUsed, setTrialVisitsUsed] = useState(() => {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const saved = parseInt(localStorage.getItem(TRIAL_COUNT_KEY) || '0', 10);
-      return Number.isFinite(saved) && saved >= 0 ? saved : 0;
-    } catch {
-      return 0;
-    }
-  });
-
   const [licenseChecking, setLicenseChecking] = useState(false);
   const [licenseError, setLicenseError] = useState('');
   // 降級進站：雲端查詢失敗時不擋整站，先以快取/外門身分進站，背景自動重試
@@ -431,10 +419,6 @@ export default function App() {
   // v3 AI 超限提示視窗：{ message, retry }，retry 是兌換成功後重跑原本的 AI 請求
   const [aiLimitInfo, setAiLimitInfo] = useState(null);
   const [aiLimitMsg, setAiLimitMsg] = useState('');
-  // 訪客體驗用完的拜師入門提示：可關閉繼續瀏覽，同一個分頁不重複打擾
-  const [trialPaywallDismissed, setTrialPaywallDismissed] = useState(() => {
-    try { return sessionStorage.getItem('qbro_trial_paywall_dismissed_v1') === '1'; } catch { return false; }
-  });
 
   const checkInStats = useMemo(
     () => computeCheckInStats(workspace.checkInDates),
@@ -475,25 +459,7 @@ export default function App() {
     [user, licenseDegraded, inOuterPreview]
   );
 
-  useEffect(() => {
-    if (authLoading || user) return;
-    try {
-      if (!sessionStorage.getItem(TRIAL_SESSION_KEY)) {
-        const next = (parseInt(localStorage.getItem(TRIAL_COUNT_KEY) || '0', 10) || 0) + 1;
-        localStorage.setItem(TRIAL_COUNT_KEY, String(next));
-        sessionStorage.setItem(TRIAL_SESSION_KEY, '1');
-        setTrialVisitsUsed(next);
-      }
-    } catch {
-      // 忽略儲存例外
-    }
-  }, [authLoading, user]);
-
   const isTrialMode = !user && !authLoading;
-  const trialRemaining = Math.max(0, MAX_TRIAL_VISITS - trialVisitsUsed);
-  const isTrialExpired = isTrialMode && trialVisitsUsed > MAX_TRIAL_VISITS;
-  const showTrialPaywall = isTrialExpired && !trialPaywallDismissed;
-  const dismissTrialPaywall = () => { setTrialPaywallDismissed(true); try { sessionStorage.setItem('qbro_trial_paywall_dismissed_v1', '1'); } catch {} };
 
   const navigateScene = (nextScene) => {
     playClick();
@@ -1043,7 +1009,7 @@ export default function App() {
       />
 
       <ClassicLawGateModal
-        open={!showLicenseGate && !showTrialPaywall && !lawGatePassedThisSession && loginLawGateOpen}
+        open={!showLicenseGate && !lawGatePassedThisSession && loginLawGateOpen}
         lawLibrary={normalizedLawLibrary}
         seconds={10}
         onComplete={() => {
@@ -1061,10 +1027,9 @@ export default function App() {
       />
 
       <WelcomeIntroModal
-        open={!showLicenseGate && !showTrialPaywall && !loginLawGateOpen && introModalOpen}
+        open={!showLicenseGate && !loginLawGateOpen && introModalOpen}
         appVersion={APP_VERSION}
         features={APP_FEATURES}
-        maxTrialVisits={MAX_TRIAL_VISITS}
         onClose={() => {
           writeWelcomeSeenFlag(user?.uid || '');
           setWelcomeSeen(true);
@@ -1136,12 +1101,12 @@ export default function App() {
         role={effectiveRole}
       />
 
-      {isTrialMode && !isTrialExpired && (
+      {isTrialMode && (
         <div className="bg-amber-900 text-amber-50 px-3 py-1.5 text-center text-[11px] sm:text-xs font-bold flex flex-wrap items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1 leading-snug">
             <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
             <span>
-              訪客體驗第 {Math.min(trialVisitsUsed, MAX_TRIAL_VISITS)} / {MAX_TRIAL_VISITS} 次（剩餘 {trialRemaining} 次，用完會溫和提示拜師入門，可關閉繼續瀏覽；僅存本機，清除瀏覽器資料會消失）
+              訪客不限次數瀏覽，講堂前三章免費；資料僅存本機，清除瀏覽器資料會消失，登入可雲端保存
             </span>
           </span>
           <button
@@ -1379,16 +1344,6 @@ export default function App() {
           </>
         )}
       </main>
-
-      <PaywallPromptModal
-        open={showTrialPaywall}
-        reason="trial"
-        message={`外門訪客體驗 ${MAX_TRIAL_VISITS} 次已經用完。先不用急著決定：關閉這個視窗就能繼續逛講堂、題庫和文心劍閣；想長期保存錯題、筆記、簽到與講義進度，再登入拜師入門也不遲。`}
-        pointsBalance={getPointsBalance(workspace.checkInDates)}
-        isMaster={isMaster}
-        onGoMembership={() => { dismissTrialPaywall(); navigateScene('membership'); }}
-        onClose={dismissTrialPaywall}
-      />
 
       <PaywallPromptModal
         open={Boolean(aiLimitInfo)}
