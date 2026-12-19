@@ -38,6 +38,7 @@ import {
   activateKeyForUser,
   fetchAdminKeysList,
   createAdminKeyDoc,
+  deleteAdminKeyDoc,
   toggleAdminKeyStatusDoc,
   toggleAdminKeyPermissionDoc,
 } from '../services/userCloudService.js';
@@ -66,6 +67,17 @@ import LectureScene from './components/LectureScene.jsx';
 import CalendarScene, { computeExamDayBadge } from './components/CalendarScene.jsx';
 import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 import CheckInModal, { computeCheckInStats } from './components/CheckInModal.jsx';
+import MembershipScene from './components/MembershipScene.jsx';
+import Mascot from './components/Mascot.jsx';
+import { fetchRoleForUser, saveSubAdminEmails } from './utils/roles.js';
+import { trackVisit, trackLogin, trackModuleClick } from './utils/analytics.js';
+import {
+  POINTS_CLOUD_FIELD,
+  mergePointsWallet,
+  writePointsWallet,
+  redeemPoints,
+  getPointsBalance,
+} from './utils/points.js';
 
 const APP_VERSION = 'v4.8.4 · 宗師登峰版';
 const ADMIN_EMAILS = ['leolover9313@gmail.com'];
@@ -178,6 +190,11 @@ export default function App() {
     }
   }, []);
 
+  // v3 analytics：進站計數（同分頁只算一次，失敗靜默不擋使用）
+  useEffect(() => {
+    trackVisit(db);
+  }, []);
+
   useEffect(() => {
     setPersistence(auth, browserLocalPersistence).catch(() => {
       setPersistence(auth, browserSessionPersistence).catch(() => {});
@@ -220,14 +237,31 @@ export default function App() {
     defaultLaw.articles[0]?.num || ''
   );
 
-  const workspace = useAppWorkspace({ db, user, defaultLaw, showToast });
+  // v3 AI 每日上限：等級與超限提示視窗在下方才定義，先用 ref 傳給 workspace hook，
+  // 每次 render 更新 ref，hook 呼叫時讀到的都是最新值。
+  const aiTierRef = useRef('outer');
+  const aiLimitHandlerRef = useRef(null);
+  const workspace = useAppWorkspace({
+    db,
+    user,
+    defaultLaw,
+    showToast,
+    getAiTier: () => aiTierRef.current,
+    onAiLimitBlocked: (info) => aiLimitHandlerRef.current?.(info),
+  });
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
 
-  const isAdmin = useMemo(() => {
+  // v3 角色：主管理員（ADMIN_EMAILS，前端寫死）或副管理員（config/admins 名單）。
+  // 主管理員同步判定、不等資料庫；副管理員名單登入後讀取（loadUserCloudData）。
+  const [fetchedRole, setFetchedRole] = useState('none');
+  const [subAdminEmails, setSubAdminEmails] = useState([]);
+  const isMainAdmin = useMemo(() => {
     const em = (user?.email || '').trim().toLowerCase();
     return Boolean(em) && ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(em);
   }, [user]);
+  const role = isMainAdmin ? 'main' : fetchedRole;
+  const isAdmin = role !== 'none';
 
   const {
     effectiveAllowScreenshot,
@@ -306,6 +340,8 @@ export default function App() {
   const [licenseChecking, setLicenseChecking] = useState(false);
   const [licenseError, setLicenseError] = useState('');
   const [isLicenseVerified, setIsLicenseVerified] = useState(false);
+  const [licensePlan, setLicensePlan] = useState('');
+  const [licenseExpiresAt, setLicenseExpiresAt] = useState('');
   const [keyInput, setKeyInput] = useState('');
   const [keySubmitting, setKeySubmitting] = useState(false);
   const [keyError, setKeyError] = useState('');
@@ -324,11 +360,28 @@ export default function App() {
   const [adminKeysList, setAdminKeysList] = useState([]);
   const [adminDashboardOpen, setAdminDashboardOpen] = useState(false);
   const [adminLoadingList, setAdminLoadingList] = useState(false);
+  // v3 AI 超限提示視窗：{ message, retry }，retry 是兌換成功後重跑原本的 AI 請求
+  const [aiLimitInfo, setAiLimitInfo] = useState(null);
+  const [aiLimitMsg, setAiLimitMsg] = useState('');
 
   const checkInStats = useMemo(
     () => computeCheckInStats(workspace.checkInDates),
     [workspace.checkInDates]
   );
+
+  // v3 會員等級（過渡寫法）：已啟用金鑰或管理員先視為內門，親傳/到期日待金鑰帶等級後再接
+  const currentTier = isAdmin
+    ? 'inner'
+    : isLicenseVerified
+      ? licensePlan.includes('親傳')
+        ? 'disciple'
+        : 'inner'
+      : 'outer';
+  aiTierRef.current = currentTier;
+  aiLimitHandlerRef.current = (info) => {
+    setAiLimitMsg('');
+    setAiLimitInfo(info);
+  };
 
   const topEarnedBadge = useMemo(() => {
     if (checkInStats.streakDays >= 180)
@@ -369,6 +422,7 @@ export default function App() {
   const isTrialExpired = isTrialMode && trialVisitsUsed > MAX_TRIAL_VISITS;
 
   const navigateScene = (nextScene) => {
+    trackModuleClick(db, nextScene);
     setScene(nextScene);
     setDrawerOpen(false);
     setShowScrollTop(false);
@@ -399,11 +453,13 @@ export default function App() {
     if (!currentUser) return;
     const uid = currentUser.uid;
     const ws = workspaceRef.current;
-    const userIsAdmin =
-      Boolean(currentUser.email) &&
-      ADMIN_EMAILS.map((x) => x.toLowerCase()).includes(
-        currentUser.email.trim().toLowerCase()
-      );
+    // v3：讀副管理員名單算角色（讀不到就當一般學員，不擋登入）
+    const roleInfo = await fetchRoleForUser(db, currentUser.email, {
+      mainAdminEmails: ADMIN_EMAILS,
+    }).catch(() => ({ role: 'none', subAdminEmails: [] }));
+    setFetchedRole(roleInfo.role);
+    setSubAdminEmails(roleInfo.subAdminEmails);
+    const userIsAdmin = roleInfo.role !== 'none';
 
     setWelcomeSeen(readWelcomeSeenFlag(uid));
     setLicenseChecking(true);
@@ -422,7 +478,25 @@ export default function App() {
 
       const data = await Promise.race([fetchPromise, timeoutPromise]);
       if (data) {
-        const verified = Boolean(data.licenseActivated) || userIsAdmin;
+        // v3 點數雲端同步：雲端錢包與本機合併（花掉的不復活、買入的不消失）
+        if (data[POINTS_CLOUD_FIELD]) {
+          try {
+            writePointsWallet(mergePointsWallet(data[POINTS_CLOUD_FIELD]));
+          } catch {
+            // 點數合併失敗不擋登入
+          }
+        }
+        // v3：金鑰方案/到期日（舊學員沒有這兩個欄位，照舊視為永久內門）
+        setLicensePlan(typeof data.licensePlan === 'string' ? data.licensePlan : '');
+        setLicenseExpiresAt(
+          typeof data.licenseExpiresAt === 'string' ? data.licenseExpiresAt : ''
+        );
+        const licenseNotExpired =
+          !data.licenseExpiresAt ||
+          Number.isNaN(new Date(data.licenseExpiresAt).getTime()) ||
+          new Date(data.licenseExpiresAt) > new Date();
+        const verified =
+          (Boolean(data.licenseActivated) && licenseNotExpired) || userIsAdmin;
         setIsLicenseVerified(verified);
         setAllowUserCopy(Boolean(data.allowCopy));
         setAllowUserScreenshot(Boolean(data.allowScreenshot));
@@ -466,8 +540,13 @@ export default function App() {
       setLoginBusy(false);
       setLicenseError('');
       if (currentUser) {
+        trackLogin(db, currentUser.uid);
         await loadUserCloudData(currentUser);
       } else {
+        setFetchedRole('none');
+        setSubAdminEmails([]);
+        setLicensePlan('');
+        setLicenseExpiresAt('');
         const ws = workspaceRef.current;
         setIsLicenseVerified(false);
         setLoginLawGateOpen(false);
@@ -514,6 +593,8 @@ export default function App() {
       const res = await activateKeyForUser({ db, user, keyCode: keyInput });
       if (!res.ok) return setKeyError(res.error);
       setIsLicenseVerified(true);
+      setLicensePlan(res.plan || '');
+      setLicenseExpiresAt(res.expiresAt || '');
       setAllowUserCopy(res.grantedCopy);
       setAllowUserScreenshot(res.grantedScreenshot);
       if (!lawGatePassedThisSession) setLoginLawGateOpen(true);
@@ -538,7 +619,7 @@ export default function App() {
     }
   };
 
-  const handleCreateAdminKey = async () => {
+  const handleCreateAdminKey = async ({ plan, expiresAt } = {}) => {
     if (!isAdmin) return;
     setAdminCreating(true);
     try {
@@ -547,6 +628,8 @@ export default function App() {
         note: adminNoteInput,
         allowCopy: adminAllowCopyInput,
         allowScreenshot: adminAllowScreenshotInput,
+        plan: plan || '內門',
+        expiresAt: expiresAt || null,
       });
       setAdminNoteInput('');
       setAdminAllowCopyInput(false);
@@ -557,6 +640,20 @@ export default function App() {
       alert(`產生金鑰失敗：${err?.message || '請稍後再試'}`);
     } finally {
       setAdminCreating(false);
+    }
+  };
+
+  // v3 刪鑰：只有主管理員（畫面也只給主管理員看刪除鈕，Rules 再擋一層）。
+  // 注意：刪鑰不會取消已綁定學員的啟用狀態，要踢人請先停用。
+  const handleDeleteKey = async (item) => {
+    if (role !== 'main' || !item?.id) return;
+    try {
+      await deleteAdminKeyDoc(db, item);
+      await loadAdminKeys();
+      showToast(`已刪除金鑰：${item.id}`);
+    } catch (err) {
+      alert(`刪除金鑰失敗：${err?.message || '請稍後再試'}`);
+      throw err;
     }
   };
 
@@ -667,6 +764,7 @@ export default function App() {
     { key: 'abacus', label: '神算錢莊', mobileLabel: '神算錢莊' },
     { key: 'notes', label: '隨身秘笈', mobileLabel: '隨身秘笈' },
     { key: 'calendar', label: `武林戰報曆(${examBadge.label})`, mobileLabel: `戰報曆(${examBadge.label})` },
+    { key: 'membership', label: '拜師入門', mobileLabel: '拜師入門' },
   ];
 
   const pendingNotebookTarget = useMemo(
@@ -792,6 +890,18 @@ export default function App() {
         onRefreshKeys={loadAdminKeys}
         onToggleKeyPermission={handleToggleKeyPermission}
         onToggleKeyStatus={handleToggleKeyStatus}
+        role={role}
+        subAdminEmails={subAdminEmails}
+        onSaveSubAdmins={async (emails) => {
+          const saved = await saveSubAdminEmails(db, emails, {
+            currentRole: role,
+            currentEmail: user?.email || '',
+          });
+          setSubAdminEmails(saved);
+          showToast('副管理員名單已儲存');
+          return saved;
+        }}
+        onDeleteKey={handleDeleteKey}
         onOpenDashboard={() => setAdminDashboardOpen(true)}
         onCopyKey={(code) => {
           navigator.clipboard?.writeText(code);
@@ -799,7 +909,7 @@ export default function App() {
         }}
       />
 
-      <AdminDashboardModal open={adminDashboardOpen && isAdmin} onClose={() => setAdminDashboardOpen(false)} adminKeysList={adminKeysList} />
+      <AdminDashboardModal open={adminDashboardOpen && isAdmin} onClose={() => setAdminDashboardOpen(false)} adminKeysList={adminKeysList} db={db} role={role} />
 
       <AppDrawer
         open={drawerOpen}
@@ -947,7 +1057,15 @@ export default function App() {
               />
             </div>
             {scene === 'essay' && (
-              <EssayScene onQuickSaveNote={workspace.handleQuickSaveNote} />
+              <EssayScene
+                onQuickSaveNote={workspace.handleQuickSaveNote}
+                db={db}
+                currentTier={currentTier}
+                onAiLimitBlocked={(info) => {
+                  setAiLimitMsg('');
+                  setAiLimitInfo(info);
+                }}
+              />
             )}
             {scene === 'wrongbook' && (
               <WrongBookScene
@@ -1011,9 +1129,71 @@ export default function App() {
                 }
               />
             )}
+            {scene === 'membership' && (
+              <MembershipScene
+                checkInDates={workspace.checkInDates}
+                currentTier={currentTier}
+                expiresAt={licenseExpiresAt ? licenseExpiresAt.slice(0, 10) : ''}
+              />
+            )}
           </>
         )}
       </main>
+
+      {aiLimitInfo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-stone-950/60 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rounded-3xl border-2 border-amber-900/30 bg-[#fffdf7] p-5 shadow-2xl text-center space-y-3">
+            <div className="flex justify-center">
+              <Mascot pose="tired" className="w-24" message="今天的 AI 次數用完了" />
+            </div>
+            <p className="text-sm font-bold leading-6 text-stone-800">{aiLimitInfo.message}</p>
+            <p className="text-xs font-bold text-stone-500">
+              你目前有 {getPointsBalance(workspace.checkInDates)} 點（簽到每天 +10 點）
+            </p>
+            {aiLimitMsg && (
+              <p className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-800">
+                {aiLimitMsg}
+              </p>
+            )}
+            <div className="grid gap-2">
+              <button
+                type="button"
+                className="min-h-[44px] rounded-2xl bg-amber-900 px-4 py-2.5 text-sm font-black text-amber-50 hover:bg-amber-800 cursor-pointer"
+                onClick={() => {
+                  const res = redeemPoints('aiAnalysis', workspace.checkInDates);
+                  if (!res.ok) {
+                    setAiLimitMsg(res.message);
+                    return;
+                  }
+                  const retry = aiLimitInfo.retry;
+                  setAiLimitInfo(null);
+                  showToast(res.message);
+                  retry?.();
+                }}
+              >
+                用 2 點兌換一次，繼續解析
+              </button>
+              <button
+                type="button"
+                className="min-h-[44px] rounded-2xl border border-amber-900/30 bg-white px-4 py-2.5 text-sm font-black text-amber-950 hover:bg-amber-50 cursor-pointer"
+                onClick={() => {
+                  setAiLimitInfo(null);
+                  navigateScene('membership');
+                }}
+              >
+                去「拜師入門」看點數與方案
+              </button>
+              <button
+                type="button"
+                className="min-h-[40px] rounded-2xl px-4 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 cursor-pointer"
+                onClick={() => setAiLimitInfo(null)}
+              >
+                先不用，明天再來
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <footer className="border-t-2 border-amber-900/20 bg-[#efe2c6] pt-4 pb-24 sm:pb-10 px-3 sm:px-4 text-center">
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-amber-950">

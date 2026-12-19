@@ -13,6 +13,7 @@ import {
 import { CORE_SUBJECTS, isCorrectOption } from '../utils/lawLibrary.js';
 import * as questionBankModule from '../../data/questions/index.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
+import Mascot from './Mascot.jsx';
 
 const QUESTION_COUNT_OPTIONS = [10, 25, 50];
 const FIRST_QUESTION_READ_BONUS_SECONDS = 10;
@@ -545,6 +546,15 @@ export default function PracticeScene({
                 </div>
               </div>
 
+              <Mascot
+                pose={summaryStats.score >= 60 ? 'celebrate' : 'thinking'}
+                className="w-24 shrink-0"
+                message={
+                  summaryStats.score >= 60
+                    ? '這一輪打完了，功夫又進一層！'
+                    : '錯題已收進雪恥場，連對三次就過關。'
+                }
+              />
               <div className="flex flex-col items-start sm:items-end gap-1.5 shrink-0">
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-sm sm:text-base font-black shadow-2xs ${wuxiaRank.badgeClass}`}
@@ -602,8 +612,11 @@ export default function PracticeScene({
         )}
 
         {filteredQuestions.length === 0 ? (
-          <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf8] p-6 text-center text-xs text-stone-600">
-            目前篩選條件下無題目，可切換考科、年度或關閉「僅顯示錯題」。
+          <div className="rounded-2xl border border-amber-900/15 bg-[#fffdf8] p-6 text-center text-xs text-stone-600 space-y-2">
+            <div className="flex justify-center">
+              <Mascot pose="thinking" className="w-20" />
+            </div>
+            <div>目前篩選條件下無題目，可切換考科、年度或關閉「僅顯示錯題」。</div>
           </div>
         ) : (
           <div className="space-y-4">
@@ -672,13 +685,16 @@ export default function PracticeScene({
                   </div>
                   {hasAnswered && (
                     <div
-                      className={`text-xs font-extrabold ${
+                      className={`flex items-center gap-2 text-xs font-extrabold ${
                         isRight ? 'text-emerald-800' : 'text-rose-800'
                       }`}
                     >
-                      {isRight
-                        ? '答對了！'
-                        : '答錯了，已記錄至雪恥試煉場。'}
+                      <Mascot pose={isRight ? 'correct' : 'wrong'} className="w-12 shrink-0" />
+                      <span>
+                        {isRight
+                          ? '答對了！'
+                          : '答錯了，已記錄至雪恥試煉場。'}
+                      </span>
                     </div>
                   )}
                 </article>

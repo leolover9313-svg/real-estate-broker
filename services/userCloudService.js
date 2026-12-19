@@ -5,6 +5,7 @@ import {
   updateDoc,
   collection,
   getDocs,
+  deleteDoc,
   serverTimestamp,
 } from 'firebase/firestore';
 import { persistGuestLocalData } from '../src/utils/notebookStorage.js';
@@ -39,6 +40,13 @@ export async function activateKeyForUser({ db, user, keyCode }) {
   }
 
   const keyData = keySnap.data();
+  // v3：金鑰到期日檢查（舊金鑰沒有 expiresAt 視為永久，照舊可用）
+  if (keyData.expiresAt) {
+    const exp = new Date(keyData.expiresAt);
+    if (!Number.isNaN(exp.getTime()) && exp <= new Date()) {
+      return { ok: false, error: '此啟動金鑰已到期，請聯繫管理員續期或取得新金鑰。' };
+    }
+  }
   if (keyData.status === 'revoked') {
     return { ok: false, error: '此啟動金鑰已停用，請聯繫管理員。' };
   }
@@ -63,6 +71,9 @@ export async function activateKeyForUser({ db, user, keyCode }) {
     {
       licenseActivated: true,
       activatedKey: cleanCode,
+      // v3：方案與到期日跟著學員走，App 據此顯示等級（內門/親傳）與到期日
+      licensePlan: keyData.plan || '內門',
+      licenseExpiresAt: keyData.expiresAt || null,
       allowCopy: grantedCopy,
       allowScreenshot: grantedScreenshot,
       activatedAt: serverTimestamp(),
@@ -76,6 +87,8 @@ export async function activateKeyForUser({ db, user, keyCode }) {
     cleanCode,
     grantedCopy,
     grantedScreenshot,
+    plan: keyData.plan || '內門',
+    expiresAt: keyData.expiresAt || null,
   };
 }
 
@@ -91,6 +104,8 @@ export async function createAdminKeyDoc({
   note,
   allowCopy,
   allowScreenshot,
+  plan,
+  expiresAt,
 }) {
   const code = generateRandomKeyCode('QBRO');
   await setDoc(doc(db, 'activationKeys', code), {
@@ -101,9 +116,19 @@ export async function createAdminKeyDoc({
     allowCopy: Boolean(allowCopy),
     allowScreenshot: Boolean(allowScreenshot),
     note: String(note || '').trim() || '管理者產生金鑰',
+    // v3 方案/到期日（expiresAt 為 ISO 字串，null = 永久）
+    plan: String(plan || '').trim() || '內門',
+    expiresAt: expiresAt || null,
     createdAt: serverTimestamp(),
   });
   return code;
+}
+
+// v3 刪鑰（只有主管理員；Firestore Rules 也只准主管理員 delete）。
+// 注意：刪鑰不會取消已綁定學員的 licenseActivated，要徹底停用請先「停用」。
+export async function deleteAdminKeyDoc(db, item) {
+  if (!item?.id) throw new Error('找不到要刪除的金鑰');
+  await deleteDoc(doc(db, 'activationKeys', item.id));
 }
 
 export async function toggleAdminKeyStatusDoc(db, item) {
@@ -149,6 +174,7 @@ export async function saveUserProgressData({
   studyEvents,
   checkInDates,
   qualified25Subjects,
+  pointsWallet,
 }) {
   const currentNb = safeBooks.find((n) => n.id === activeId) || safeBooks[0];
   const wrongIdsArr = Object.keys(wrongRecords);
@@ -178,6 +204,8 @@ export async function saveUserProgressData({
       studyEvents,
       checkInDates,
       qualified25Subjects,
+      // v3 點數錢包雲端同步（沒傳就不寫，不覆蓋雲端既有錢包）
+      ...(pointsWallet !== undefined ? { pointsWallet } : {}),
       updatedAt: serverTimestamp(),
       email: user.email || '',
     },

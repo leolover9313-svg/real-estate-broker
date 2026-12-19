@@ -37,6 +37,7 @@ export const MODULE_LABELS = {
   abacus: '神算錢莊',
   notes: '隨身秘笈',
   calendar: '戰報曆',
+  membership: '拜師入門',
 };
 
 // 台灣日期字串 YYYY-MM-DD（分桶用，避免 UTC 跨日把晚上算到隔天）。

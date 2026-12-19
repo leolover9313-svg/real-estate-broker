@@ -2,6 +2,8 @@ import { useState, useMemo, useCallback } from 'react';
 import { askMasterGemini } from '../../services/geminiService.js';
 import { saveUserProgressData } from '../../services/userCloudService.js';
 import { isCorrectOption, pickRealPastExamQuiz } from '../utils/lawLibrary.js';
+import { consumeAiUse, refundAiUse, serializePointsWallet } from '../utils/points.js';
+import { trackAiCall } from '../utils/analytics.js';
 import {
   BUILT_IN_SUBJECT_NOTEBOOKS,
   inferCanonicalSubject,
@@ -10,7 +12,7 @@ import {
   parseSnippetIntoEntry,
 } from '../utils/notebookStorage.js';
 
-export function useAppWorkspace({ db, user, defaultLaw, showToast }) {
+export function useAppWorkspace({ db, user, defaultLaw, showToast, getAiTier, onAiLimitBlocked }) {
   const [checkInModalOpen, setCheckInModalOpen] = useState(false);
   const [checkInDates, setCheckInDates] = useState([]);
   const [qualified25Subjects, setQualified25Subjects] = useState({});
@@ -75,6 +77,8 @@ export function useAppWorkspace({ db, user, defaultLaw, showToast }) {
           studyEvents: nextStudyEvents,
           checkInDates: nextCheckInDates,
           qualified25Subjects: nextQualified25,
+          // v3 點數雲端同步：錢包跟著既有使用者文件一起存
+          pointsWallet: serializePointsWallet(),
         });
         if (notifySuccess) {
           showToast?.(
@@ -324,6 +328,17 @@ export function useAppWorkspace({ db, user, defaultLaw, showToast }) {
       return next;
     });
     if (aiCache[cacheKey] && !forceRefresh) return;
+    // v3 AI 每日上限：真的要打 API 前先扣次數（快取命中不扣），失敗退回。
+    const gate = consumeAiUse({ tier: getAiTier?.() || 'outer' });
+    if (!gate.ok) {
+      setAiError(gate.message);
+      onAiLimitBlocked?.({
+        message: gate.message,
+        retry: () => handleAskMaster(lawObj, article, forceRefresh),
+      });
+      return;
+    }
+    trackAiCall(db, 'library');
     setAiLoadingKey(cacheKey);
     try {
       const aiResult = await askMasterGemini({
@@ -333,6 +348,7 @@ export function useAppWorkspace({ db, user, defaultLaw, showToast }) {
       });
       setAiCache((prev) => ({ ...prev, [cacheKey]: aiResult }));
     } catch (err) {
+      refundAiUse({ usedCredit: gate.usedCredit });
       setAiError(err?.message || '夫子暫時忙碌，請稍後再試');
     } finally {
       setAiLoadingKey('');

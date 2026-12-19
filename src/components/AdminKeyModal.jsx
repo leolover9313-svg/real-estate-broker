@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ShieldCheck,
   X,
@@ -128,6 +128,11 @@ export default function AdminKeyModal({
   const [subAdminDraft, setSubAdminDraft] = useState('');
   const [subAdminSaving, setSubAdminSaving] = useState(false);
   const [subAdminMessage, setSubAdminMessage] = useState('');
+  // 開啟金鑰室時把現有名單帶進編輯框，避免只加一人卻把舊名單整份洗掉
+  useEffect(() => {
+    if (open) setSubAdminDraft((subAdminEmails || []).join('\n'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const list = Array.isArray(adminKeysList) ? adminKeysList : [];
   const now = useMemo(() => new Date(), [open, list.length]);
@@ -512,7 +517,7 @@ export default function AdminKeyModal({
             <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3 text-xs space-y-2">
               <div className="font-black text-rose-900">
                 {pendingConfirm.type === 'delete'
-                  ? `確定要刪除這 ${pendingConfirm.items.length} 組金鑰嗎？刪掉就救不回來，已綁定的學員會失去啟用資格。`
+                  ? `確定要刪除這 ${pendingConfirm.items.length} 組金鑰嗎？刪掉就救不回來。注意：已綁定學員目前的啟用狀態不會自動取消，要徹底停用請先按「停用」。`
                   : `確定要停用這 ${pendingConfirm.items.length} 組金鑰嗎？停用後可再恢復。`}
               </div>
               <div className="font-mono text-[11px] text-stone-600 break-all max-h-16 overflow-y-auto">

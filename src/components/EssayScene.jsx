@@ -17,6 +17,9 @@ import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import * as essayModule from '../../data/essayQuestions.js';
 import * as geminiServiceModule from '../../services/geminiService.js';
+import Mascot from './Mascot.jsx';
+import { consumeAiUse, refundAiUse } from '../utils/points.js';
+import { trackAiCall } from '../utils/analytics.js';
 
 const ESSAY_DRAFTS_STORAGE_KEY = 'qbro_essay_drafts_v1';
 
@@ -432,7 +435,7 @@ function buildStaticOutline(question) {
   };
 }
 
-export default function EssayScene({ onQuickSaveNote }) {
+export default function EssayScene({ onQuickSaveNote, db = null, currentTier = 'outer', onAiLimitBlocked }) {
   const [selectedSubject, setSelectedSubject] = useState(CORE_SUBJECTS[0]);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [expandedId, setExpandedId] = useState('');
@@ -487,6 +490,18 @@ export default function EssayScene({ onQuickSaveNote }) {
       return;
     }
 
+    // v3 AI 每日上限：與藏經閣共用同一份每日次數，送出前先扣、失敗退回。
+    const gate = consumeAiUse({ tier: currentTier });
+    if (!gate.ok) {
+      setAiErrorMap((prev) => ({ ...prev, [qKey]: gate.message }));
+      onAiLimitBlocked?.({
+        message: gate.message,
+        retry: () => handleAskEssayAi(q, qKey, idx, draftText, mode),
+      });
+      return;
+    }
+    trackAiCall(db, mode === 'review' ? 'essay_review' : 'essay');
+
     const currentSeq = ++requestSeqRef.current;
     setAiLoadingId(qKey);
 
@@ -518,6 +533,7 @@ export default function EssayScene({ onQuickSaveNote }) {
       }));
     } catch {
       if (currentSeq !== requestSeqRef.current) return;
+      refundAiUse({ usedCredit: gate.usedCredit });
       setAiErrorMap((prev) => ({
         ...prev,
         [qKey]: '夫子暫時忙碌，請稍後再試',
@@ -800,6 +816,11 @@ export default function EssayScene({ onQuickSaveNote }) {
 
                       {aiRes && (
                         <div className="space-y-4">
+                          {!aiRes.streaming && (
+                            <div className="flex justify-center">
+                              <Mascot pose="complete" className="w-24" message="申論解析好了，夫子批改在下面。" />
+                            </div>
+                          )}
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-2 text-[11px] font-black text-amber-950">
                             <span className="inline-flex items-center gap-1.5">
                               <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0" />

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarCheck2,
   X,
@@ -10,6 +10,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { CORE_SUBJECTS } from '../utils/lawLibrary.js';
+import Mascot from './Mascot.jsx';
+import { usePointsWallet } from '../utils/points.js';
 
 function formatYmd(dateObj) {
   const y = dateObj.getFullYear();
@@ -126,8 +128,6 @@ export function computeCheckInPoints(checkInDates = []) {
   const days = Array.from(new Set(checkInDates)).filter(Boolean).length;
   return days * 10;
 }
-const POINTS_LS = 'checkin-points-spent-v1';
-function readSpent(){ try{return Number(localStorage.getItem(POINTS_LS))||0}catch{return 0} }
 
 export default function CheckInModal({
   open = false,
@@ -160,15 +160,16 @@ export default function CheckInModal({
 
   const allFourSubjectsPassed = subjectChecks.every((s) => s.passed60);
   const makeupEligible = stats.canMakeUpYesterday && allFourSubjectsPassed;
-  const [spent, setSpent] = useState(readSpent);
   const [justChecked, setJustChecked] = useState(false);
-  const earnedPoints = computeCheckInPoints(checkInDates) + (stats.streakDays>=30?300:stats.streakDays>=7?70:0);
-  const points = Math.max(0, earnedPoints - spent);
+  // v3：點數改讀共用錢包（與拜師入門頁同一套算法，含兌換/儲值），補簽扣點也走錢包
+  const { balance: points, redeem, refresh } = usePointsWallet(checkInDates);
+  useEffect(() => {
+    if (open) refresh();
+  }, [open, refresh]);
   const makeupByPoints = stats.canMakeUpYesterday && points >= 50;
   const handleMakeupByPoints = () => {
-    const next = spent + 50;
-    try{localStorage.setItem(POINTS_LS,String(next))}catch{}
-    setSpent(next);
+    const res = redeem('makeupCheckIn');
+    if (!res.ok) return;
     onMakeUpYesterday?.(stats.yesterdayYmd);
   };
 
@@ -208,10 +209,10 @@ export default function CheckInModal({
 
         {/* 吉祥物與晨練點數 */}
         <div className="flex items-center gap-3 rounded-2xl border border-amber-900/15 bg-white p-3">
-          <img src="/mascot.webp" alt="菜鳥私塾吉祥物" className={`h-16 w-16 rounded-2xl object-cover shrink-0 ${justChecked?'animate-bounce':''}`} onError={(e)=>{e.currentTarget.style.display='none'}} />
+          <Mascot pose={justChecked ? 'celebrate' : 'checkin'} className="w-16 shrink-0" />
           <div className="min-w-0 flex-1">
             <div className="text-sm font-black text-amber-950">晨練點數 {points} 點</div>
-            <div className="text-xs text-stone-600">每日打卡 +10 點，連續 7 天獎勵 +70、30 天 +300。點數可補簽（50 點），之後可換 AI 解析與講義章節。</div>
+            <div className="text-xs text-stone-600">每日打卡 +10 點，連續 7 天獎勵 +70、30 天 +300。點數可補簽（50 點），也可換 AI 解析次數（2 點一次）。</div>
           </div>
           {onGoPractice && (
             <button type="button" onClick={()=>{onClose?.();onGoPractice();}} className="shrink-0 min-h-[42px] rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white cursor-pointer">每日一題 →</button>

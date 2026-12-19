@@ -27,6 +27,7 @@ export default function AppDrawer({
     { key: 'lecture', label: '📖 御覽講堂' },
     { key: 'notes', label: '📜 隨身秘笈' },
     { key: 'calendar', label: `📅 武林戰報曆（${examBadgeLabel}）` },
+    { key: 'membership', label: '🪪 拜師入門' },
   ];
 
   return (

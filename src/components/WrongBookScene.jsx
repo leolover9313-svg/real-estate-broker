@@ -8,10 +8,10 @@ import {
   BookmarkPlus,
   ArrowRight,
   Sparkles,
-  Trophy,
 } from 'lucide-react';
 import { isCorrectOption } from '../utils/lawLibrary.js';
 import * as questionBankModule from '../../data/questions/index.js';
+import Mascot from './Mascot.jsx';
 
 const WRONG_OPTION_ORDERS_STORAGE_KEY = 'qbro_wrong_option_orders_v1';
 
@@ -350,8 +350,8 @@ export default function WrongBookScene({
   if (wrongIds.length === 0) {
     return (
       <section className="rounded-3xl border-2 border-emerald-700/25 bg-gradient-to-b from-emerald-50/70 to-white p-8 sm:p-10 pb-32 sm:pb-10 text-center shadow-sm space-y-3">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 border border-emerald-300">
-          <Trophy className="h-7 w-7 text-emerald-800" />
+        <div className="flex justify-center">
+          <Mascot pose="celebrate" className="w-28" message="雪恥場空空的——代表你最近都答對！" />
         </div>
         <h1 className="text-lg sm:text-xl font-black text-emerald-950">
           雪恥試煉場已清空！
@@ -482,12 +482,18 @@ export default function WrongBookScene({
                     : 'border-rose-300 bg-rose-50/90 text-rose-950'
                 }`}
               >
-                <div className="font-black">
+                <div className="flex items-center gap-3">
+                  <Mascot
+                    pose={attemptState.graduated ? 'complete' : attemptState.isCorrect ? 'correct' : 'wrong'}
+                    className="w-16 shrink-0"
+                  />
+                  <div className="font-black">
                   {attemptState.graduated
                     ? `答對了！畢業進度 ${attemptState.afterStreak} / 3，恭喜本題正式畢業！`
                     : attemptState.isCorrect
                     ? `第一次點擊答對！畢業進度推進為 ${attemptState.afterStreak} / 3（繼續保持，再答對 ${3 - attemptState.afterStreak} 次即畢業）。`
                     : `答錯了，本題選項已鎖定。目前畢業進度：${attemptState.afterStreak} / 3，該題將排到隊伍後面隔幾題再出現。`}
+                  </div>
                 </div>
 
                 {currentQuestion.explanation && (
