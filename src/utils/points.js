@@ -29,11 +29,14 @@ export const POINTS_PRICING_DRAFT = {
     aiAnalysis: { label: 'AI 解析一次', points: 2 },
     lectureChapter: { label: '講義章節一章', points: 30 },
     essayReview: { label: '申論批改一次', points: 20 },
+    writingAi: { label: 'AI 生成範文一次', points: 30 },
     makeupCheckIn: { label: '補簽昨日', points: 50 },
   },
   // AI 每日免費次數上限（草案）：外門 5 次、內門（含親傳）20 次，
   // 超過之後可用點數兌換（aiAnalysis 2 點一次）。
   aiDailyLimit: { outer: 5, inner: 20, disciple: 20 },
+  // 文心劍閣 AI 生成範文每日免費次數（字數多、成本高，獨立計數）：外門2/內門5/親傳10，超限30點兌換一次
+  writingAiDailyLimit: { outer: 2, inner: 5, disciple: 10 },
 };
 
 export const POINTS_WALLET_KEY = 'qbro_points_wallet_v1';
@@ -68,9 +71,10 @@ function emptyWallet() {
     version: 1,
     spent: 0, // 累計花掉的點數（簽到得點 + 購買點數 - spent = 餘額）
     purchased: 0, // 累計買入／人工發放的點數
-    credits: { aiAnalysis: 0, lectureChapter: 0, essayReview: 0 }, // 已兌換、尚未使用的次數
+    credits: { aiAnalysis: 0, lectureChapter: 0, essayReview: 0, writingAi: 0 }, // 已兌換、尚未使用的次數
     unlockedLectureChapters: [], // 已用點數或次數解鎖的講義章節 id
     aiUsage: { date: todayYmd(), count: 0 }, // 今日已用 AI 次數（免費額度內）
+    writingAiUsage: { date: todayYmd(), count: 0 }, // 文心劍閣 AI 範文今日已用次數
     ledger: [], // 明細：{ id, at, kind, label, delta }
     updatedAt: 0,
   };
@@ -89,6 +93,7 @@ function normalizeWallet(raw) {
       aiAnalysis: safeNumber(credits.aiAnalysis),
       lectureChapter: safeNumber(credits.lectureChapter),
       essayReview: safeNumber(credits.essayReview),
+      writingAi: safeNumber(credits.writingAi),
     },
     unlockedLectureChapters: Array.isArray(raw.unlockedLectureChapters)
       ? [...new Set(raw.unlockedLectureChapters.map(String))]
@@ -96,6 +101,10 @@ function normalizeWallet(raw) {
     aiUsage: {
       date: /^\d{4}-\d{2}-\d{2}$/.test(aiUsage.date || '') ? aiUsage.date : todayYmd(),
       count: safeNumber(aiUsage.count),
+    },
+    writingAiUsage: {
+      date: /^\d{4}-\d{2}-\d{2}$/.test((raw.writingAiUsage||{}).date || '') ? raw.writingAiUsage.date : todayYmd(),
+      count: safeNumber((raw.writingAiUsage||{}).count),
     },
     ledger: Array.isArray(raw.ledger) ? raw.ledger.slice(-MAX_LEDGER) : [],
     updatedAt: safeNumber(raw.updatedAt),
@@ -315,6 +324,43 @@ export function refundAiUse({ usedCredit = false, walletIn = null } = {}) {
   return writePointsWallet(wallet);
 }
 
+
+// ---------- 文心劍閣 AI 生成範文每日上限（獨立計數） ----------
+export function getWritingAiDailyLimit(tier = 'outer') {
+  return POINTS_PRICING_DRAFT.writingAiDailyLimit[tier] ?? POINTS_PRICING_DRAFT.writingAiDailyLimit.outer;
+}
+export function getWritingAiQuota(tier = 'outer', walletIn = null) {
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  const usedToday = wallet.writingAiUsage.date === todayYmd() ? wallet.writingAiUsage.count : 0;
+  const limit = getWritingAiDailyLimit(tier);
+  return { tier, limit, usedToday, remaining: Math.max(0, limit - usedToday), credits: wallet.credits.writingAi, overLimit: usedToday >= limit };
+}
+export function consumeWritingAiUse({ tier = 'outer', walletIn = null } = {}) {
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  const today = todayYmd();
+  if (wallet.writingAiUsage.date !== today) wallet.writingAiUsage = { date: today, count: 0 };
+  const limit = getWritingAiDailyLimit(tier);
+  if (wallet.writingAiUsage.count < limit) {
+    wallet.writingAiUsage.count += 1;
+    const saved = writePointsWallet(wallet);
+    return { ok: true, usedCredit: false, wallet: saved, quota: getWritingAiQuota(tier, saved), message: '' };
+  }
+  if (wallet.credits.writingAi > 0) {
+    wallet.credits.writingAi -= 1;
+    const saved = writePointsWallet(wallet);
+    return { ok: true, usedCredit: true, wallet: saved, quota: getWritingAiQuota(tier, saved), message: '今日免費次數已用完，本次使用兌換額度。' };
+  }
+  const cost = POINTS_PRICING_DRAFT.redeemItems.writingAi.points;
+  return { ok: false, usedCredit: false, wallet, quota: getWritingAiQuota(tier, wallet),
+    message: `今日 AI 生成範文免費次數（${limit} 次）已用完。可以用 ${cost} 點兌換一次，或明天再來；簽到就能累積點數。` };
+}
+export function refundWritingAiUse({ usedCredit = false, walletIn = null } = {}) {
+  const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  if (usedCredit) wallet.credits.writingAi += 1;
+  else if (wallet.writingAiUsage.date === todayYmd() && wallet.writingAiUsage.count > 0) wallet.writingAiUsage.count -= 1;
+  return writePointsWallet(wallet);
+}
+
 // ---------- 雲端同步（塞進既有使用者文件） ----------
 // 用法：存檔時 payload[POINTS_CLOUD_FIELD] = serializePointsWallet();
 // 讀檔時 const merged = mergePointsWallet(cloudData[POINTS_CLOUD_FIELD]);
@@ -357,11 +403,15 @@ export function mergePointsWallet(cloudWallet, localWalletIn = null) {
       aiAnalysis: Math.max(cloud.credits.aiAnalysis, local.credits.aiAnalysis),
       lectureChapter: Math.max(cloud.credits.lectureChapter, local.credits.lectureChapter),
       essayReview: Math.max(cloud.credits.essayReview, local.credits.essayReview),
+      writingAi: Math.max(cloud.credits.writingAi, local.credits.writingAi),
     },
     unlockedLectureChapters: [
       ...new Set([...cloud.unlockedLectureChapters, ...local.unlockedLectureChapters]),
     ],
     aiUsage,
+    writingAiUsage: cloud.writingAiUsage.date === local.writingAiUsage.date
+      ? { date: local.writingAiUsage.date, count: Math.max(cloud.writingAiUsage.count, local.writingAiUsage.count) }
+      : (cloud.writingAiUsage.date > local.writingAiUsage.date ? cloud.writingAiUsage : local.writingAiUsage),
     ledger,
     updatedAt: Math.max(cloud.updatedAt, local.updatedAt),
   });

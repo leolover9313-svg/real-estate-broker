@@ -1008,7 +1008,14 @@ export default function App() {
                 </button>
               </div>
             )}
-            {scene === 'writing' && <EssayWritingScene />}
+            {scene === 'writing' && (
+              <EssayWritingScene
+                currentTier={currentTier}
+                checkInDates={workspace.checkInDates}
+                onQuickSaveNote={workspace.handleQuickSaveNote}
+                db={db}
+              />
+            )}
             {scene === 'titles' && <TitleWallScene stats={collectStats(workspace, checkInStats)} />}
             {scene === 'hall' && (
               <HallScene
