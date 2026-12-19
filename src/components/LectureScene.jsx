@@ -111,7 +111,7 @@ function Blocks({ body }) {
         i++;
       }
       out.push(
-        <ul key={out.length} className="list-disc pl-6 space-y-1.5 text-[15px] leading-8 text-stone-800">
+        <ul key={out.length} className="list-disc pl-6 space-y-2 text-[15px] sm:text-base leading-8 text-justify text-stone-800">
           {items.map((it, k) => <li key={k}><Inline text={it} /></li>)}
         </ul>
       );
@@ -119,7 +119,7 @@ function Blocks({ body }) {
     }
     if (line.trim() === '' || line.trim() === '---') { i++; continue; }
     if (line.trim().startsWith('### ')) {
-      out.push(<h4 key={out.length} className="text-base sm:text-lg font-black text-amber-900 pt-2">{line.trim().slice(4)}</h4>);
+      out.push(<h4 key={out.length} className="text-base sm:text-lg font-black text-amber-900 pt-3 pb-1 border-l-4 border-amber-400 pl-3">{line.trim().slice(4)}</h4>);
       i++; continue;
     }
     if (line.trim().startsWith('```')) {
@@ -133,13 +133,13 @@ function Blocks({ body }) {
       continue;
     }
     out.push(
-      <p key={out.length} className="text-[15px] sm:text-base leading-8 text-stone-800">
+      <p key={out.length} className="text-[15px] sm:text-base leading-8 sm:leading-9 text-justify [text-justify:inter-ideograph] tracking-wide text-stone-800">
         <Inline text={line.trim()} />
       </p>
     );
     i++;
   }
-  return <div className="space-y-3">{out}</div>;
+  return <div className="space-y-4">{out}</div>;
 }
 
 // ---------- 範例題答案遮罩 ----------
@@ -258,7 +258,7 @@ export default function LectureScene() {
             </div>
           </aside>
 
-          <article ref={articleRef} className="lg:col-span-8 rounded-2xl border border-amber-900/15 bg-[#fffdf9] p-4 sm:p-6 space-y-4 min-w-0">
+          <article ref={articleRef} className="lg:col-span-8 rounded-2xl border border-amber-900/15 bg-[#fffdf9] px-5 py-5 sm:p-7 space-y-5 min-w-0">
             <div>
               <h2 className="text-2xl sm:text-3xl font-black text-amber-950 border-b-2 border-amber-900/15 pb-3">{current.title}</h2>
               <p className="mt-2 text-xs font-bold text-stone-500">預估閱讀約 {current.minutes} 分鐘 · 點段落標題可以收合</p>
@@ -277,7 +277,7 @@ export default function LectureScene() {
                     <ChevronDown className={`h-5 w-5 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                   </button>
                   {isOpen && (
-                    <div className="px-4 pb-4">
+                    <div className="px-4 sm:px-5 pb-5">
                       {isSample ? <SampleSection body={sec.body} /> : <Blocks body={sec.body} />}
                     </div>
                   )}
