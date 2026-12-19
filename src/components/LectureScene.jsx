@@ -169,6 +169,8 @@ export default function LectureScene() {
   const [closedSec, setClosedSec] = useState({});
   const [progress, setProgress] = useState(0);
   const articleRef = useRef(null);
+  const subjectStripRef = useRef(null);
+  const chapterStripRef = useRef(null);
 
   const current = chapters.find((c) => c.id === activeId) || chapters[0];
   const doneKey = subjectId + ':' + current.id;
