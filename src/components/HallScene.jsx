@@ -200,10 +200,10 @@ export default function HallScene({
             <div
               key={b.key}
               onClick={() => setSelectedPreviewKey(b.key)}
-              className="group rounded-3xl border-2 border-amber-900/15 hover:border-amber-700/80 hover:ring-2 hover:ring-amber-400/40 bg-[#fffdf8] p-4 sm:p-5 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between gap-3.5 cursor-pointer"
+              className={`group rounded-3xl border-2 border-amber-900/15 hover:border-amber-700/80 hover:ring-2 hover:ring-amber-400/40 bg-[#fffdf8] p-4 sm:p-5 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between gap-3.5 cursor-pointer ${b.key === 'lecture' ? 'lg:col-span-3 lg:order-first lg:p-7' : ''}`}
             >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
+              <div className={b.key === 'lecture' ? 'space-y-3 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:items-center' : 'space-y-3'}>
+                <div className={`flex items-center justify-between gap-2 ${b.key === 'lecture' ? 'lg:col-span-2' : ''}`}>
                   <span className="rounded-full bg-amber-900 px-3 py-0.5 text-[11px] font-black text-amber-50">
                     {b.badge}
                   </span>
@@ -216,7 +216,7 @@ export default function HallScene({
 
                 {showImg && (
                   <div
-                    className={`relative flex h-56 sm:h-64 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b p-3 ${b.frameClass}`}
+                    className={`relative flex h-56 sm:h-64 ${b.key === 'lecture' ? 'lg:h-80 lg:row-span-2' : ''} w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b p-3 ${b.frameClass}`}
                   >
                     <div
                       aria-hidden="true"
@@ -238,12 +238,12 @@ export default function HallScene({
                   </div>
                 )}
 
-                <div className="flex items-center gap-2 text-base sm:text-lg font-black text-amber-950">
+                <div className={`flex items-center gap-2 font-black text-amber-950 ${b.key === 'lecture' ? 'text-base sm:text-lg lg:text-3xl lg:self-end' : 'text-base sm:text-lg'}`}>
                   <Icon className="h-5 w-5 text-amber-800 shrink-0" />
                   <span>{b.title}</span>
                 </div>
 
-                <p className="text-xs text-stone-600 leading-relaxed">
+                <p className={`text-stone-600 leading-relaxed ${b.key === 'lecture' ? 'text-xs lg:text-base lg:self-start' : 'text-xs'}`}>
                   {b.desc}
                 </p>
               </div>
