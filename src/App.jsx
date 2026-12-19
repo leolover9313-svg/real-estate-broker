@@ -77,8 +77,7 @@ import CheckInModal, { computeCheckInStats } from './components/CheckInModal.jsx
 import MembershipScene from './components/MembershipScene.jsx';
 import PaywallPromptModal from './components/PaywallPromptModal.jsx';
 import Mascot from './components/Mascot.jsx';
-import AudioToggle from './components/AudioToggle.jsx';
-import { playClick } from './utils/audio.js';
+import { playClick, installAudioUnlock } from './utils/audio.js';
 import { fetchRoleForUser, saveSubAdminEmails, isMasterRole, tierForRole } from './utils/roles.js';
 import { trackVisit, trackLogin, trackModuleClick } from './utils/analytics.js';
 import {
@@ -240,6 +239,12 @@ export default function App() {
   // v3 analytics：進站計數（同分頁只算一次，失敗靜默不擋使用）
   useEffect(() => {
     if (!isViewAsOuter()) trackVisit(db); // 外門視角測試不灌後台統計
+  }, []);
+
+  // 音樂開關已改放抽屜設定區、不再浮動；但記住「開」的人重新整理後，
+  // 仍要在第一次點擊時啟動音樂（瀏覽器自動播放限制），所以在 App 層安裝。
+  useEffect(() => {
+    installAudioUnlock();
   }, []);
 
   useEffect(() => {
@@ -1173,8 +1178,6 @@ export default function App() {
         onLogin={handleGoogleLogin}
         onLogout={handleGoogleLogout}
       />
-
-      <AudioToggle />
 
       {/* 視角橫幅：掌門人切換外門副帳號時全站明顯標示，避免誤以為是掌門資料 */}
       {isMainAdmin && user && (

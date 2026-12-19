@@ -1,6 +1,7 @@
 import React from 'react';
 import { Scale, X } from 'lucide-react';
 import LineCommunityCard from './LineCommunityCard.jsx';
+import AudioToggle from './AudioToggle.jsx';
 
 export default function AppDrawer({
   open = false,
@@ -106,6 +107,13 @@ export default function AppDrawer({
               currentTier={currentTier}
               role={role}
             />
+          </div>
+
+          {/* 設定區：音樂開關固定放這裡，不浮動掛在畫面上；
+              會開的人進抽屜開一次就記住，不開的人畫面乾淨 */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-extrabold text-amber-800">設定</div>
+            <AudioToggle />
           </div>
 
           <button
