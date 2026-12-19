@@ -1019,6 +1019,7 @@ export default function App() {
             {scene === 'titles' && <TitleWallScene stats={collectStats(workspace, checkInStats)} />}
             {scene === 'hall' && (
               <HallScene
+                checkInDates={workspace.checkInDates}
                 normalizedLawLibrary={normalizedLawLibrary}
                 lawsGroupedBySubject={lawsGroupedBySubject}
                 activeHallSubject={workspace.activeHallSubject}

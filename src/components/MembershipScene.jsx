@@ -45,6 +45,7 @@ export const PRICING = {
     { key: 'lectureChapter', label: '講義一章', points: POINTS_PRICING_DRAFT.redeemItems.lectureChapter.points },
     { key: 'aiAnalysis', label: 'AI 解析一次', points: POINTS_PRICING_DRAFT.redeemItems.aiAnalysis.points },
     { key: 'essayReview', label: '申論批改一次', points: POINTS_PRICING_DRAFT.redeemItems.essayReview.points },
+    { key: 'writingAi', label: '文心劍閣 AI 範文一次', points: POINTS_PRICING_DRAFT.redeemItems.writingAi.points },
   ],
   // 聯絡取得金鑰的方式（之後填上 LINE / 信箱 / 表單連結，留空就只顯示說明文字）
   contactUrl: '',
@@ -280,8 +281,23 @@ export default function MembershipScene({
             每日簽到 +10 點，連續 7 天 +70、30 天 +300。
             今日 AI 解析已用 {quota.usedToday}／{quota.limit} 次
             {quota.credits > 0 ? `，另有兌換額度 ${quota.credits} 次` : ''}。
-            已兌換未用：講義 {wallet.credits.lectureChapter} 章、AI 解析 {wallet.credits.aiAnalysis} 次、申論批改 {wallet.credits.essayReview} 次。
+            已兌換未用：講義 {wallet.credits.lectureChapter} 章、AI 解析 {wallet.credits.aiAnalysis} 次、申論批改 {wallet.credits.essayReview} 次、文心劍閣 AI 範文 {wallet.credits.writingAi || 0} 次。
           </p>
+          {Array.isArray(wallet.ledger) && wallet.ledger.length > 0 && (
+            <div className="mt-3 rounded-2xl bg-amber-50 border border-amber-200 px-3 py-2.5">
+              <p className="text-xs font-black text-amber-950">最近點數紀錄</p>
+              <ul className="mt-1 space-y-1">
+                {[...wallet.ledger].slice(-5).reverse().map((entry) => (
+                  <li key={entry.id} className="flex items-center justify-between gap-2 text-xs font-bold text-stone-700">
+                    <span className="min-w-0 truncate">{String(entry.at || '').slice(0, 10)}．{entry.label}</span>
+                    <span className={entry.delta < 0 ? 'shrink-0 text-rose-700' : 'shrink-0 text-emerald-700'}>
+                      {entry.delta > 0 ? `+${entry.delta}` : entry.delta} 點
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </section>
 
@@ -321,7 +337,7 @@ export default function MembershipScene({
           沒用完就留著下次用。
         </p>
 
-        <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {PRICING.pointsCosts.map((c) => (
             <li
               key={c.key}

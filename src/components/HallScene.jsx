@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { getPointsBalance, POINTS_CHANGED_EVENT } from '../utils/points.js';
 import {
   Compass,
   BookOpen,
@@ -100,9 +101,22 @@ const SECONDARY = [
 export default function HallScene({
   syncStatus = '',
   wrongCount = 0,
+  checkInDates = [],
   onNavigateScene,
   onOpenDrawer,
 }) {
+  // 首頁清楚顯示目前點數，扣點後回首頁即時更新；點了進拜師入門錢包
+  const [pointsBalance, setPointsBalance] = useState(() => getPointsBalance(checkInDates));
+  useEffect(() => { setPointsBalance(getPointsBalance(checkInDates)); }, [checkInDates]);
+  useEffect(() => {
+    const onChanged = () => setPointsBalance(getPointsBalance(checkInDates));
+    window.addEventListener(POINTS_CHANGED_EVENT, onChanged);
+    window.addEventListener('focus', onChanged);
+    return () => {
+      window.removeEventListener(POINTS_CHANGED_EVENT, onChanged);
+      window.removeEventListener('focus', onChanged);
+    };
+  }, [checkInDates]);
   const [selectedPreviewKey, setSelectedPreviewKey] = useState('lecture');
   const [brokenImages, setBrokenImages] = useState({});
 
@@ -134,6 +148,15 @@ export default function HallScene({
             <Clock className="h-3.5 w-3.5 text-amber-800 shrink-0" />
             <span>{nowLabel}</span>
           </span>
+
+          <button
+            type="button"
+            onClick={() => onNavigateScene?.('membership')}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-amber-400 px-3.5 py-1 text-sm font-black text-amber-950 shadow-sm cursor-pointer"
+            aria-label={`目前 ${pointsBalance} 點，點我看點數錢包`}
+          >
+            🪙 目前 {pointsBalance} 點 ›
+          </button>
         </div>
 
         <div className="space-y-1.5">

@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PenLine, BookOpen, Quote, Sparkles, ChevronDown, Search, X, Copy, BookmarkPlus, Loader2, Wand2 } from 'lucide-react';
-import { getWritingAiQuota, consumeWritingAiUse, refundWritingAiUse, redeemPoints, getPointsBalance, POINTS_PRICING_DRAFT } from '../utils/points.js';
+import { getWritingAiQuota, consumeWritingAiUse, refundWritingAiUse, redeemPoints, getPointsBalance, POINTS_PRICING_DRAFT, POINTS_CHANGED_EVENT } from '../utils/points.js';
 import { trackAiCall } from '../utils/analytics.js';
 
 // 文心劍閣專用國文作文生成：不可用申論 AI（askEssayMasterGemini），
@@ -153,6 +153,25 @@ function EmptyState({ onClear }) {
 export default function EssayWritingScene({ currentTier = 'outer', checkInDates = [], onQuickSaveNote, db = null }) {
   const [tab, setTab] = useState('topics');
   const [openId, setOpenId] = useState(null);
+  const topicRefs = useRef({});
+
+  // 點題目展開後，把該題捲到畫面上方（扣掉 sticky 頂欄高度），不用手動滑
+  const toggleTopic = (id) => {
+    const willOpen = openId !== id;
+    setOpenId(willOpen ? id : null);
+    if (!willOpen) return;
+    // 等展開渲染完（上一題收合會讓版面位移）再量位置捲動
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const el = topicRefs.current[id];
+        if (!el) return;
+        const stickyHeader = document.querySelector('header.sticky');
+        const offset = (stickyHeader ? stickyHeader.getBoundingClientRect().height : 88) + 12;
+        const top = window.scrollY + el.getBoundingClientRect().top - offset;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }, 60);
+    });
+  };
 
   // 歷屆題庫篩選
   const [topicQuery, setTopicQuery] = useState('');
@@ -206,7 +225,23 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
   const [aiError, setAiError] = useState({}); // id -> message
   const [aiCopiedId, setAiCopiedId] = useState(null);
   const [aiSavedId, setAiSavedId] = useState(null);
-  const refreshQuota = () => setAiQuota(getWritingAiQuota(currentTier));
+  const [aiNotice, setAiNotice] = useState({}); // id -> 扣點提示
+  // 點數餘額用 state 顯示，扣點後立刻更新（以前只在最上方配額條小字，捲到題目處看不到）
+  const [pointsBalance, setPointsBalance] = useState(() => getPointsBalance(checkInDates));
+  const refreshQuota = () => {
+    setAiQuota(getWritingAiQuota(currentTier));
+    setPointsBalance(getPointsBalance(checkInDates));
+  };
+  useEffect(() => { refreshQuota(); }, [checkInDates, currentTier]);
+  useEffect(() => {
+    const onChanged = () => setPointsBalance(getPointsBalance(checkInDates));
+    window.addEventListener(POINTS_CHANGED_EVENT, onChanged);
+    window.addEventListener('focus', onChanged);
+    return () => {
+      window.removeEventListener(POINTS_CHANGED_EVENT, onChanged);
+      window.removeEventListener('focus', onChanged);
+    };
+  }, [checkInDates]);
 
   const generateSample = async (t, id) => {
     if (aiLoadingId) return;
@@ -236,7 +271,10 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
 
   const redeemAndGenerate = (t, id) => {
     const r = redeemPoints('writingAi', checkInDates);
-    if (!r.ok) { setAiError((m) => ({ ...m, [id]: r.message })); return; }
+    if (!r.ok) { setAiError((m) => ({ ...m, [id]: r.message })); refreshQuota(); return; }
+    // 立刻顯示扣點後餘額，使用者在題目處就看得到，不用捲回最上方
+    setPointsBalance(r.balance);
+    setAiNotice((m) => ({ ...m, [id]: `已扣 ${r.cost} 點，目前剩 ${r.balance} 點，正在生成範文…` }));
     refreshQuota();
     generateSample(t, id);
   };
@@ -279,9 +317,12 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
             <FilterGroup label="主題分類" options={themes} value={topicTheme} onChange={setTopicTheme} />
             <FilterGroup label="題型" options={types} value={topicType} onChange={setTopicType} />
             <p className="text-xs font-bold text-stone-600">共 {topics.length} 題，依年份新到舊排列</p>
-            <p className="rounded-2xl bg-violet-50 border border-violet-200 px-3 py-2 text-xs font-bold text-violet-950">
-              ✨ AI 生成範文：{TIER_LABEL[currentTier] || '外門'}每日免費 {aiQuota.limit} 次，今日剩 {aiQuota.remaining} 次{aiQuota.credits > 0 ? `，兌換額度 ${aiQuota.credits} 次` : ''}；超限可用 {WRITING_AI_COST} 點兌換一次（目前 {getPointsBalance(checkInDates)} 點）
-            </p>
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-violet-50 border border-violet-200 px-3 py-2.5">
+              <span className="rounded-full bg-amber-400 px-3 py-1 text-sm font-black text-amber-950">🪙 目前 {pointsBalance} 點</span>
+              <span className="text-xs font-bold text-violet-950">
+                ✨ AI 生成範文：{TIER_LABEL[currentTier] || '外門'}每日免費 {aiQuota.limit} 次，今日剩 {aiQuota.remaining} 次{aiQuota.credits > 0 ? `，兌換額度 ${aiQuota.credits} 次` : ''}；超限可用 {WRITING_AI_COST} 點兌換一次
+              </span>
+            </div>
           </section>
 
           {topics.length === 0 && <EmptyState onClear={clearTopics} />}
@@ -289,8 +330,8 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
             const id = `${t.year}-${t.title}`;
             const open = openId === id;
             return (
-              <article key={id} className="rounded-3xl border-2 border-amber-900/15 bg-[#fffdf8] p-4 sm:p-5 shadow-2xs">
-                <button type="button" onClick={() => setOpenId(open ? null : id)} className="w-full flex items-center justify-between gap-3 text-left cursor-pointer">
+              <article key={id} ref={(el) => { topicRefs.current[id] = el; }} className="rounded-3xl border-2 border-amber-900/15 bg-[#fffdf8] p-4 sm:p-5 shadow-2xs">
+                <button type="button" onClick={() => toggleTopic(id)} className="w-full flex items-center justify-between gap-3 text-left cursor-pointer">
                   <span className="min-w-0">
                     <span className="flex flex-wrap gap-1.5">
                       <span className="rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-[11px] font-black text-amber-950">{t.year} 年</span>
@@ -312,7 +353,7 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
                     <div className="rounded-2xl bg-[#fffdf8] border-2 border-dashed border-violet-300 p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-black text-violet-950">🪄 AI 生成完整範文（約600–800字）</span>
-                        <span className="text-[11px] font-black text-stone-500">今日剩 {aiQuota.remaining}/{aiQuota.limit} 次{aiQuota.credits > 0 ? `＋額度${aiQuota.credits}` : ''}</span>
+                        <span className="text-[11px] font-black text-stone-500">今日剩 {aiQuota.remaining}/{aiQuota.limit} 次{aiQuota.credits > 0 ? `＋額度${aiQuota.credits}` : ''}．🪙 目前 {pointsBalance} 點</span>
                       </div>
                       {aiResult[id] && (
                         <div className="space-y-2">
@@ -322,6 +363,7 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
                           <p className="text-[11px] text-stone-500">AI 生成示範，學架構與立意，不要背誦抄寫；引用出處請自行核對。</p>
                         </div>
                       )}
+                      {aiNotice[id] && <p className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800">{aiNotice[id]}</p>}
                       {aiError[id] && <p className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-800">{aiError[id]}</p>}
                       <div className="flex flex-wrap gap-2">
                         <button type="button" disabled={!!aiLoadingId} onClick={() => generateSample(t, id)} className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-violet-900 px-4 py-2 text-sm font-black text-white cursor-pointer disabled:opacity-50">
@@ -329,7 +371,7 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
                         </button>
                         {aiQuota.remaining === 0 && aiQuota.credits === 0 && (
                           <button type="button" disabled={!!aiLoadingId} onClick={() => redeemAndGenerate(t, id)} className="min-h-[44px] rounded-full bg-amber-100 border border-amber-400 px-4 py-2 text-sm font-black text-amber-950 cursor-pointer disabled:opacity-50">
-                            用 {WRITING_AI_COST} 點兌換一次
+                            用 {WRITING_AI_COST} 點兌換一次（目前 {pointsBalance} 點）
                           </button>
                         )}
                         {aiResult[id] && (

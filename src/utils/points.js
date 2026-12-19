@@ -42,6 +42,7 @@ export const POINTS_PRICING_DRAFT = {
 export const POINTS_WALLET_KEY = 'qbro_points_wallet_v1';
 export const LEGACY_SPENT_KEY = 'checkin-points-spent-v1'; // v2 CheckInModal 用的 key
 export const POINTS_CLOUD_FIELD = 'pointsWallet'; // 塞進既有使用者文件的欄位名
+export const POINTS_CHANGED_EVENT = 'qbro-points-changed'; // 同分頁扣點/入點即時通知各畫面更新餘額
 
 const MAX_LEDGER = 200; // 明細只留最近 200 筆，避免 localStorage 無限長大
 
@@ -159,6 +160,8 @@ export function writePointsWallet(wallet) {
   } catch {
     // 儲存失敗（無痕模式／空間滿）不擋功能，餘額以記憶體為準
   }
+  // storage 事件只通知「其他分頁」，同分頁的餘額顯示要靠這個自訂事件即時更新
+  try { window.dispatchEvent(new CustomEvent(POINTS_CHANGED_EVENT)); } catch {}
   return next;
 }
 
@@ -430,8 +433,15 @@ export function usePointsWallet(checkInDates = [], tier = 'outer') {
         setWallet(readPointsWallet());
       }
     };
+    const onChanged = () => setWallet(readPointsWallet());
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    window.addEventListener(POINTS_CHANGED_EVENT, onChanged);
+    window.addEventListener('focus', onChanged);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener(POINTS_CHANGED_EVENT, onChanged);
+      window.removeEventListener('focus', onChanged);
+    };
   }, []);
 
   const balance = useMemo(
