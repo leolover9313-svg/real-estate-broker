@@ -39,6 +39,16 @@ const HALL_BUILDINGS = [
     haloClass: 'bg-orange-300/45 ring-4 ring-orange-400/25',
   },
   {
+    key: 'writing',
+    badge: '第七主題．文心書院',
+    title: '國文作文',
+    desc: '歷屆作文題庫、原創範文概念、名言佳句與好文選讀，補齊文心內涵。',
+    icon: PenLine,
+    imageSrc: '/writing.png',
+    frameClass: 'from-violet-100/70 via-[#f8f4ff] to-amber-50/60 border-violet-900/15',
+    haloClass: 'bg-violet-300/45 ring-4 ring-violet-400/25',
+  },
+  {
     key: 'essay',
     badge: '國考擬答書院',
     title: '翰林申論閣',
@@ -77,16 +87,6 @@ const HALL_BUILDINGS = [
     imageSrc: '/buildings/notes.png',
     frameClass: 'from-amber-100/80 via-[#f7efe0] to-amber-50/70 border-amber-900/15',
     haloClass: 'bg-amber-300/45 ring-4 ring-amber-400/25',
-  },
-  {
-    key: 'writing',
-    badge: '第七主題．文心書院',
-    title: '國文作文',
-    desc: '歷屆作文題庫、原創範文概念、名言佳句與好文選讀，補齊文心內涵。',
-    icon: PenLine,
-    imageSrc: '/buildings/essay.png',
-    frameClass: 'from-violet-100/70 via-[#f8f4ff] to-amber-50/60 border-violet-900/15',
-    haloClass: 'bg-violet-300/45 ring-4 ring-violet-400/25',
   },
 ];
 
