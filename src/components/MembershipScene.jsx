@@ -218,12 +218,14 @@ export default function MembershipScene({
   checkInDates = [],
   currentTier = 'outer',
   expiresAt = '',
+  role = 'none',
 } = {}) {
   const [noticeTier, setNoticeTier] = useState(null);
   const [openFaq, setOpenFaq] = useState(0);
   const [redeemMsg, setRedeemMsg] = useState('');
-  const { wallet, balance, quota, redeem } = usePointsWallet(checkInDates, currentTier);
-  const tierName = { outer: '外門弟子', inner: '內門弟子', disciple: '親傳弟子' }[currentTier] || '外門弟子';
+  const { wallet, balance, quota, redeem, unlimited } = usePointsWallet(checkInDates, currentTier);
+  const isMaster = role === 'main' || unlimited;
+  const tierName = { outer: '外門弟子', inner: '內門弟子', disciple: '親傳弟子', master: '掌門人' }[currentTier] || '外門弟子';
 
   const handleRedeem = (item) => {
     const res = redeem(item.key);
@@ -272,15 +274,15 @@ export default function MembershipScene({
             {expiresAt ? `（到期日 ${expiresAt}）` : ''}
           </p>
           <p className="mt-1 text-2xl font-black text-amber-950">
-            {balance.toLocaleString()} 點
+            {isMaster ? '∞ 掌門人' : `${balance.toLocaleString()} 點`}
             <span className="ml-2 align-middle text-sm font-bold text-stone-500">
               晨練點數錢包
             </span>
           </p>
           <p className="mt-1 text-sm leading-6 text-stone-600">
-            每日簽到 +10 點，連續 7 天 +70、30 天 +300。
-            今日 AI 解析已用 {quota.usedToday}／{quota.limit} 次
-            {quota.credits > 0 ? `，另有兌換額度 ${quota.credits} 次` : ''}。
+            {isMaster
+              ? '👑 掌門人特權：點數無限、AI 解析與範文不限次、不扣點，所有配額不限制。'
+              : `每日簽到 +10 點，連續 7 天 +70、30 天 +300。今日 AI 解析已用 ${quota.usedToday}／${quota.limit} 次${quota.credits > 0 ? `，另有兌換額度 ${quota.credits} 次` : ''}。`}
             已兌換未用：講義 {wallet.credits.lectureChapter} 章、AI 解析 {wallet.credits.aiAnalysis} 次、申論批改 {wallet.credits.essayReview} 次、文心劍閣 AI 範文 {wallet.credits.writingAi || 0} 次。
           </p>
           {Array.isArray(wallet.ledger) && wallet.ledger.length > 0 && (
@@ -347,15 +349,17 @@ export default function MembershipScene({
               <button
                 type="button"
                 onClick={() => handleRedeem(c)}
-                disabled={balance < c.points}
+                disabled={isMaster || balance < c.points}
                 className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-black ${
-                  balance >= c.points
-                    ? 'cursor-pointer bg-amber-900 text-amber-50 hover:bg-amber-800'
-                    : 'cursor-not-allowed bg-stone-200 text-stone-400'
+                  isMaster
+                    ? 'cursor-default bg-amber-400 text-amber-950'
+                    : balance >= c.points
+                      ? 'cursor-pointer bg-amber-900 text-amber-50 hover:bg-amber-800'
+                      : 'cursor-not-allowed bg-stone-200 text-stone-400'
                 }`}
               >
                 <Zap className="h-4 w-4" />
-                {c.points} 點兌換
+                {isMaster ? '∞ 掌門人免扣點' : `${c.points} 點兌換`}
               </button>
             </li>
           ))}
@@ -365,8 +369,9 @@ export default function MembershipScene({
           <p className="mt-4 rounded-2xl bg-emerald-50 p-3 text-sm leading-6 text-emerald-900">{redeemMsg}</p>
         )}
         <p className="mt-3 text-sm leading-6 text-stone-500">
-          上面是「用你已有的點數兌換」，按下去會直接扣點、把次數存進錢包；
-          點數不夠時按鈕會反灰。想買更多點數（儲值）請看下面的人工轉帳說明。
+          {isMaster
+            ? '掌門人不用兌換也不用儲值：所有功能直接無限使用，不扣任何點數。'
+            : '上面是「用你已有的點數兌換」，按下去會直接扣點、把次數存進錢包；點數不夠時按鈕會反灰。想買更多點數（儲值）請看下面的人工轉帳說明。'}
         </p>
         <button
           type="button"

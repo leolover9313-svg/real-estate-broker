@@ -72,7 +72,7 @@ import ClassicLawGateModal from './components/ClassicLawGateModal.jsx';
 import CheckInModal, { computeCheckInStats } from './components/CheckInModal.jsx';
 import MembershipScene from './components/MembershipScene.jsx';
 import Mascot from './components/Mascot.jsx';
-import { fetchRoleForUser, saveSubAdminEmails } from './utils/roles.js';
+import { fetchRoleForUser, saveSubAdminEmails, isMasterRole, tierForRole } from './utils/roles.js';
 import { trackVisit, trackLogin, trackModuleClick } from './utils/analytics.js';
 import {
   POINTS_CLOUD_FIELD,
@@ -265,6 +265,8 @@ export default function App() {
   }, [user]);
   const role = isMainAdmin ? 'main' : fetchedRole;
   const isAdmin = role !== 'none';
+  // 掌門人＝主管理員：點數 ∞、AI 不限次不扣點（同步判定，不等資料庫名單）
+  const isMaster = isMasterRole(role);
 
   const {
     effectiveAllowScreenshot,
@@ -372,14 +374,14 @@ export default function App() {
     [workspace.checkInDates]
   );
 
-  // v3 會員等級（過渡寫法）：已啟用金鑰或管理員先視為內門，親傳/到期日待金鑰帶等級後再接
-  const currentTier = isAdmin
-    ? 'inner'
-    : isLicenseVerified
-      ? licensePlan.includes('親傳')
-        ? 'disciple'
-        : 'inner'
-      : 'outer';
+  // 會員等級：掌門人（主管理員）'master' 無限；副管理員半特權 'disciple'
+  // （親傳級配額上限、點數照扣）；一般學員依金鑰方案。
+  const licenseTier = isLicenseVerified
+    ? licensePlan.includes('親傳')
+      ? 'disciple'
+      : 'inner'
+    : 'outer';
+  const currentTier = tierForRole(role, licenseTier);
   aiTierRef.current = currentTier;
   aiLimitHandlerRef.current = (info) => {
     setAiLimitMsg('');
@@ -841,6 +843,7 @@ export default function App() {
         onCheckInToday={workspace.handleCheckInToday}
         onMakeUpYesterday={workspace.handleMakeUpYesterday}
         onGoPractice={() => navigateScene('practice')}
+        currentTier={currentTier}
       />
 
       <ClassicLawGateModal
@@ -1011,6 +1014,7 @@ export default function App() {
             {scene === 'writing' && (
               <EssayWritingScene
                 currentTier={currentTier}
+                role={role}
                 checkInDates={workspace.checkInDates}
                 onQuickSaveNote={workspace.handleQuickSaveNote}
                 db={db}
@@ -1019,6 +1023,8 @@ export default function App() {
             {scene === 'titles' && <TitleWallScene stats={collectStats(workspace, checkInStats)} />}
             {scene === 'hall' && (
               <HallScene
+                role={role}
+                currentTier={currentTier}
                 checkInDates={workspace.checkInDates}
                 normalizedLawLibrary={normalizedLawLibrary}
                 lawsGroupedBySubject={lawsGroupedBySubject}
@@ -1155,6 +1161,7 @@ export default function App() {
               <MembershipScene
                 checkInDates={workspace.checkInDates}
                 currentTier={currentTier}
+                role={role}
                 expiresAt={licenseExpiresAt ? licenseExpiresAt.slice(0, 10) : ''}
               />
             )}
@@ -1170,7 +1177,7 @@ export default function App() {
             </div>
             <p className="text-sm font-bold leading-6 text-stone-800">{aiLimitInfo.message}</p>
             <p className="text-xs font-bold text-stone-500">
-              你目前有 {getPointsBalance(workspace.checkInDates)} 點（簽到每天 +10 點）
+              {isMaster ? '👑 掌門人特權：點數 ∞，AI 不限次' : `你目前有 ${getPointsBalance(workspace.checkInDates)} 點（簽到每天 +10 點）`}
             </p>
             {aiLimitMsg && (
               <p className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-800">
@@ -1182,7 +1189,7 @@ export default function App() {
                 type="button"
                 className="min-h-[44px] rounded-2xl bg-amber-900 px-4 py-2.5 text-sm font-black text-amber-50 hover:bg-amber-800 cursor-pointer"
                 onClick={() => {
-                  const res = redeemPoints('aiAnalysis', workspace.checkInDates);
+                  const res = redeemPoints('aiAnalysis', workspace.checkInDates, null, { unlimited: isMaster });
                   if (!res.ok) {
                     setAiLimitMsg(res.message);
                     return;

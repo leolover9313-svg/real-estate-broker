@@ -34,15 +34,28 @@ export const POINTS_PRICING_DRAFT = {
   },
   // AI 每日免費次數上限（草案）：外門 5 次、內門（含親傳）20 次，
   // 超過之後可用點數兌換（aiAnalysis 2 點一次）。
-  aiDailyLimit: { outer: 5, inner: 20, disciple: 20 },
+  // master＝掌門人（主管理員）：無限，不計次、不扣點
+  aiDailyLimit: { outer: 5, inner: 20, disciple: 20, master: Infinity },
   // 文心劍閣 AI 生成範文每日免費次數（字數多、成本高，獨立計數）：外門2/內門5/親傳10，超限30點兌換一次
-  writingAiDailyLimit: { outer: 2, inner: 5, disciple: 10 },
+  writingAiDailyLimit: { outer: 2, inner: 5, disciple: 10, master: Infinity },
 };
 
 export const POINTS_WALLET_KEY = 'qbro_points_wallet_v1';
 export const LEGACY_SPENT_KEY = 'checkin-points-spent-v1'; // v2 CheckInModal 用的 key
 export const POINTS_CLOUD_FIELD = 'pointsWallet'; // 塞進既有使用者文件的欄位名
 export const POINTS_CHANGED_EVENT = 'qbro-points-changed'; // 同分頁扣點/入點即時通知各畫面更新餘額
+
+// ---------- 掌門人特權 ----------
+// tier 'master' 只由 roles.js 的主管理員（ROLE_MAIN）映射而來（tierForRole）。
+// 副管理員映射 'disciple'（親傳級配額上限、點數照扣），不無限。
+export const MASTER_TIER = 'master';
+export function isUnlimitedTier(tier) {
+  return tier === MASTER_TIER;
+}
+// 餘額顯示：掌門人一律「∞ 掌門人」，不顯示實際數字
+export function formatPointsBalance(balance, tier) {
+  return isUnlimitedTier(tier) ? '∞ 掌門人' : `${Number(balance || 0).toLocaleString()} 點`;
+}
 
 const MAX_LEDGER = 200; // 明細只留最近 200 筆，避免 localStorage 無限長大
 
@@ -165,7 +178,8 @@ export function writePointsWallet(wallet) {
   return next;
 }
 
-export function getPointsBalance(checkInDates = [], wallet = readPointsWallet()) {
+export function getPointsBalance(checkInDates = [], wallet = readPointsWallet(), { unlimited = false } = {}) {
+  if (unlimited) return Infinity; // 掌門人：顯示層請用 formatPointsBalance 呈現 ∞
   const earned = computeEarnedPoints(checkInDates);
   return Math.max(0, earned + wallet.purchased - wallet.spent);
 }
@@ -188,9 +202,20 @@ function pushLedger(wallet, kind, label, delta) {
 // 之後真正使用時呼叫 consumeCredit('aiAnalysis') 把額度用掉。
 // 例外：makeupCheckIn 不給額度，扣完直接由呼叫端執行補簽。
 // 回傳 { ok, balance, cost, message }；ok=false 時不扣點。
-export function redeemPoints(itemKey, checkInDates = [], walletIn = null) {
+export function redeemPoints(itemKey, checkInDates = [], walletIn = null, { unlimited = false } = {}) {
   const item = POINTS_PRICING_DRAFT.redeemItems[itemKey];
   if (!item) return { ok: false, balance: 0, cost: 0, message: '找不到這個兌換項目。' };
+  // 掌門人特權：不扣點、不寫錢包、不累積兌換額度（本來就無限用）
+  if (unlimited) {
+    return {
+      ok: true,
+      unlimited: true,
+      balance: Infinity,
+      cost: 0,
+      wallet: walletIn ? normalizeWallet(walletIn) : readPointsWallet(),
+      message: `👑 掌門人特權：${item.label}免扣點。`,
+    };
+  }
   const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
   const balance = getPointsBalance(checkInDates, wallet);
   if (balance < item.points) {
@@ -215,8 +240,9 @@ export function redeemPoints(itemKey, checkInDates = [], walletIn = null) {
 }
 
 // 用掉一次已兌換的額度（例如真的送出 AI 解析、真的打開講義章節時）
-export function consumeCredit(itemKey, walletIn = null) {
+export function consumeCredit(itemKey, walletIn = null, { unlimited = false } = {}) {
   const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  if (unlimited) return { ok: true, unlimited: true, wallet }; // 掌門人不消耗額度
   if (!(itemKey in wallet.credits) || wallet.credits[itemKey] <= 0) {
     return { ok: false, wallet, message: '沒有可用的兌換額度。' };
   }
@@ -226,10 +252,11 @@ export function consumeCredit(itemKey, walletIn = null) {
 
 // 講義章節解鎖：已解鎖直接放行；有兌換額度就用掉一次並記下章節；
 // 都沒有就回 ok=false，由畫面提示用 30 點兌換（redeemPoints 後再呼叫本函式）。
-export function unlockLectureChapter(chapterId, walletIn = null) {
+export function unlockLectureChapter(chapterId, walletIn = null, { unlimited = false } = {}) {
   const id = String(chapterId || '');
   const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
   if (!id) return { ok: false, wallet, message: '章節代號不正確。' };
+  if (unlimited) return { ok: true, unlimited: true, wallet, already: true }; // 掌門人全章放行
   if (wallet.unlockedLectureChapters.includes(id)) return { ok: true, wallet, already: true };
   if (wallet.credits.lectureChapter <= 0) {
     return { ok: false, wallet, message: '尚未解鎖這一章。' };
@@ -261,13 +288,15 @@ export function getAiQuota(tier = 'outer', walletIn = null) {
   const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
   const usedToday = wallet.aiUsage.date === todayYmd() ? wallet.aiUsage.count : 0;
   const limit = getAiDailyLimit(tier);
+  const unlimited = isUnlimitedTier(tier);
   return {
     tier,
+    unlimited,
     limit,
     usedToday,
-    remaining: Math.max(0, limit - usedToday),
+    remaining: unlimited ? Infinity : Math.max(0, limit - usedToday),
     credits: wallet.credits.aiAnalysis,
-    overLimit: usedToday >= limit,
+    overLimit: unlimited ? false : usedToday >= limit,
   };
 }
 
@@ -280,6 +309,10 @@ export function getAiQuota(tier = 'outer', walletIn = null) {
 // 若要在失敗時退回，呼叫 refundAiUse()。
 export function consumeAiUse({ tier = 'outer', walletIn = null } = {}) {
   const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  // 掌門人：不限次、不計數、不扣額度
+  if (isUnlimitedTier(tier)) {
+    return { ok: true, unlimited: true, usedCredit: false, wallet, quota: getAiQuota(tier, wallet), message: '' };
+  }
   const today = todayYmd();
   if (wallet.aiUsage.date !== today) wallet.aiUsage = { date: today, count: 0 };
   const limit = getAiDailyLimit(tier);
@@ -317,8 +350,9 @@ export function consumeAiUse({ tier = 'outer', walletIn = null } = {}) {
 }
 
 // AI 請求失敗時退回剛扣的次數（免費額度優先退計數，額度次之由呼叫端判斷 usedCredit）
-export function refundAiUse({ usedCredit = false, walletIn = null } = {}) {
+export function refundAiUse({ usedCredit = false, walletIn = null, tier = 'outer' } = {}) {
   const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  if (isUnlimitedTier(tier)) return wallet; // 掌門人沒扣過，不用退
   if (usedCredit) {
     wallet.credits.aiAnalysis += 1;
   } else if (wallet.aiUsage.date === todayYmd() && wallet.aiUsage.count > 0) {
@@ -336,10 +370,15 @@ export function getWritingAiQuota(tier = 'outer', walletIn = null) {
   const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
   const usedToday = wallet.writingAiUsage.date === todayYmd() ? wallet.writingAiUsage.count : 0;
   const limit = getWritingAiDailyLimit(tier);
-  return { tier, limit, usedToday, remaining: Math.max(0, limit - usedToday), credits: wallet.credits.writingAi, overLimit: usedToday >= limit };
+  const unlimited = isUnlimitedTier(tier);
+  return { tier, unlimited, limit, usedToday, remaining: unlimited ? Infinity : Math.max(0, limit - usedToday), credits: wallet.credits.writingAi, overLimit: unlimited ? false : usedToday >= limit };
 }
 export function consumeWritingAiUse({ tier = 'outer', walletIn = null } = {}) {
   const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  // 掌門人：文心劍閣 AI 範文不限次、不計數、不扣點
+  if (isUnlimitedTier(tier)) {
+    return { ok: true, unlimited: true, usedCredit: false, wallet, quota: getWritingAiQuota(tier, wallet), message: '' };
+  }
   const today = todayYmd();
   if (wallet.writingAiUsage.date !== today) wallet.writingAiUsage = { date: today, count: 0 };
   const limit = getWritingAiDailyLimit(tier);
@@ -357,8 +396,9 @@ export function consumeWritingAiUse({ tier = 'outer', walletIn = null } = {}) {
   return { ok: false, usedCredit: false, wallet, quota: getWritingAiQuota(tier, wallet),
     message: `今日 AI 生成範文免費次數（${limit} 次）已用完。可以用 ${cost} 點兌換一次，或明天再來；簽到就能累積點數。` };
 }
-export function refundWritingAiUse({ usedCredit = false, walletIn = null } = {}) {
+export function refundWritingAiUse({ usedCredit = false, walletIn = null, tier = 'outer' } = {}) {
   const wallet = walletIn ? normalizeWallet(walletIn) : readPointsWallet();
+  if (isUnlimitedTier(tier)) return wallet; // 掌門人沒扣過，不用退
   if (usedCredit) wallet.credits.writingAi += 1;
   else if (wallet.writingAiUsage.date === todayYmd() && wallet.writingAiUsage.count > 0) wallet.writingAiUsage.count -= 1;
   return writePointsWallet(wallet);
@@ -444,19 +484,20 @@ export function usePointsWallet(checkInDates = [], tier = 'outer') {
     };
   }, []);
 
+  const unlimited = isUnlimitedTier(tier);
   const balance = useMemo(
-    () => getPointsBalance(checkInDates, wallet),
-    [checkInDates, wallet]
+    () => getPointsBalance(checkInDates, wallet, { unlimited }),
+    [checkInDates, wallet, unlimited]
   );
   const quota = useMemo(() => getAiQuota(tier, wallet), [tier, wallet]);
 
   const redeem = useCallback(
     (itemKey) => {
-      const res = redeemPoints(itemKey, checkInDates, wallet);
+      const res = redeemPoints(itemKey, checkInDates, wallet, { unlimited });
       if (res.wallet) setWallet(res.wallet);
       return res;
     },
-    [checkInDates, wallet]
+    [checkInDates, wallet, unlimited]
   );
 
   const consumeAi = useCallback(() => {
@@ -467,5 +508,5 @@ export function usePointsWallet(checkInDates = [], tier = 'outer') {
 
   const refresh = useCallback(() => setWallet(readPointsWallet()), []);
 
-  return { wallet, balance, quota, redeem, consumeAi, refresh, setWallet };
+  return { wallet, balance, quota, redeem, consumeAi, refresh, setWallet, unlimited };
 }

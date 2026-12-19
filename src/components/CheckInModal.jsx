@@ -137,6 +137,7 @@ export default function CheckInModal({
   onCheckInToday,
   onMakeUpYesterday,
   onGoPractice,
+  currentTier = 'outer',
 }) {
   const stats = useMemo(
     () => computeCheckInStats(checkInDates),
@@ -162,11 +163,11 @@ export default function CheckInModal({
   const makeupEligible = stats.canMakeUpYesterday && allFourSubjectsPassed;
   const [justChecked, setJustChecked] = useState(false);
   // v3：點數改讀共用錢包（與拜師入門頁同一套算法，含兌換/儲值），補簽扣點也走錢包
-  const { balance: points, redeem, refresh } = usePointsWallet(checkInDates);
+  const { balance: points, redeem, refresh, unlimited } = usePointsWallet(checkInDates, currentTier);
   useEffect(() => {
     if (open) refresh();
   }, [open, refresh]);
-  const makeupByPoints = stats.canMakeUpYesterday && points >= 50;
+  const makeupByPoints = stats.canMakeUpYesterday && (unlimited || points >= 50);
   const handleMakeupByPoints = () => {
     const res = redeem('makeupCheckIn');
     if (!res.ok) return;
@@ -211,8 +212,8 @@ export default function CheckInModal({
         <div className="flex items-center gap-3 rounded-2xl border border-amber-900/15 bg-white p-3">
           <Mascot pose={justChecked ? 'celebrate' : 'checkin'} className="w-16 shrink-0" />
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-black text-amber-950">晨練點數 {points} 點</div>
-            <div className="text-xs text-stone-600">每日打卡 +10 點，連續 7 天獎勵 +70、30 天 +300。點數可補簽（50 點），也可換 AI 解析次數（2 點一次）。</div>
+            <div className="text-sm font-black text-amber-950">{unlimited ? '👑 晨練點數 ∞ 掌門人' : `晨練點數 ${points} 點`}</div>
+            <div className="text-xs text-stone-600">{unlimited ? '掌門人特權：點數無限，補簽與 AI 皆不扣點。' : '每日打卡 +10 點，連續 7 天獎勵 +70、30 天 +300。點數可補簽（50 點），也可換 AI 解析次數（2 點一次）。'}</div>
           </div>
           {onGoPractice && (
             <button type="button" onClick={()=>{onClose?.();onGoPractice();}} className="shrink-0 min-h-[42px] rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white cursor-pointer">每日一題 →</button>
@@ -391,7 +392,7 @@ export default function CheckInModal({
             {stats.canMakeUpYesterday && !makeupEligible && (
               <button type="button" disabled={!makeupByPoints} onClick={handleMakeupByPoints}
                 className={`min-h-[38px] shrink-0 rounded-xl px-4 py-1.5 text-xs font-black ${makeupByPoints?'bg-amber-700 text-white cursor-pointer':'bg-stone-200 text-stone-400 cursor-not-allowed'}`}>
-                用 50 點補簽（目前 {points} 點）
+                {unlimited ? '👑 掌門人免扣點補簽' : `用 50 點補簽（目前 ${points} 點）`}
               </button>
             )}
           </div>

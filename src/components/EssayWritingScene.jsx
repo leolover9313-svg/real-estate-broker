@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PenLine, BookOpen, Quote, Sparkles, ChevronDown, Search, X, Copy, BookmarkPlus, Loader2, Wand2 } from 'lucide-react';
-import { getWritingAiQuota, consumeWritingAiUse, refundWritingAiUse, redeemPoints, getPointsBalance, POINTS_PRICING_DRAFT, POINTS_CHANGED_EVENT } from '../utils/points.js';
+import { getWritingAiQuota, consumeWritingAiUse, refundWritingAiUse, redeemPoints, getPointsBalance, formatPointsBalance, isUnlimitedTier, POINTS_PRICING_DRAFT, POINTS_CHANGED_EVENT } from '../utils/points.js';
 import { trackAiCall } from '../utils/analytics.js';
 
 // 文心劍閣專用國文作文生成：不可用申論 AI（askEssayMasterGemini），
@@ -86,7 +86,7 @@ async function askWritingGemini({ title, prompt: topicPrompt, type, theme }) {
   throw lastError || new Error('夫子暫時忙碌，請稍後再試');
 }
 const WRITING_AI_COST = POINTS_PRICING_DRAFT.redeemItems.writingAi.points;
-const TIER_LABEL = { outer: '外門', inner: '內門', disciple: '親傳' };
+const TIER_LABEL = { outer: '外門', inner: '內門', disciple: '親傳', master: '掌門人' };
 import { WRITING_TOPICS, QUOTES, READINGS, WRITING_GUIDE } from '../data/writingData.js';
 
 const TABS = [
@@ -150,7 +150,8 @@ function EmptyState({ onClear }) {
   );
 }
 
-export default function EssayWritingScene({ currentTier = 'outer', checkInDates = [], onQuickSaveNote, db = null }) {
+export default function EssayWritingScene({ currentTier = 'outer', checkInDates = [], onQuickSaveNote, db = null, role = 'none' }) {
+  const isMaster = role === 'main' || isUnlimitedTier(currentTier);
   const [tab, setTab] = useState('topics');
   const [openId, setOpenId] = useState(null);
   const topicRefs = useRef({});
@@ -261,7 +262,7 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
       if (!text) throw new Error('empty');
       setAiResult((m) => ({ ...m, [id]: text }));
     } catch {
-      refundWritingAiUse({ usedCredit: gate.usedCredit });
+      refundWritingAiUse({ usedCredit: gate.usedCredit, tier: currentTier });
       setAiError((m) => ({ ...m, [id]: 'AI 夫子暫時忙碌，次數已退回，請稍後再試' }));
     } finally {
       setAiLoadingId(null);
@@ -270,11 +271,11 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
   };
 
   const redeemAndGenerate = (t, id) => {
-    const r = redeemPoints('writingAi', checkInDates);
+    const r = redeemPoints('writingAi', checkInDates, null, { unlimited: isMaster });
     if (!r.ok) { setAiError((m) => ({ ...m, [id]: r.message })); refreshQuota(); return; }
     // 立刻顯示扣點後餘額，使用者在題目處就看得到，不用捲回最上方
     setPointsBalance(r.balance);
-    setAiNotice((m) => ({ ...m, [id]: `已扣 ${r.cost} 點，目前剩 ${r.balance} 點，正在生成範文…` }));
+    setAiNotice((m) => ({ ...m, [id]: isMaster ? '👑 掌門人特權：不扣點，正在生成範文…' : `已扣 ${r.cost} 點，目前剩 ${r.balance} 點，正在生成範文…` }));
     refreshQuota();
     generateSample(t, id);
   };
@@ -318,9 +319,11 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
             <FilterGroup label="題型" options={types} value={topicType} onChange={setTopicType} />
             <p className="text-xs font-bold text-stone-600">共 {topics.length} 題，依年份新到舊排列</p>
             <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-violet-50 border border-violet-200 px-3 py-2.5">
-              <span className="rounded-full bg-amber-400 px-3 py-1 text-sm font-black text-amber-950">🪙 目前 {pointsBalance} 點</span>
+              <span className="rounded-full bg-amber-400 px-3 py-1 text-sm font-black text-amber-950">{isMaster ? '👑 ∞ 掌門人' : `🪙 目前 ${formatPointsBalance(pointsBalance, currentTier)}`}</span>
               <span className="text-xs font-bold text-violet-950">
-                ✨ AI 生成範文：{TIER_LABEL[currentTier] || '外門'}每日免費 {aiQuota.limit} 次，今日剩 {aiQuota.remaining} 次{aiQuota.credits > 0 ? `，兌換額度 ${aiQuota.credits} 次` : ''}；超限可用 {WRITING_AI_COST} 點兌換一次
+                {isMaster
+                  ? '✨ AI 生成範文：掌門人特權，不限次、不扣點，隨便生成'
+                  : `✨ AI 生成範文：${TIER_LABEL[currentTier] || '外門'}每日免費 ${aiQuota.limit} 次，今日剩 ${aiQuota.remaining} 次${aiQuota.credits > 0 ? `，兌換額度 ${aiQuota.credits} 次` : ''}；超限可用 ${WRITING_AI_COST} 點兌換一次`}
               </span>
             </div>
           </section>
@@ -353,7 +356,7 @@ export default function EssayWritingScene({ currentTier = 'outer', checkInDates 
                     <div className="rounded-2xl bg-[#fffdf8] border-2 border-dashed border-violet-300 p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-black text-violet-950">🪄 AI 生成完整範文（約600–800字）</span>
-                        <span className="text-[11px] font-black text-stone-500">今日剩 {aiQuota.remaining}/{aiQuota.limit} 次{aiQuota.credits > 0 ? `＋額度${aiQuota.credits}` : ''}．🪙 目前 {pointsBalance} 點</span>
+                        <span className="text-[11px] font-black text-stone-500">{isMaster ? '👑 掌門人不限次．🪙 ∞' : `今日剩 ${aiQuota.remaining}/${aiQuota.limit} 次${aiQuota.credits > 0 ? `＋額度${aiQuota.credits}` : ''}．🪙 目前 ${pointsBalance} 點`}</span>
                       </div>
                       {aiResult[id] && (
                         <div className="space-y-2">

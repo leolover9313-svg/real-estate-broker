@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { getPointsBalance, POINTS_CHANGED_EVENT } from '../utils/points.js';
+import { getPointsBalance, formatPointsBalance, isUnlimitedTier, POINTS_CHANGED_EVENT } from '../utils/points.js';
 import {
   Compass,
   BookOpen,
@@ -104,7 +104,10 @@ export default function HallScene({
   checkInDates = [],
   onNavigateScene,
   onOpenDrawer,
+  role = 'none',
+  currentTier = 'outer',
 }) {
+  const isMaster = role === 'main' || isUnlimitedTier(currentTier);
   // 首頁清楚顯示目前點數，扣點後回首頁即時更新；點了進拜師入門錢包
   const [pointsBalance, setPointsBalance] = useState(() => getPointsBalance(checkInDates));
   useEffect(() => { setPointsBalance(getPointsBalance(checkInDates)); }, [checkInDates]);
@@ -153,9 +156,9 @@ export default function HallScene({
             type="button"
             onClick={() => onNavigateScene?.('membership')}
             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-amber-400 px-3.5 py-1 text-sm font-black text-amber-950 shadow-sm cursor-pointer"
-            aria-label={`目前 ${pointsBalance} 點，點我看點數錢包`}
+            aria-label={isMaster ? '掌門人點數無限，點我看點數錢包' : `目前 ${pointsBalance} 點，點我看點數錢包`}
           >
-            🪙 目前 {pointsBalance} 點 ›
+            {isMaster ? '👑 ∞ 掌門人 ›' : `🪙 目前 ${formatPointsBalance(pointsBalance, currentTier)} ›`}
           </button>
         </div>
 

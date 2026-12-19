@@ -14,9 +14,11 @@
 // 若 App.jsx 改了，記得同步改這裡（或呼叫時傳 mainAdminEmails 覆寫）。
 //
 // 權限一覽：
-//   主管理員：發鑰、停用/恢復、改複製/截圖權限、刪鑰、看後台、改副管理員名單
-//   副管理員：發鑰、停用/恢復、改複製/截圖權限、看後台
-//             （不可刪鑰、不可改副管理員名單）
+//   主管理員（掌門人）：發鑰、停用/恢復、改複製/截圖權限、刪鑰、看後台、
+//             改副管理員名單；點數 ∞、AI 生成不限次不扣點、所有配額不限制
+//   副管理員（長老）：發鑰、停用/恢復、改複製/截圖權限、看後台
+//             （不可刪鑰、不可改副管理員名單）；半特權＝親傳級配額上限，
+//             但點數照常計算與扣除，避免無限燒 API 成本
 //   一般學員：以上皆不可
 //
 // 注意：前端隱藏按鈕只是「看不到」，真正的防線是 Firestore Rules
@@ -63,6 +65,7 @@ const PERMISSIONS = {
     deleteKey: true,
     viewDashboard: true,
     manageAdmins: true,
+    unlimitedUsage: true, // 掌門人：點數 ∞、AI 不限次不扣點
   },
   [ROLE_SUB]: {
     createKey: true,
@@ -72,6 +75,7 @@ const PERMISSIONS = {
     deleteKey: false, // 副管理員不可刪鑰（只能停用）
     viewDashboard: true,
     manageAdmins: false, // 副管理員不可改權限名單
+    unlimitedUsage: false, // 長老半特權：親傳級配額，點數照扣
   },
   [ROLE_NONE]: {
     createKey: false,
@@ -81,6 +85,7 @@ const PERMISSIONS = {
     deleteKey: false,
     viewDashboard: false,
     manageAdmins: false,
+    unlimitedUsage: false,
   },
 };
 
@@ -90,6 +95,21 @@ export function can(role, action) {
 
 export function permissionsFor(role) {
   return { ...(PERMISSIONS[role] || PERMISSIONS[ROLE_NONE]) };
+}
+
+// 掌門人判定：只有主管理員（ROLE_MAIN）享有無限特權。
+export function isMasterRole(role) {
+  return role === ROLE_MAIN;
+}
+
+// 角色 → 會員等級（給 points.js 配額用）：
+//   主管理員 → 'master'（無限）
+//   副管理員 → 'disciple'（親傳級配額上限，半特權）
+//   一般學員 → fallback（依金鑰方案 outer/inner/disciple）
+export function tierForRole(role, fallback = 'outer') {
+  if (role === ROLE_MAIN) return 'master';
+  if (role === ROLE_SUB) return 'disciple';
+  return fallback;
 }
 
 export function roleLabel(role) {
